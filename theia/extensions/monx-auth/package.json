@@ -1,0 +1,17 @@
+{
+  "name": "monx-auth",
+  "version": "0.1.0",
+  "private": true,
+  "keywords": [
+    "theia-extension"
+  ],
+  "theiaExtensions": [
+    {
+      "frontend": "lib/browser/module",
+      "backend": "lib/node/module"
+    }
+  ],
+  "dependencies": {
+    "@theia/core": "1.76.0"
+  }
+}

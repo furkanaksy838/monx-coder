@@ -1,0 +1,295 @@
+import { randomBytes } from "node:crypto";
+import { sapResponse } from "./sap-transport.ts";
+
+/**
+ * Minra (Azure ca-minra-api) is reached only through SAP's /sap/bc/ymonx relay:
+ * SAP authenticates the user, adds the identity header and runs the agent's SAP
+ * reads in that user's session. Nothing here talks to Azure directly.
+ */
+const PREFIX = "/sap/bc/ymonx";
+const CONVERSATION = /^[0-9a-f]{32}$/;
+const TRANSPORT = /^[A-Z0-9]{3}K\d{6}$/;
+const HASH = /^[0-9a-f]{64}$/;
+const PROGRAM = /^(?:\/[A-Z0-9_]{1,10}\/|[ZY])[A-Z0-9_]{0,39}$/;
+
+/** YCL_MONX_DEV refusals, in the user's words. */
+const SOURCE_ERRORS: Record<string, string> = {
+  not_authorized_dev: "SAP kullanıcınızda YMONX DEV yetkisi yok.",
+  not_authorized_s_develop: "SAP geliştirme yetkiniz (S_DEVELOP) bu nesne için yok.",
+  production_client: "Üretim istemcisinde geliştirme yapılamaz.",
+  client_locked: "Bu istemci repository değişikliğine kapalı (SCC4).",
+  not_customer_object: "Yalnız Z*, Y* ya da müşteri ad alanındaki nesneler değiştirilebilir.",
+  not_found: "Program SAP'de bulunamadı.",
+  type_not_supported: "Bu program tipi henüz yazılamıyor (yalnız çalıştırılabilir program, modül havuzu, alt program havuzu).",
+  system_program: "Sistem ya da üretilmiş programlar değiştirilmez.",
+  transport_required: "Paket transport istiyor; transport numarası girin.",
+  transport_not_modifiable: "Transport yok ya da serbest bırakılmış.",
+  customizing_request: "Bu bir Customizing transportu; program için Workbench transportu gerekir.",
+  locked_in_other_request: "Program başka bir transportta kilitli.",
+  locked_or_not_permitted: "Program kilitli (başka biri düzenliyor olabilir) ya da değiştirilemez.",
+  statement_not_allowed: "Kodda izin verilmeyen bir komut var.",
+  line_too_long: "Bir satır 255 karakteri aşıyor.",
+  source_too_large: "Kaynak çok büyük.",
+  enhancement_lost: "Yeni kod, programdaki uygulanmış geliştirme noktalarını siliyor; SAP eski kodu geri yükledi.",
+  transport_refused: "Transport nesneyi kabul etmedi.",
+  task_not_created: "Transport altında size ait görev açılamadı.",
+};
+
+const REASONS: Record<string, string> = {
+  feature_not_allowed:
+    "Bu işlem için Minra yetkiniz yok. Program yazmak için SAP'de YMONX_DEV rolü gerekli.",
+  not_authorized: "SAP kullanıcınızın monX (YMONX) yetkisi yok.",
+  csrf_required: "SAP oturumu doğrulanamadı; tekrar deneyin.",
+  model_busy: "Minra şu an yoğun; biraz sonra tekrar deneyin.",
+  agent_error: "Minra isteği işleyemedi.",
+  conversation_not_found: "Minra sohbeti bulunamadı; yeni bir sohbet başlatın.",
+  system_read_only: "Bu SAP sisteminde yazma kapalı.",
+  sap_identity_required: "Yazma yalnız SAP kimliğiyle yapılabilir.",
+  proposal_changed: "Onaylanan kod Minra'nın önerisinden farklı; yeni öneri isteyin.",
+  proposal_state_expired: "Öneri süresi doldu; Minra'dan yeniden öneri isteyin.",
+  destination_error: "SAP'de Minra bağlantısı (SM59 YMONX_AI) bulunamadı.",
+  upstream_unreachable: "SAP, Minra servisine ulaşamadı.",
+  unknown_system: "Bu SAP sistemi Minra kaydında yok.",
+};
+
+export class MinraError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+function reason(status: number, text: string) {
+  let code = "";
+  try {
+    const body = JSON.parse(text);
+    const detail = body?.detail ?? body?.error;
+    code = typeof detail === "string" ? detail : String(detail?.error || "");
+  } catch {}
+  if (REASONS[code]) return REASONS[code];
+  // Unknown refusals (e.g. an SAP ICF page) are shown verbatim so they can be diagnosed.
+  const raw = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+  console.error(`[minra] HTTP ${status}: ${raw}`);
+  return `Minra isteği başarısız (HTTP ${status}${code ? `, ${code}` : ""})${raw ? `: ${raw}` : "."}`;
+}
+
+/** What Minra accepts as attachments (GET /v1/me limits.files.types); .abap goes as plain text. */
+const UPLOAD_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  csv: "text/csv",
+  txt: "text/plain",
+  abap: "text/plain",
+};
+const ATTACHMENT = /^[A-Za-z0-9_.:-]{1,128}$/;
+
+export function createMinraClient(env: Record<string, string | undefined>) {
+  let session: { token: string; cookie: string; at: number } | undefined;
+  const target = (path: string) => {
+    const base = new URL(env.SAP_ODATA_METADATA_URL!);
+    const url = new URL(`${PREFIX}${path}`, base);
+    url.searchParams.set("sap-client", base.searchParams.get("sap-client") || "100");
+    return url.href;
+  };
+  const auth = (): Record<string, string> =>
+    env.SAP_USER && env.SAP_PASSWORD
+      ? { Authorization: `Basic ${Buffer.from(`${env.SAP_USER}:${env.SAP_PASSWORD}`).toString("base64")}` }
+      : {};
+  async function open(signal: AbortSignal) {
+    if (session && Date.now() - session.at < 10 * 60_000) return session;
+    const response = await sapResponse(
+      { ...env, SAP_ODATA_METADATA_URL: target("/v1/me") },
+      { Accept: "application/json", "X-CSRF-Token": "Fetch", ...auth() },
+      signal,
+    );
+    if (response.status !== 200) throw new MinraError(reason(response.status, response.text), response.status);
+    const token = response.headers["x-csrf-token"];
+    if (!token) throw new MinraError("SAP CSRF belirteci alınamadı.", 502);
+    session = {
+      token,
+      cookie: response.cookies.map((cookie) => cookie.split(";")[0]).join("; "),
+      at: Date.now(),
+    };
+    return session;
+  }
+  async function call(
+    path: string,
+    signal: AbortSignal,
+    body?: unknown,
+    retry = true,
+    raw?: { data: Buffer; type: string },
+  ): Promise<any> {
+    const headers: Record<string, string> = { Accept: "application/json", ...auth() };
+    let options: { method?: "GET" | "POST"; body?: string | Buffer } = {};
+    if (body !== undefined || raw) {
+      const { token, cookie } = await open(signal);
+      Object.assign(headers, {
+        "Content-Type": raw ? raw.type : "application/json",
+        "X-CSRF-Token": token,
+        Cookie: cookie,
+      });
+      options = { method: "POST", body: raw ? raw.data : JSON.stringify(body) };
+    }
+    const response = await sapResponse({ ...env, SAP_ODATA_METADATA_URL: target(path) }, headers, signal, options);
+    if (response.status === 403 && /csrf/.test(response.text) && retry) {
+      session = undefined;
+      return call(path, signal, body, false, raw);
+    }
+    if (response.status < 200 || response.status >= 300)
+      throw new MinraError(reason(response.status, response.text), response.status);
+    try {
+      return JSON.parse(response.text);
+    } catch {
+      throw new MinraError("Minra geçerli JSON yanıtı döndürmedi.", 502);
+    }
+  }
+  return {
+    me: (signal: AbortSignal) => call("/v1/me", signal),
+    /** The user's own conversation history; Minra keeps it per SAP identity. */
+    conversations: (signal: AbortSignal) => call("/v1/conversations", signal),
+    async conversation(id: unknown, signal: AbortSignal) {
+      if (typeof id !== "string" || !CONVERSATION.test(id))
+        throw new MinraError("Geçersiz sohbet kimliği.", 400);
+      return call(`/v1/conversations/${id}`, signal);
+    },
+    async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown }, signal: AbortSignal) {
+      if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000)
+        throw new MinraError("Mesaj 1-4000 karakter olmalı.", 400);
+      const conversation =
+        typeof input.conversationId === "string" && CONVERSATION.test(input.conversationId)
+          ? input.conversationId
+          : undefined;
+      const attachments = Array.isArray(input.attachments) ? input.attachments : [];
+      if (attachments.length > 5 || attachments.some((id) => typeof id !== "string" || !ATTACHMENT.test(id)))
+        throw new MinraError("Bir mesaja en fazla 5 geçerli dosya eklenebilir.", 400);
+      return call("/v1/chat", signal, {
+        message: input.message,
+        conversation_id: conversation,
+        ...(attachments.length ? { attachments } : {}),
+      });
+    },
+    /** A file or image for the next message (Minra keeps it 24 h); returns its attachment id. */
+    async upload(input: { name: unknown; data: unknown }, signal: AbortSignal) {
+      const name = typeof input.name === "string" ? input.name.replace(/[\r\n"\\/]/g, "_").trim().slice(0, 200) : "";
+      const type = UPLOAD_TYPES[name.split(".").pop()?.toLowerCase() || ""];
+      if (!name || !type)
+        throw new MinraError("Bu dosya türü eklenemez (PNG, JPG, PDF, DOCX, XLSX, CSV, TXT, ABAP).", 400);
+      if (typeof input.data !== "string" || !input.data) throw new MinraError("Dosya boş.", 400);
+      const file = Buffer.from(input.data, "base64");
+      if (!file.length || file.length > 10 * 1024 * 1024)
+        throw new MinraError("Dosya en fazla 10 MB olabilir.", 400);
+      const boundary = `monx${randomBytes(12).toString("hex")}`;
+      const data = Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`,
+        ),
+        file,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      const result = await call("/v1/files", signal, undefined, true, {
+        data,
+        type: `multipart/form-data; boundary=${boundary}`,
+      });
+      const id = result?.id ?? result?.file_id ?? result?.attachment_id ?? result?.file?.id;
+      if (typeof id !== "string" || !id)
+        throw new MinraError(`Minra dosya kimliği döndürmedi (alanlar: ${Object.keys(result || {}).join(", ")}).`, 502);
+      return { id, name };
+    },
+    /** Only the user's explicit approval reaches this; Minra and SAP re-check the hash. */
+    async approve(input: { token: unknown; sha256: unknown; transport: unknown }, signal: AbortSignal) {
+      const transport = typeof input.transport === "string" ? input.transport.trim().toUpperCase() : "";
+      if (typeof input.token !== "string" || input.token.length < 10 || input.token.length > 600_000)
+        throw new MinraError("Geçersiz öneri.", 400);
+      if (typeof input.sha256 !== "string" || !HASH.test(input.sha256))
+        throw new MinraError("Geçersiz öneri özeti.", 400);
+      if (!TRANSPORT.test(transport))
+        throw new MinraError("Transport numarası geçersiz (ör. MBPK900123).", 400);
+      return call("/v1/dev/approve", signal, {
+        proposal_token: input.token,
+        sha256: input.sha256,
+        transport,
+      });
+    },
+    /**
+     * Source the user wrote in monX Coder, written by YCL_MONX_DEV in SAP (never sent to Azure):
+     * a dry run first returns the hash of exactly this source, the write then names that hash.
+     * Only the user's "SAP'ye yaz" confirmation reaches this.
+     */
+    /** SE38's Save: the source goes to SAP as the inactive version, also with syntax errors. */
+    async saveSource(input: { name: unknown; source: unknown }, signal: AbortSignal) {
+      const body = sourceBody(input.name, input.source, "");
+      const saved = await step("/v1/dev/source/save", body, signal);
+      if (!saved?.ok) throw refused(saved);
+      return { saved: true };
+    },
+    /**
+     * SE38's Activate: YCL_MONX_DEV writes the active version after all its gates (syntax, transport,
+     * log), then the inactive version goes. Only the user's "Aktive et" confirmation reaches this.
+     */
+    async activateSource(input: { name: unknown; source: unknown; transport: unknown }, signal: AbortSignal) {
+      const body = sourceBody(input.name, input.source, input.transport);
+      // A dry run returns the hash of exactly this source; the write names that hash.
+      const check = await step("/v1/dev/source/check", body, signal);
+      if (!check?.ok || !HASH.test(String(check.sha256))) throw refused(check);
+      const written = await step(
+        "/v1/dev/source/write",
+        { ...body, sha256: check.sha256, drop_inactive: "X" },
+        signal,
+      );
+      if (!written?.ok) throw refused(written);
+      return {
+        unchanged: written.unchanged === true,
+        package: String(written.package || check.package || ""),
+        transport: String(written.transport || ""),
+        task: String(written.task || ""),
+        lines: Number(written.lines) || 0,
+      };
+    },
+  };
+  function sourceBody(rawName: unknown, source: unknown, rawTransport: unknown) {
+    const name = typeof rawName === "string" ? rawName.trim().toUpperCase() : "";
+    const transport = typeof rawTransport === "string" ? rawTransport.trim().toUpperCase() : "";
+    if (!PROGRAM.test(name)) throw new MinraError("Yalnız Z/Y programları yazılabilir.", 400);
+    if (transport && !TRANSPORT.test(transport))
+      throw new MinraError("Transport numarası geçersiz (ör. MBPK900123).", 400);
+    if (typeof source !== "string" || !source.trim() || source.length > 200_000)
+      throw new MinraError("Kaynak 1-200000 karakter olmalı.", 400);
+    return {
+      name,
+      transport,
+      source_b64: Buffer.from(source.replace(/\r\n/g, "\n"), "utf8").toString("base64"),
+    };
+  }
+  function refused(result: any) {
+    const errors: { code?: string; message?: string; line?: number }[] = Array.isArray(result?.errors)
+      ? result.errors
+      : [];
+    const text = errors
+      .map((e) =>
+        e.code === "syntax_error"
+          ? `Satır ${e.line ?? "?"}: ${e.message}`
+          : SOURCE_ERRORS[String(e.code)] || e.message || String(e.code),
+      )
+      .join(" · ");
+    return new MinraError(`SAP yazmadı: ${text || "bilinmeyen neden"}`, 422);
+  }
+  async function step(path: string, payload: unknown, signal: AbortSignal) {
+    try {
+      return await call(path, signal, payload);
+    } catch (e) {
+      // Before YCL_MONX_HTTP has the source paths, SAP passes them on to Azure, which does not know them.
+      if (e instanceof MinraError && e.status === 404)
+        throw new MinraError(
+          "SAP'de bu işlem için giriş henüz yok (YCL_MONX_HTTP, docs/ycl_monx_http_source_write.abap).",
+          501,
+        );
+      throw e;
+    }
+  }
+}

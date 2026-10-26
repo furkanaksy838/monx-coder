@@ -1,0 +1,59 @@
+{
+  "name": "monx-theia-browser",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:extension": "node scripts/build-extension.mjs",
+    "typecheck": "tsc -p extension/tsconfig.json --noEmit",
+    "build": "npm run typecheck && npm run build:extension && node scripts/build-app.mjs",
+    "verify:runtime": "node --use-system-ca scripts/verify-runtime.mjs",
+    "start": "node scripts/start.mjs"
+  },
+  "dependencies": {
+    "@theia/ai-core": "1.76.0",
+    "@theia/ai-core-ui": "1.76.0",
+    "@theia/ai-chat": "1.76.0",
+    "@theia/ai-chat-ui": "1.76.0",
+    "@theia/ai-openai": "1.76.0",
+    "@theia/ai-mcp": "1.76.0",
+    "@theia/core": "1.76.0",
+    "@theia/editor": "1.76.0",
+    "@theia/filesystem": "1.76.0",
+    "@theia/markers": "1.76.0",
+    "@theia/messages": "1.76.0",
+    "@theia/monaco": "1.76.0",
+    "@theia/navigator": "1.76.0",
+    "@theia/outline-view": "1.76.0",
+    "@theia/preferences": "1.76.0",
+    "@theia/workspace": "1.76.0",
+    "monx-branding": "file:extension",
+    "monx-auth": "file:extensions/monx-auth",
+    "monx-sap": "file:extensions/monx-sap",
+    "monx-ai": "file:extensions/monx-ai",
+    "monx-agents": "file:extensions/monx-agents",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@theia/cli": "1.76.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "esbuild": "^0.25.0",
+    "typescript": "~5.8.3"
+  },
+  "theia": {
+    "target": "browser",
+    "frontend": {
+      "config": {
+        "applicationName": "monX Developer · Theia",
+        "defaultTheme": "light",
+        "preferences": {
+          "workbench.colorTheme": "Default Light Modern",
+          "workbench.startupEditor": "none",
+          "files.autoSave": "off",
+          "ai-features.chat.defaultChatAgent": "MONX"
+        }
+      }
+    }
+  }
+}

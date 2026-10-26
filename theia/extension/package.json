@@ -1,0 +1,23 @@
+{
+  "name": "monx-branding",
+  "version": "0.1.0",
+  "private": true,
+  "keywords": [
+    "theia-extension"
+  ],
+  "theiaExtensions": [
+    {
+      "frontend": "lib/browser/module",
+      "backend": "lib/node/module"
+    }
+  ],
+  "dependencies": {
+    "@theia/ai-chat-ui": "1.76.0",
+    "@theia/core": "1.76.0",
+    "@theia/editor": "1.76.0",
+    "@theia/monaco": "1.76.0",
+    "monx-auth": "file:../extensions/monx-auth",
+    "monx-sap": "file:../extensions/monx-sap",
+    "monx-ai": "file:../extensions/monx-ai"
+  }
+}

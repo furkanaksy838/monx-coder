@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "types": ["node", "react"],
+    "baseUrl": "..",
+    "paths": {
+      "monx-auth/lib/*": ["extensions/monx-auth/src/*"],
+      "monx-sap/lib/*": ["extensions/monx-sap/src/*"],
+      "monx-ai/lib/*": ["extensions/monx-ai/src/*"]
+    }
+  },
+  "include": ["src", "../extensions/*/src"]
+}

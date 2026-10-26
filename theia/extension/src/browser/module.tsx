@@ -1,0 +1,324 @@
+import React, { useEffect, useState } from "react";
+import {
+  ContainerModule,
+  inject,
+  injectable,
+  postConstruct,
+} from "@theia/core/shared/inversify";
+import { ReactWidget } from "@theia/core/lib/browser/widgets/react-widget";
+import {
+  AbstractViewContribution,
+  bindViewContribution,
+} from "@theia/core/lib/browser/shell/view-contribution";
+import { FrontendApplicationContribution } from "@theia/core/lib/browser/frontend-application-contribution";
+import {
+  WidgetFactory,
+  WidgetManager,
+} from "@theia/core/lib/browser/widget-manager";
+import { ApplicationShell } from "@theia/core/lib/browser/shell/application-shell";
+import { AIChatContribution } from "@theia/ai-chat-ui/lib/browser/ai-chat-ui-contribution";
+import { ChatInputPasteContribution } from "@theia/ai-chat-ui/lib/browser/chat-input-paste-contribution";
+import { InMemoryResources } from "@theia/core/lib/common/resource";
+import { MonacoEditorProvider } from "@theia/monaco/lib/browser/monaco-editor-provider";
+import * as monaco from "@theia/monaco-editor-core";
+import { ThemeProvider } from "@ui5/webcomponents-react/ThemeProvider";
+import { setTheme } from "@ui5/webcomponents-base/dist/config/Theme.js";
+import "@ui5/webcomponents/dist/Assets.js";
+import "@ui5/webcomponents-fiori/dist/Assets.js";
+import "@ui5/webcomponents-icons/dist/AllIcons.js";
+import {
+  language as abapLanguage,
+  conf as abapConfiguration,
+} from "monaco-editor/esm/vs/basic-languages/abap/abap.js";
+import { MonxDeveloper } from "../../../../src/MonxDeveloper";
+import { createHttpServices } from "../../../../src/http-services";
+import type { DeveloperServices } from "../../../../src/contracts";
+import { TheiaCodeSlot, TheiaDiffSlot } from "./editor-slots";
+import { MonxChatPanel, QUICK_PROMPTS, fillChatInput } from "./chat-panel";
+import { QuickInputService } from "@theia/core/lib/browser/quick-input/quick-input-service";
+import { MessageService } from "@theia/core/lib/common/message-service";
+import { ChatAgentLocation, ChatService } from "@theia/ai-chat";
+import monxLogo from "./monx-logo.png";
+import {
+  MonxApplicationShell,
+  EmbeddedChatContribution,
+  MonxCustomAgentContribution,
+  MonxChatPaste,
+} from "./product-shell";
+import {AICustomAgentsFrontendApplicationContribution} from '@theia/ai-chat/lib/browser/custom-agent-frontend-application-contribution';
+import { MonxSap } from "monx-sap/lib/common/protocol";
+import { MonxCodeContext } from "monx-ai/lib/browser/bridge";
+import { MonxSession } from "monx-auth/lib/common/protocol";
+import {
+  StatusBar,
+  StatusBarAlignment,
+} from "@theia/core/lib/browser/status-bar/status-bar";
+import "./style.css";
+import {SkillService} from '@theia/ai-core/lib/browser/skill-service';
+import {Event} from '@theia/core';
+import { ChatWelcomeMessageProvider } from "@theia/ai-chat-ui/lib/browser/chat-tree-view/chat-view-tree-widget";
+
+function Workbench({
+  provider,
+  resources,
+  sap,
+  context,
+  widgets,
+  chat,
+  quick,
+  messages,
+}: {
+  provider: MonacoEditorProvider;
+  resources: InMemoryResources;
+  sap: MonxSap;
+  context: MonxCodeContext;
+  widgets: WidgetManager;
+  chat: ChatService;
+  quick: QuickInputService;
+  messages: MessageService;
+}) {
+  const [connection, setConnection] = useState<{
+    services: DeveloperServices;
+    modelName: string;
+  } | null>(null);
+  const [error, setError] = useState("");
+  const [proposal, setProposal] =
+    useState<import("../../../../src/contracts").CodeProposal>();
+  useEffect(() => {
+    const listener = context.onProposal(setProposal);
+    return () => listener.dispose();
+  }, [context]);
+  const [deletion, setDeletion] =
+    useState<import("../../../../src/contracts").SapApproval & { id: string }>();
+  useEffect(() => {
+    const listener = context.onDeletion(setDeletion);
+    return () => listener.dispose();
+  }, [context]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/monx/status", { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok)
+          throw new Error("Theia MONX backend bağlantısı kurulamadı.");
+        const status = await response.json();
+        const all = createHttpServices("/api/monx");
+        if (!controller.signal.aborted)
+          setConnection({
+            modelName: status.modelName,
+            services: {
+              ...all,
+              // Enhancements are opened from the OData handler over HTTP; ADT
+              // objects stay on the connection-scoped Theia SAP service.
+              searchSapObjects: (query, type) => sap.search(query, type),
+              openSapObject: (uri, signal) =>
+                uri.startsWith("enho:")
+                  ? all.openSapObject!(uri, signal)
+                  : sap.open(uri),
+              generate: status.capabilities.generate ? all.generate : undefined,
+              test: undefined,
+              publish: status.capabilities.publish ? all.publish : undefined,
+            },
+          });
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      });
+    return () => controller.abort();
+  }, []);
+  if (error) return <div role="alert">{error}</div>;
+  if (!connection)
+    return (
+      <div className="startup-message">
+        Theia · MONX servisleri hazırlanıyor…
+      </div>
+    );
+  return (
+    <ThemeProvider>
+      <MonxDeveloper
+        services={connection.services}
+        modelName={connection.modelName}
+        backendKind="local"
+        localDrafts={false}
+        externalChat
+        renderAssistant={() => (
+          <MonxChatPanel
+            widgets={widgets}
+            chat={chat}
+            quick={quick}
+            context={context}
+            messages={messages}
+          />
+        )}
+        incomingProposal={proposal}
+        incomingDeletion={deletion}
+        onAskAssistant={(text) => {
+          // Only reached from an explicit user action (Save on the SE11 screen).
+          const session =
+            chat.getActiveSession() ??
+            chat.createSession(ChatAgentLocation.Panel, { focus: true });
+          void chat.sendRequest(session.id, { text });
+        }}
+        onWorkspaceChange={(workspace) => context.setWorkspace(workspace)}
+        renderEditor={(props) => (
+          <TheiaCodeSlot {...props} provider={provider} resources={resources} />
+        )}
+        renderDiffEditor={(props) => (
+          <TheiaDiffSlot {...props} provider={provider} resources={resources} />
+        )}
+      />
+    </ThemeProvider>
+  );
+}
+/**
+ * On some machines Chrome's EditContext text input (Monaco's default) drops the space key in every
+ * editor while all other keys work. Monaco falls back to its textarea input when editContext is off;
+ * as a second line of defence a space pressed in a focused editor is typed by Monaco itself.
+ */
+let spacesFixed = false;
+function typeSpacesEverywhere() {
+  if (spacesFixed) return;
+  spacesFixed = true;
+  const plainInput = (editor: monaco.editor.ICodeEditor) => editor.updateOptions({ editContext: false } as never);
+  monaco.editor.getEditors().forEach(plainInput);
+  monaco.editor.onDidCreateEditor(plainInput);
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== " " || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.defaultPrevented) return;
+      if (!(e.target as Element | null)?.closest?.(".monaco-editor")) return;
+      const editor = monaco.editor.getEditors().find((candidate) => candidate.hasTextFocus());
+      if (!editor || editor.getOption(monaco.editor.EditorOption.readOnly)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      editor.trigger("keyboard", "type", { text: " " });
+    },
+    true,
+  );
+}
+@injectable()
+class MonxWidget extends ReactWidget {
+  static readonly ID = "monx.theia.workbench";
+  @inject(MonacoEditorProvider)
+  protected readonly provider!: MonacoEditorProvider;
+  @inject(InMemoryResources) protected readonly resources!: InMemoryResources;
+  @inject(MonxSap) protected readonly sap!: MonxSap;
+  @inject(MonxCodeContext) protected readonly context!: MonxCodeContext;
+  @inject(WidgetManager) protected readonly widgets!: WidgetManager;
+  @inject(QuickInputService) protected readonly quick!: QuickInputService;
+  @inject(MessageService) protected readonly messages!: MessageService;
+  @inject(ChatService) protected readonly chat!: ChatService;
+  @postConstruct()
+  protected initialize(): void {
+    this.id = MonxWidget.ID;
+    this.title.label = "monX Developer · Theia";
+    this.title.caption = "Fiori çalışma alanı · Eclipse Theia 1.76";
+    this.title.closable = false;
+    this.addClass("monx-theia-host");
+    void setTheme("sap_horizon");
+    if (
+      !monaco.languages
+        .getLanguages()
+        .some((language) => language.id === "abap")
+    )
+      monaco.languages.register({ id: "abap", extensions: [".abap"] });
+    monaco.languages.setMonarchTokensProvider("abap", abapLanguage);
+    monaco.languages.setLanguageConfiguration("abap", abapConfiguration);
+    typeSpacesEverywhere();
+    this.update();
+  }
+  protected render(): React.ReactNode {
+    return (
+      <Workbench
+        provider={this.provider}
+        resources={this.resources}
+        sap={this.sap}
+        context={this.context}
+        widgets={this.widgets}
+        chat={this.chat}
+        quick={this.quick}
+        messages={this.messages}
+      />
+    );
+  }
+}
+@injectable()
+class MonxContribution
+  extends AbstractViewContribution<MonxWidget>
+  implements FrontendApplicationContribution
+{
+  @inject(MonxSession) protected readonly session!: MonxSession;
+  @inject(StatusBar) protected readonly status!: StatusBar;
+  constructor() {
+    super({
+      widgetId: MonxWidget.ID,
+      widgetName: "monX Developer",
+      defaultWidgetOptions: { area: "main" },
+      toggleCommandId: "monx.openWorkbench",
+    });
+  }
+  async initializeLayout(): Promise<void> {
+    await this.openView({ activate: true });
+    // The main area's hidden tab strip may be measured before the stylesheet applies; lay it out again.
+    const refit = () => this.shell.mainPanel.fit();
+    window.requestAnimationFrame(refit);
+    window.addEventListener("load", refit, { once: true });
+    window.setTimeout(refit, 1500);
+    const context = await this.session.getContext();
+    // StatusBar waits for initialized_layout; awaiting here would block that
+    // very phase and leave the Theia loading overlay covering the Fiori UI.
+    void this.status.setElement("monx.runtime", {
+      text: "$(code) MONX · Theia 1.76.0",
+      alignment: StatusBarAlignment.LEFT,
+      priority: 100,
+      tooltip: `Yerel geliştirme oturumu · bağlantı ${context.connectionId.slice(0, 8)}. Entra girişi henüz bağlı değil.`,
+    });
+  }
+}
+export default new ContainerModule((bind, unbind, isBound, rebind) => {
+  rebind(ApplicationShell).to(MonxApplicationShell).inSingletonScope();
+  // Product skills will come from MONX, never the host's .agents or config disk.
+  rebind(SkillService).toConstantValue({ready:Promise.resolve(),onSkillsChanged:Event.None,getSkills:()=>[],getSkill:()=>undefined});
+  rebind(AIChatContribution).to(EmbeddedChatContribution).inSingletonScope();
+  rebind(ChatInputPasteContribution).to(MonxChatPaste).inSingletonScope();
+  rebind(AICustomAgentsFrontendApplicationContribution).to(MonxCustomAgentContribution).inSingletonScope();
+  bind(ChatWelcomeMessageProvider).toDynamicValue((ctx) => {
+    const widgets = ctx.container.get(WidgetManager);
+    return {
+      priority: 100,
+      defaultAgent: "MONX",
+      // MONX answers through Minra over the SAP relay; no Theia language model is registered.
+      modelRequirementBypassed: true,
+      renderWelcomeMessage: () => (
+        <div className="ai-empty">
+          <img className="monx-coder-logo" src={monxLogo} alt="monX" />
+          <h2>
+            mon<span className="brand-x">X</span> Coder
+          </h2>
+          <p>
+            Yapay zekâ destekli SAP ABAP geliştirme. SAP sisteminiz hakkında
+            soru sorun ya da kod değişikliği isteyin.
+          </p>
+          <div className="ai-quick-actions">
+            {QUICK_PROMPTS.map((prompt) => (
+              <button
+                key={prompt.label}
+                onClick={() => void fillChatInput(widgets, prompt.text)}
+              >
+                {prompt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ),
+    };
+  }).inSingletonScope();
+  bind(MonxWidget).toSelf().inSingletonScope();
+  bind(WidgetFactory)
+    .toDynamicValue((context) => ({
+      id: MonxWidget.ID,
+      createWidget: () => context.container.get(MonxWidget),
+    }))
+    .inSingletonScope();
+  bindViewContribution(bind, MonxContribution);
+  bind(FrontendApplicationContribution).toService(MonxContribution);
+});

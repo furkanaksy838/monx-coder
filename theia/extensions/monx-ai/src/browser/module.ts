@@ -1,0 +1,293 @@
+import {
+  ContainerModule,
+  inject,
+  injectable,
+} from "@theia/core/shared/inversify";
+import { Agent, AIVariableContribution, AIVariableResolutionRequest } from "@theia/ai-core";
+import { LabelProviderContribution } from "@theia/core/lib/browser/label-provider";
+import type { AIVariableResolver, AIVariableService } from "@theia/ai-core";
+import { ImageContextVariable } from "@theia/ai-chat/lib/common/image-context-variable";
+import {
+  ChatAgent,
+  ChatAgentLocation,
+  MarkdownChatResponseContentImpl,
+} from "@theia/ai-chat";
+import type { MutableChatRequestModel } from "@theia/ai-chat";
+import {DefaultChatAgentId,FallbackChatAgentId} from '@theia/ai-chat';
+import { MONX_FILE_VARIABLE, MonxCodeContext } from "monx-ai/lib/browser/bridge";
+
+/** Attached files show as chips in the chat input; their content stays in MonxCodeContext.files. */
+@injectable()
+class MonxFileVariable implements AIVariableContribution, AIVariableResolver {
+  registerVariables(service: AIVariableService): void {
+    service.registerResolver(MONX_FILE_VARIABLE, this);
+  }
+  canResolve(request: AIVariableResolutionRequest): number {
+    return request.variable.name === MONX_FILE_VARIABLE.name ? 1 : 0;
+  }
+  async resolve(request: AIVariableResolutionRequest) {
+    const name = String(request.arg || "");
+    return { variable: request.variable, arg: name, value: name, contextValue: name };
+  }
+}
+const IMAGE_EXTENSION: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg" };
+/** Chips in the chat input: the file name and "Dosya"/"Görsel", not the variable name or the image data. */
+@injectable()
+class MonxAttachmentLabels implements LabelProviderContribution {
+  canHandle(element: object): number {
+    if (!AIVariableResolutionRequest.is(element)) return -1;
+    return element.variable.name === MONX_FILE_VARIABLE.name || ImageContextVariable.isImageContextRequest(element) ? 20 : -1;
+  }
+  getIcon(element: AIVariableResolutionRequest): string {
+    return element.variable.name === MONX_FILE_VARIABLE.name ? "codicon codicon-file" : "codicon codicon-file-media";
+  }
+  getName(element: AIVariableResolutionRequest): string | undefined {
+    if (element.variable.name === MONX_FILE_VARIABLE.name) return String(element.arg || "");
+    try {
+      return ImageContextVariable.parseArg(String(element.arg || "")).name || "Görsel";
+    } catch {
+      return "Görsel";
+    }
+  }
+  getDetails(element: AIVariableResolutionRequest): string {
+    if (element.variable.name === MONX_FILE_VARIABLE.name) return "Dosya";
+    try {
+      const size = imageSize(ImageContextVariable.parseArg(String(element.arg || "")).data || "");
+      return size ? `${size.width}×${size.height}` : "Görsel";
+    } catch {
+      return "Görsel";
+    }
+  }
+}
+/** Width and height from a PNG (IHDR) or JPEG (SOF marker) header; the image itself is not decoded. */
+function imageSize(base64: string): { width: number; height: number } | undefined {
+  const head = atob(base64.slice(0, 87384)); // ~64 KB is enough to reach a JPEG's SOF marker
+  const byte = (i: number) => head.charCodeAt(i);
+  const u16 = (i: number) => (byte(i) << 8) | byte(i + 1);
+  if (head.startsWith("PNG")) return { width: (u16(16) << 16) | u16(18), height: (u16(20) << 16) | u16(22) };
+  if (byte(0) !== 0xff || byte(1) !== 0xd8) return undefined;
+  for (let i = 2; i + 9 < head.length; ) {
+    if (byte(i) !== 0xff) return undefined;
+    const marker = byte(i + 1);
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
+      return { width: u16(i + 7), height: u16(i + 5) };
+    i += 2 + u16(i + 2);
+  }
+  return undefined;
+}
+/**
+ * Default agent. Minra runs behind SAP's /sap/bc/ymonx relay: it reads SAP in
+ * the user's own session and returns program drafts that SAP writes only after
+ * the user approves them with Kaydet. It has no tool that writes by itself.
+ */
+@injectable()
+class MinraAgent implements ChatAgent {
+  readonly id = "MONX";
+  readonly name = "MONX";
+  readonly description =
+    "Minra · SAP verisini yetkinizle okur; program taslakları Kaydet onayıyla yazılır.";
+  readonly iconClass = "codicon codicon-hubot";
+  readonly locations = [ChatAgentLocation.Panel];
+  readonly tags = ["Minra"];
+  readonly variables: string[] = [];
+  readonly prompts = [];
+  readonly languageModelRequirements = [];
+  readonly agentSpecificVariables = [];
+  readonly functions: string[] = [];
+  @inject(MonxCodeContext) protected readonly context!: MonxCodeContext;
+  async invoke(request: MutableChatRequestModel): Promise<void> {
+    try {
+      const text = request.request.text
+        .replace(/^@[^\s]+\s*/, "")
+        .replace(/#(?:imageContext|monxFile)\S*/g, "")
+        .trim();
+      const attachments = await this.attachments(request);
+      const response = await fetch("/api/monx/minra/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          message: this.withObject(text || "Ekteki dosyalara bak.").slice(0, 4000),
+          conversationId: this.context.conversations.get(request.session.id),
+          attachments,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Minra yanıt vermedi.");
+      this.context.conversations.set(request.session.id, body.conversation_id);
+      const tools = (Array.isArray(body.tools) ? body.tools : [])
+        .filter((tool: any) => tool?.tool && tool.tool !== "no_sap_data")
+        .map((tool: any) => `${tool.tool}${tool.ok === false ? " (hata)" : ""}`);
+      let note = "";
+      for (const draft of Array.isArray(body.proposals) ? body.proposals : []) {
+        try {
+          const approval = {
+            token: String(draft.token),
+            sha256: String(draft.sha256),
+            kind: (draft.kind === "program" ? "program" : /delete/.test(String(draft.kind)) ? "delete" : "change") as
+              | "program"
+              | "delete"
+              | "change",
+            name: String(draft.name),
+            package: String(draft.package || ""),
+            title: String(draft.title || ""),
+            transportHint: typeof draft.transport_hint === "string" ? draft.transport_hint : undefined,
+          };
+          if (approval.kind === "delete") {
+            // Nothing to diff: the deletion goes straight to the approval dialog.
+            this.context.proposeSapDeletion(approval);
+            note += "\n\n> Silme onayı açıldı. Nesneyi ve transportu kontrol edip **SAP'den sil** deyin.";
+          } else {
+            this.context.proposeSapDraft({ ...approval, source: String(draft.source) });
+            note +=
+              "\n\n> Taslak **Değişiklikler** alanında. İnceleyip *Çalışma kopyasına uygula* deyin; SAP'ye yazmak için **Kaydet**.";
+          }
+        } catch (e) {
+          note += `\n\n> Taslak gösterilemedi: ${e instanceof Error ? e.message : e}`;
+        }
+      }
+      request.response.response.addContent(
+        new MarkdownChatResponseContentImpl(
+          `${body.answer || ""}${note}${tools.length ? `\n\n<sub>SAP: ${tools.join(", ")}</sub>` : ""}`,
+        ),
+      );
+      request.response.complete();
+    } catch (e) {
+      request.response.error(e instanceof Error ? e : new Error(String(e)));
+    }
+  }
+  /** Pasted or attached images and files go to Minra first (POST /v1/files); the message names their ids. */
+  private async attachments(request: MutableChatRequestModel): Promise<string[]> {
+    const items: { name: string; data: string; image: boolean }[] = [];
+    const seen = new Set<string>();
+    const images = [
+      ...(request.context?.variables ?? []).flatMap((v) => {
+        const image = ImageContextVariable.parseResolved(v);
+        return image ? [image] : [];
+      }),
+      ...ImageContextVariable.extractInlineImages(request.message.parts),
+    ];
+    for (const image of images) {
+      if (seen.has(image.data)) continue;
+      seen.add(image.data);
+      const extension = IMAGE_EXTENSION[image.mimeType];
+      if (!extension) throw new Error("Minra yalnız PNG ve JPG görselleri kabul ediyor.");
+      const base = (image.name || "gorsel").replace(/\.[a-z0-9]+$/i, "");
+      items.push({ name: `${base}.${extension}`, data: image.data, image: true });
+    }
+    for (const v of request.context?.variables ?? []) {
+      if (v.variable.name !== MONX_FILE_VARIABLE.name) continue;
+      const data = this.context.files.get(String(v.arg));
+      if (data && !seen.has(data)) {
+        seen.add(data);
+        items.push({ name: String(v.arg), data, image: false });
+      }
+    }
+    if (items.filter((i) => i.image).length > 3) throw new Error("Bir mesaja en fazla 3 görsel eklenebilir.");
+    if (items.length > 5) throw new Error("Bir mesaja en fazla 5 dosya eklenebilir.");
+    const ids: string[] = [];
+    for (const item of items) {
+      const response = await fetch("/api/monx/minra/files", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ name: item.name, data: item.data }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(`${item.name}: ${body.error || "dosya yüklenemedi."}`);
+      ids.push(String(body.id));
+      if (!item.image) this.context.files.delete(item.name);
+    }
+    return ids;
+  }
+  /** Minra reads the program from SAP itself; it only needs to know which one is open. */
+  private withObject(text: string): string {
+    const workspace = this.context.workspace;
+    const meta = workspace?.files.find((file) => file.path === "sap-object.json");
+    if (workspace?.mode !== "sap" || !meta) return text;
+    try {
+      const object = JSON.parse(meta.content);
+      const kind = object.kind === "ENHO" ? "enhancement" : String(object.type || "nesne");
+      // Minra cannot read search helps or DDIC definitions itself; monX Coder already read them from SAP.
+      const definition = object.shlp
+        ? searchHelpText(object.shlp)
+        : object.ddic
+          ? ddicText(object.ddic)
+          : object.info
+            ? infoText(object.info)
+            : "";
+      return (
+        `[Açık SAP nesnesi: ${String(object.name || workspace.name)} · ${kind}]\n` +
+        (definition ? `[SAP'den okunan tanım (monX Coder): ${definition.slice(0, 1500)}]\n` : "") +
+        text
+      );
+    } catch {
+      return text;
+    }
+  }
+}
+/** A search help in a few lines: selection method, dialog, parameters. */
+function searchHelpText(h: any): string {
+  const fields = (Array.isArray(h.fields) ? h.fields : [])
+    .map((f: any) => {
+      const facts = [
+        f.dataElement,
+        f.import && "içe aktarma",
+        f.export && "dışa aktarma",
+        f.listPosition && `liste ${f.listPosition}`,
+        f.selectionPosition && `seçim ${f.selectionPosition}`,
+        f.defaultValue && `varsayılan ${f.defaultValue}`,
+      ];
+      return `${f.name} (${facts.filter(Boolean).join(", ")})`;
+    })
+    .join("; ");
+  return h.collective
+    ? `Toplu arama yardımı ${h.name} "${h.description}", paket ${h.package}; içerdiği arama yardımları: ${(h.included || []).map((i: any) => i.name).join(", ") || "-"}`
+    : `Basit arama yardımı ${h.name} "${h.description}", paket ${h.package}; seçim yöntemi ${h.selectionMethod || "-"}` +
+        `${h.textTable ? `, metin tablosu ${h.textTable}` : ""}; diyalog tipi: ${h.dialogType || "-"}; parametreler: ${fields || "-"}`;
+}
+/** A view, table type, message class, transaction, lock object, function group or package display. */
+function infoText(d: any): string {
+  const rows = (d.rows || []).filter((r: any) => r.value).map((r: any) => `${r.label}: ${r.value}`).join("; ");
+  const tables = (d.tables || [])
+    .map((t: any) => {
+      const lines = (t.rows || []).slice(0, 40).map((r: any) => r.cells.filter(Boolean).join(" "));
+      const more = t.rows.length > 40 ? ` (+${t.rows.length - 40} daha)` : "";
+      return `${t.title} [${t.columns.join(", ")}]: ${lines.join(" | ") || "-"}${more}`;
+    })
+    .join("; ");
+  return `${d.title}: ${d.name} "${d.description}"${d.package ? `, paket ${d.package}` : ""}; ${rows}${tables ? `; ${tables}` : ""}`;
+}
+/** A data element or domain in a few lines. */
+function ddicText(d: any): string {
+  if (d.kind === "DTEL") {
+    const e = d.dataElement || {};
+    const labels = Object.entries(e.labels || {})
+      .map(([key, value]: [string, any]) => `${key}: ${value?.text || ""}`)
+      .join(", ");
+    return (
+      `Data element ${d.name} "${d.description}", paket ${d.package}; tip: ${e.typeKind || ""} ${e.typeName || ""} ` +
+      `(${e.dataType || ""} ${e.length || ""}${e.decimals ? `,${e.decimals}` : ""}); etiketler: ${labels}` +
+      `${e.searchHelp ? `; arama yardımı ${e.searchHelp}` : ""}`
+    );
+  }
+  const m = d.domain || {};
+  const values = (m.fixedValues || []).map((v: any) => `${v.low}${v.high ? `-${v.high}` : ""}=${v.text}`).join(", ");
+  return (
+    `Domain ${d.name} "${d.description}", paket ${d.package}; ${m.dataType || ""} ${m.length || ""}${m.decimals ? `,${m.decimals}` : ""}` +
+    `${m.valueTable ? `; değer tablosu ${m.valueTable}` : ""}${values ? `; sabit değerler: ${values}` : ""}`
+  );
+}
+// Only the Azure-hosted Minra model is offered; local/development models are not registered.
+export default new ContainerModule((bind,unbind,isBound) => {
+  if(!isBound(DefaultChatAgentId))bind(DefaultChatAgentId).toConstantValue({id:'MONX'});
+  if(!isBound(FallbackChatAgentId))bind(FallbackChatAgentId).toConstantValue({id:'MONX'});
+  bind(MonxCodeContext).toSelf().inSingletonScope();
+  bind(MinraAgent).toSelf().inSingletonScope();
+  bind(Agent).toService(MinraAgent);
+  bind(ChatAgent).toService(MinraAgent);
+  bind(MonxFileVariable).toSelf().inSingletonScope();
+  bind(AIVariableContribution).toService(MonxFileVariable);
+  bind(MonxAttachmentLabels).toSelf().inSingletonScope();
+  bind(LabelProviderContribution).toService(MonxAttachmentLabels);
+});

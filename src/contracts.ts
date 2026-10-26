@@ -1,0 +1,229 @@
+import type { ReactNode } from "react";
+
+export type WorkspaceMode =
+  "agent" | "capability" | "project" | "fiori" | "sap";
+export type SystemRole = "DEV" | "SANDBOX" | "QAS" | "PRD";
+export type Language =
+  | "python"
+  | "yaml"
+  | "json"
+  | "markdown"
+  | "javascript"
+  | "typescript"
+  | "xml"
+  | "abap"
+  | "plaintext";
+export interface SourceFile {
+  path: string;
+  content: string;
+  language: Language;
+}
+export interface Workspace {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  mode: WorkspaceMode;
+  files: SourceFile[];
+  workflow?: WorkflowDefinition;
+  serverRevision?: string;
+  system?: { id: string; label: string; client: string; role: SystemRole };
+}
+export interface WorkflowDefinition {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  description?: string;
+  nodes: {
+    id: string;
+    type:
+      | "start"
+      | "sap-read"
+      | "agent"
+      | "decision"
+      | "approval"
+      | "report"
+      | "notification"
+      | "end";
+    label: string;
+    config?: Record<string, unknown>;
+  }[];
+  edges: { source: string; target: string; label?: string }[];
+}
+export interface Diagnostic {
+  severity: "error" | "warning" | "info";
+  message: string;
+  path?: string;
+  line?: number;
+  column?: number;
+  source: string;
+  /** Open tab (workspace) the problem belongs to, and the SAP source it was reported for. */
+  workspaceId?: string;
+  uri?: string;
+}
+/** A Minra program draft that SAP writes only after the user approves it. */
+export interface SapApproval {
+  token: string;
+  sha256: string;
+  /** "source": the user's own code (no Minra draft); token and sha256 are then empty. */
+  kind: "change" | "program" | "delete" | "source";
+  /** Transport Minra locked the object in; prefilled, the user still confirms it. */
+  transportHint?: string;
+  name: string;
+  package: string;
+  title: string;
+}
+export interface FileChange {
+  path: string;
+  before: string | null;
+  after: string;
+  language: Language;
+  approval?: SapApproval;
+}
+export interface CodeProposal {
+  id: string;
+  summary: string;
+  changes: FileChange[];
+  /** Open this workspace first and review the changes there (an SAP draft never lands in an agent or app). */
+  workspace?: Workspace;
+}
+export interface TestResult {
+  runId: string;
+  passed: number;
+  failed: number;
+  skipped: number;
+  summary: string;
+  diagnostics: Diagnostic[];
+}
+export interface PublishedVersion {
+  version: string;
+  digest: string;
+}
+
+/** Implement in Theia backend / MONX API. No provider credentials belong in these DTOs. */
+export interface ConnectionCheck {
+  state: "connected" | "error" | "unconfigured";
+  message: string;
+  checkedAt: string;
+}
+export interface ConnectionReport {
+  sap: ConnectionCheck;
+  ai: ConnectionCheck;
+}
+export interface SapObject {
+  name: string;
+  type: string;
+  uri: string;
+  description: string;
+  packageName: string;
+  sourceAvailable: boolean;
+}
+export interface DeveloperServices {
+  /** SE38's syntax check (Ctrl+F2) on unsaved source; SAP writes nothing. */
+  syntaxCheck?: (
+    input: { objects: { uri: string; sourceUri: string; source: string }[] },
+    signal: AbortSignal,
+  ) => Promise<{ severity: "error" | "warning" | "info"; message: string; line?: number; column?: number; uri: string }[]>;
+  /** SE11 where-used of a data element or domain: the objects that would break if it were deleted. */
+  whereUsed?: (kind: "DTEL" | "DOMA", name: string, signal: AbortSignal) => Promise<{ name: string; type: string }[]>;
+  searchSapObjects?: (
+    query: string,
+    type: string,
+    signal: AbortSignal,
+  ) => Promise<{ objects: SapObject[]; limit: number }>;
+  openSapObject?: (uri: string, signal: AbortSignal) => Promise<Workspace>;
+  /** Writes an approved Minra program draft to SAP (POST /v1/dev/approve). User-confirmed only. */
+  approveSapProposal?: (
+    input: { token: string; sha256: string; transport: string },
+    signal: AbortSignal,
+  ) => Promise<{ answer: string }>;
+  /** SE38's Save: the user's source of an existing program goes to SAP as the inactive version. */
+  saveSapSource?: (input: { name: string; source: string }, signal: AbortSignal) => Promise<{ saved: boolean }>;
+  /** SE38's Activate, through YCL_MONX_DEV's gates; the inactive version goes. User-confirmed only. */
+  activateSapSource?: (
+    input: { name: string; source: string; transport: string },
+    signal: AbortSignal,
+  ) => Promise<{ unchanged: boolean; package: string; transport: string; task: string; lines: number }>;
+  checkConnections?: (signal: AbortSignal) => Promise<ConnectionReport>;
+  listWorkspaces?: () => Promise<Workspace[]>;
+  sapMetadata?: () => Promise<{
+    entities: {
+      name: string;
+      entityType: string;
+      keys: string[];
+      properties: { name: string; type: string }[];
+    }[];
+    readOnly: boolean;
+  }>;
+  versions?: (
+    id: string,
+  ) => Promise<{ version: string; releaseNote: string; digest: string }[]>;
+  saveWorkspace?: (
+    workspace: Workspace,
+    options: { expectedRevision?: string; signal: AbortSignal },
+  ) => Promise<{ revision: string }>;
+  validate?: (
+    workspace: Workspace,
+    signal: AbortSignal,
+  ) => Promise<Diagnostic[]>;
+  generate?: (request: {
+    workspace: Workspace;
+    prompt: string;
+    contextPaths: string[];
+    signal: AbortSignal;
+  }) => Promise<CodeProposal>;
+  test?: (workspace: Workspace, signal: AbortSignal) => Promise<TestResult>;
+  publish?: (request: {
+    workspaceId: string;
+    expectedRevision: string;
+    releaseNote: string;
+    testRunId?: string;
+    waiverReason?: string;
+    signal: AbortSignal;
+  }) => Promise<PublishedVersion>;
+}
+export interface DeveloperProps {
+  initialWorkspace?: Workspace;
+  initialWorkflow?: WorkflowDefinition;
+  services?: DeveloperServices;
+  /** Disable in production when code must remain on MONX API. Standalone preview uses browser drafts. */
+  localDrafts?: boolean;
+  backendKind?: "local" | "monx";
+  modelName?: string;
+  storageScope?: string;
+  onWorkspaceChange?: (workspace: Workspace) => void;
+  onBackToDesigner?: () => void;
+  /** Theia supplies its existing Monaco editor through this slot to avoid a second Monaco runtime. */
+  renderEditor?: (props: EditorSlotProps) => ReactNode;
+  renderDiffEditor?: (props: DiffSlotProps) => ReactNode;
+  /** Theia owns chat; proposed changes still use the same review/accept flow. */
+  externalChat?: boolean;
+  /** Host the native Theia AI widget inside the existing Fiori right pane. */
+  renderAssistant?: () => ReactNode;
+  incomingProposal?: CodeProposal;
+  /** Sends a message the user triggered (e.g. Save on the SE11 screen) to the MONX assistant. */
+  onAskAssistant?: (text: string) => void;
+  /** A Minra deletion draft (no source to diff): goes straight to the approval dialog. */
+  incomingDeletion?: SapApproval & { id: string };
+}
+export interface EditorSlotProps {
+  path: string;
+  value: string;
+  language: Language;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  /** Cursor position for the status bar. */
+  onCursor?: (line: number, column: number) => void;
+  /** Problems of this file, shown as squiggles in the editor. */
+  markers?: { line: number; column?: number; message: string; severity: "error" | "warning" | "info" }[];
+  /** Moves the cursor to a line (a click in the Problems panel); `at` makes repeated clicks count. */
+  reveal?: { line: number; column?: number; at: number };
+  /** Double-click or Ctrl+click on a word: open the object it names (forward navigation). */
+  onNavigate?: (word: string, line: string) => void;
+}
+export interface DiffSlotProps {
+  path: string;
+  original: string;
+  modified: string;
+  language: Language;
+  onChange: (value: string) => void;
+}

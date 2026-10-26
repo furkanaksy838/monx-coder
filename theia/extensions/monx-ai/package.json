@@ -1,0 +1,21 @@
+{
+  "name": "monx-ai",
+  "version": "0.1.0",
+  "private": true,
+  "keywords": [
+    "theia-extension"
+  ],
+  "theiaExtensions": [
+    {
+      "frontend": "lib/browser/module",
+      "backend": "lib/node/module"
+    }
+  ],
+  "dependencies": {
+    "@theia/core": "1.76.0",
+    "@theia/ai-core": "1.76.0",
+    "@theia/ai-chat": "1.76.0",
+    "@theia/ai-chat-ui": "1.76.0",
+    "@theia/ai-openai": "1.76.0"
+  }
+}

@@ -1,0 +1,268 @@
+import React, { useEffect, useRef, useState } from "react";
+import URI from "@theia/core/lib/common/uri";
+import { DiffUris } from "@theia/core/lib/browser/diff-uris";
+import { InMemoryResources } from "@theia/core/lib/common/resource";
+import { MonacoEditorProvider } from "@theia/monaco/lib/browser/monaco-editor-provider";
+import { MonacoDiffEditor } from "@theia/monaco/lib/browser/monaco-diff-editor";
+import type { MonacoEditor } from "@theia/monaco/lib/browser/monaco-editor";
+import * as monaco from "@theia/monaco-editor-core";
+import type { EditorSlotProps, DiffSlotProps } from "../../../../src/contracts";
+
+type Host = { provider: MonacoEditorProvider; resources: InMemoryResources };
+let sequence = 0;
+export function TheiaCodeSlot(props: EditorSlotProps & Host) {
+  const host = useRef<HTMLDivElement>(null);
+  const current = useRef(props);
+  current.current = props;
+  const model = useRef<monaco.editor.ITextModel | undefined>(undefined);
+  const control = useRef<monaco.editor.IStandaloneCodeEditor | undefined>(undefined);
+  const syncing = useRef(false);
+  const [error, setError] = useState("");
+  const [ready, setReady] = useState(0);
+  const controlRef = (editor: monaco.editor.IStandaloneCodeEditor) => {
+    control.current = editor;
+    setReady((n) => n + 1);
+  };
+  useEffect(() => {
+    let disposed = false,
+      editor: MonacoEditor | undefined;
+    const uri = new URI(`monx://buffers/edit-${++sequence}/${props.path}`);
+    const resource = props.resources.add(uri, props.value);
+    const cleanup: Array<() => void> = [];
+    void props.provider
+      .get(uri)
+      .then((created) => {
+        if (disposed) {
+          created.dispose();
+          return;
+        }
+        editor = created;
+        created.document.suppressOpenEditorWhenDirty = true;
+        const control = created.getControl();
+        host.current!.appendChild(created.node);
+        created.node.style.cssText = "width:100%;height:100%";
+        created.handleVisibilityChanged(true);
+        control.updateOptions({
+          automaticLayout: true,
+          minimap: { enabled: false },
+          scrollBeyondLastLine: false,
+          fontSize: 13,
+          wordWrap: "on",
+        });
+        const text = control.getModel()!;
+        model.current = text;
+        controlRef(control);
+        monaco.editor.setModelLanguage(text, current.current.language);
+        if (text.getValue() !== current.current.value) {
+          syncing.current = true;
+          text.setValue(current.current.value);
+          syncing.current = false;
+        }
+        const change = control.onDidChangeModelContent(() => {
+          if (!syncing.current) current.current.onChange(text.getValue());
+        });
+        const cursor = control.onDidChangeCursorPosition((e) =>
+          current.current.onCursor?.(e.position.lineNumber, e.position.column),
+        );
+        // Double-click or Ctrl+click on a name opens that object, as in SE80 and Eclipse.
+        const open = (position: monaco.IPosition | null | undefined) => {
+          if (!position || !current.current.onNavigate) return;
+          const word = text.getWordAtPosition(position);
+          if (word) current.current.onNavigate(word.word, text.getLineContent(position.lineNumber));
+        };
+        // Monaco listens to pointer events, which carry no click count and suppress the DOM
+        // dblclick; a second press on the same spot within 500 ms is the double-click.
+        let last = { at: 0, line: 0, column: 0 };
+        const click = control.onMouseDown((e) => {
+          const position = e.target.position;
+          if (!position) return;
+          if (e.event.ctrlKey || e.event.metaKey) return open(position);
+          const now = Date.now();
+          if (now - last.at < 500 && last.line === position.lineNumber && Math.abs(last.column - position.column) <= 2) {
+            last = { at: 0, line: 0, column: 0 };
+            open(position);
+          } else last = { at: now, line: position.lineNumber, column: position.column };
+        });
+        const resize = new ResizeObserver(() => control.layout());
+        resize.observe(host.current!);
+        control.layout();
+        cleanup.push(
+          () => change.dispose(),
+          () => cursor.dispose(),
+          () => click.dispose(),
+          () => resize.disconnect(),
+        );
+      })
+      .catch((e) => {
+        if (!disposed) setError(e.message);
+      });
+    return () => {
+      disposed = true;
+      cleanup.forEach((fn) => fn());
+      model.current = undefined;
+      control.current = undefined;
+      // Theia does not detach the node on dispose; a stale blank editor would
+      // stay above the next one and push the code down.
+      editor?.node.remove();
+      editor?.dispose();
+      resource.dispose();
+    };
+  }, [props.path, props.provider, props.resources]);
+  // Problems of this file as squiggles, the way SE38 marks the line of a syntax error.
+  useEffect(() => {
+    const text = model.current;
+    if (!text) return;
+    monaco.editor.setModelMarkers(
+      text,
+      "monx-sap",
+      (props.markers ?? []).map((m) => {
+        const line = Math.min(Math.max(m.line, 1), text.getLineCount());
+        const start = Math.max(m.column ?? text.getLineFirstNonWhitespaceColumn(line), 1);
+        const word = text.getWordAtPosition({ lineNumber: line, column: start });
+        return {
+          severity:
+            m.severity === "error"
+              ? monaco.MarkerSeverity.Error
+              : m.severity === "warning"
+                ? monaco.MarkerSeverity.Warning
+                : monaco.MarkerSeverity.Info,
+          message: m.message,
+          startLineNumber: line,
+          startColumn: word?.startColumn ?? start,
+          endLineNumber: line,
+          endColumn: word?.endColumn ?? text.getLineMaxColumn(line),
+        };
+      }),
+    );
+  }, [props.markers, ready]);
+  // A click in the Problems panel moves the cursor to that line.
+  useEffect(() => {
+    const editor = control.current;
+    if (!editor || !props.reveal) return;
+    const position = { lineNumber: props.reveal.line, column: props.reveal.column ?? 1 };
+    editor.revealLineInCenter(position.lineNumber);
+    editor.setPosition(position);
+    editor.focus();
+  }, [props.reveal?.at, ready]);
+  useEffect(() => {
+    if (model.current && model.current.getValue() !== props.value) {
+      syncing.current = true;
+      model.current.setValue(props.value);
+      syncing.current = false;
+    }
+  }, [props.value]);
+  return (
+    <div
+      className="monx-native-editor"
+      ref={host}
+      onKeyDownCapture={(event) => {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          event.key.toLowerCase() === "s"
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          current.current.onSave();
+        }
+      }}
+    >
+      {error && <p role="alert">Theia editörü açılamadı: {error}</p>}
+    </div>
+  );
+}
+
+export function TheiaDiffSlot(props: DiffSlotProps & Host) {
+  const host = useRef<HTMLDivElement>(null);
+  const current = useRef(props);
+  current.current = props;
+  const models = useRef<
+    | { original: monaco.editor.ITextModel; modified: monaco.editor.ITextModel }
+    | undefined
+  >(undefined);
+  const syncing = useRef(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let disposed = false,
+      editor: MonacoEditor | undefined;
+    const id = ++sequence;
+    const original = new URI(`monx://buffers/before-${id}/${props.path}`),
+      modified = new URI(`monx://buffers/after-${id}/${props.path}`);
+    const resources = [
+      props.resources.add(original, props.original),
+      props.resources.add(modified, props.modified),
+    ];
+    const cleanup: Array<() => void> = [];
+    void props.provider
+      .get(DiffUris.encode(original, modified))
+      .then((created) => {
+        if (disposed) {
+          created.dispose();
+          return;
+        }
+        if (!(created instanceof MonacoDiffEditor)) {
+          created.dispose();
+          throw new Error("Theia diff editörü oluşturulamadı.");
+        }
+        editor = created;
+        host.current!.appendChild(created.node);
+        created.node.style.cssText = "width:100%;height:100%";
+        created.handleVisibilityChanged(true);
+        created.originalModel.suppressOpenEditorWhenDirty = true;
+        created.modifiedModel.suppressOpenEditorWhenDirty = true;
+        const control = created.diffEditor;
+        control.updateOptions({
+          originalEditable: false,
+          readOnly: false,
+          automaticLayout: true,
+          renderSideBySide: true,
+          scrollBeyondLastLine: false,
+        });
+        const pair = control.getModel()!;
+        models.current = pair;
+        monaco.editor.setModelLanguage(pair.original, current.current.language);
+        monaco.editor.setModelLanguage(pair.modified, current.current.language);
+        const change = pair.modified.onDidChangeContent(() => {
+          if (!syncing.current)
+            current.current.onChange(pair.modified.getValue());
+        });
+        // The diff widget does not size itself from its parent; pass the
+        // slot's box explicitly or it collapses to a few pixels.
+        const layout = () => {
+          const box = host.current?.getBoundingClientRect();
+          if (box) control.layout({ width: box.width, height: box.height });
+        };
+        const resize = new ResizeObserver(layout);
+        resize.observe(host.current!);
+        layout();
+        cleanup.push(
+          () => change.dispose(),
+          () => resize.disconnect(),
+        );
+      })
+      .catch((e) => {
+        if (!disposed) setError(e.message);
+      });
+    return () => {
+      disposed = true;
+      cleanup.forEach((fn) => fn());
+      models.current = undefined;
+      editor?.node.remove();
+      editor?.dispose();
+      resources.forEach((resource) => resource.dispose());
+    };
+  }, [props.path, props.provider, props.resources]);
+  useEffect(() => {
+    if (!models.current) return;
+    syncing.current = true;
+    if (models.current.original.getValue() !== props.original)
+      models.current.original.setValue(props.original);
+    if (models.current.modified.getValue() !== props.modified)
+      models.current.modified.setValue(props.modified);
+    syncing.current = false;
+  }, [props.original, props.modified]);
+  return (
+    <div className="monx-native-editor" ref={host}>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}

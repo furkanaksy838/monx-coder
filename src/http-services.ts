@@ -1,0 +1,234 @@
+import type {
+  ConnectionReport,
+  DeveloperServices,
+  Diagnostic,
+  TestResult,
+} from "./contracts";
+
+/** Proposed same-origin HTTP boundary. These routes must be implemented by the host. */
+export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
+  if (
+    !basePath.startsWith("/") ||
+    basePath.startsWith("//") ||
+    basePath.includes("?") ||
+    basePath.includes("#")
+  )
+    throw new Error("Backend yolu aynı origin üzerinde göreli olmalı.");
+  const base = basePath.replace(/\/$/, "");
+  /** The user's own program source, saved (inactive) or activated in SAP through YCL_MONX_DEV. */
+  async function sourceCall(action: "save" | "activate", input: unknown, signal: AbortSignal, failure: string) {
+    const response = await fetch(`${base}/sap/source/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(input),
+      signal,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || failure);
+    return result;
+  }
+  async function request(
+    path: string,
+    method: string,
+    body: unknown,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      credentials: "same-origin",
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!response.ok) {
+      if (response.status === 409)
+        throw new Error(
+          "Çalışma kopyası sunucuda değişti. Güncel revizyonu açıp yeniden deneyin.",
+        );
+      if (response.status === 401 || response.status === 403)
+        throw new Error("Oturum veya işlem yetkisi doğrulanamadı.");
+      throw new Error(
+        `MONX servisi işlemi tamamlayamadı (HTTP ${response.status}).`,
+      );
+    }
+    return response.json();
+  }
+  function diagnostics(value: unknown): Diagnostic[] {
+    if (
+      !Array.isArray(value) ||
+      value.some(
+        (d) =>
+          !d ||
+          !["error", "warning", "info"].includes(d.severity) ||
+          typeof d.message !== "string" ||
+          typeof d.source !== "string",
+      )
+    )
+      throw new Error("Sunucu geçersiz kontrol sonucu döndürdü.");
+    return value;
+  }
+  return {
+    syntaxCheck: async (input, signal) => {
+      const response = await fetch(`${base}/sap/check`, {
+        method: "POST",
+        signal,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const result = await response.json();
+      if (!response.ok || !Array.isArray(result)) throw new Error(result.error || "SAP sözdizimi kontrolü çalışmadı.");
+      return result;
+    },
+    whereUsed: async (kind, name, signal) => {
+      const response = await fetch(`${base}/sap/where-used?${new URLSearchParams({ kind, name })}`, {
+        signal,
+        credentials: "same-origin",
+      });
+      const result = await response.json();
+      if (!response.ok || !Array.isArray(result)) throw new Error(result.error || "Kullanım listesi okunamadı.");
+      return result;
+    },
+    searchSapObjects: async (query, type, signal) => {
+      const response = await fetch(
+        `${base}/sap/search?${new URLSearchParams({ query, type })}`,
+        { signal, credentials: "same-origin" },
+      );
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "SAP nesneleri aranamadı.");
+      if (!Array.isArray(result.objects) || !Number.isInteger(result.limit))
+        throw new Error("Geçersiz SAP arama yanıtı.");
+      return result;
+    },
+    openSapObject: async (uri, signal) => {
+      const response = await fetch(
+        `${base}/sap/source?${new URLSearchParams({ uri })}`,
+        { signal, credentials: "same-origin" },
+      );
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "SAP kaynağı açılamadı.");
+      return result;
+    },
+    saveSapSource: (input, signal) => sourceCall("save", input, signal, "Kod SAP'ye kaydedilemedi."),
+    activateSapSource: (input, signal) => sourceCall("activate", input, signal, "Program aktive edilemedi."),
+    approveSapProposal: async (input, signal) => {
+      const response = await fetch(`${base}/minra/approve`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        credentials: "same-origin",
+        body: JSON.stringify(input),
+        signal,
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Program SAP'ye yazılamadı.");
+      return { answer: typeof result.answer === "string" ? result.answer : "" };
+    },
+    checkConnections: async (signal) => {
+      const result = (await request(
+        "/connections/check",
+        "POST",
+        {},
+        signal,
+      )) as ConnectionReport;
+      for (const key of ["sap", "ai"] as const) {
+        if (
+          !result?.[key] ||
+          !["connected", "error", "unconfigured"].includes(result[key].state) ||
+          typeof result[key].message !== "string" ||
+          typeof result[key].checkedAt !== "string"
+        )
+          throw new Error("Sunucu geçersiz bağlantı durumu döndürdü.");
+      }
+      return result;
+    },
+    listWorkspaces: async () => {
+      const response = await fetch(`${base}/workspaces`, {
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error("Çalışma alanları alınamadı.");
+      return await response.json();
+    },
+    sapMetadata: async () => {
+      const response = await fetch(`${base}/sap/metadata`, {
+        credentials: "same-origin",
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "SAP metadata alınamadı.");
+      return result;
+    },
+    versions: async (id) => {
+      const response = await fetch(
+        `${base}/versions/${encodeURIComponent(id)}`,
+        { credentials: "same-origin" },
+      );
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Sürümler alınamadı.");
+      return result;
+    },
+    saveWorkspace: async (workspace, { expectedRevision, signal }) => {
+      const result = (await request(
+        `/workspaces/${encodeURIComponent(workspace.id)}`,
+        "PUT",
+        { workspace, expectedRevision },
+        signal,
+      )) as { revision?: unknown };
+      if (!result || typeof result.revision !== "string" || !result.revision)
+        throw new Error("Sunucu kayıt revizyonu döndürmedi.");
+      return { revision: result.revision };
+    },
+    validate: async (workspace, signal) =>
+      diagnostics(await request("/validate", "POST", { workspace }, signal)),
+    generate: async ({ workspace, prompt, contextPaths, signal }) =>
+      (await request(
+        "/generate",
+        "POST",
+        { workspace, prompt, contextPaths },
+        signal,
+      )) as Awaited<ReturnType<NonNullable<DeveloperServices["generate"]>>>,
+    test: async (workspace, signal) => {
+      const result = (await request(
+        "/test",
+        "POST",
+        { workspace },
+        signal,
+      )) as TestResult;
+      if (
+        !result ||
+        typeof result.runId !== "string" ||
+        !result.runId ||
+        typeof result.summary !== "string" ||
+        ![result.passed, result.failed, result.skipped].every(
+          (n) => Number.isInteger(n) && n >= 0,
+        )
+      )
+        throw new Error("Sunucu geçersiz test sonucu döndürdü.");
+      return { ...result, diagnostics: diagnostics(result.diagnostics) };
+    },
+    publish: async ({ signal, ...body }) => {
+      const result = (await request("/publish", "POST", body, signal)) as {
+        version?: unknown;
+        digest?: unknown;
+      };
+      if (
+        !result ||
+        typeof result.version !== "string" ||
+        !result.version ||
+        typeof result.digest !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(result.digest)
+      )
+        throw new Error("Sunucu geçerli sürüm ve SHA-256 özeti döndürmedi.");
+      return { version: result.version, digest: result.digest };
+    },
+  };
+}

@@ -1,0 +1,2334 @@
+import { useEffect, useRef, useState } from "react";
+import Editor, { DiffEditor } from "@monaco-editor/react";
+import { Button } from "@ui5/webcomponents-react/Button";
+import { Icon } from "@ui5/webcomponents-react/Icon";
+import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
+import {
+  applyProposal,
+  createWorkspace,
+  languageFor,
+  minraProgramHash,
+  navigationTarget,
+  parseWorkspace,
+  safePath,
+  validateLocal,
+  workspaceFromWorkflow,
+} from "./domain";
+import type {
+  CodeProposal,
+  DeveloperProps,
+  SapApproval,
+  Diagnostic,
+  TestResult,
+  Workspace,
+  WorkspaceMode,
+} from "./contracts";
+import "./styles.css";
+import "./ide.css";
+import {
+  AgentPanel,
+  CapabilityPanel,
+  CreateModuleDialog,
+  FileTree,
+  FioriPanel,
+  ProjectPanel,
+  fileIcon,
+} from "./SidePanels";
+import { useConnections } from "./use-connections";
+import { SapRepositorySearch } from "./SapRepositorySearch";
+import { DdicView, InfoView, ShlpView, newDdicDefinition, type DdicDefinition, type DdicServices, type SearchHelpDefinition, type InfoDefinition } from "./DdicView";
+
+const modes: { id: WorkspaceMode; label: string; icon: string }[] = [
+  { id: "sap", label: "SAP Gezgini", icon: "database" },
+  { id: "capability", label: "SAP içi ajanlar", icon: "lightbulb" },
+  { id: "agent", label: "Otonom ajanlar", icon: "machine" },
+  { id: "project", label: "Projeler", icon: "folder-blank" },
+  { id: "fiori", label: "Fiori uygulamaları", icon: "iphone" },
+];
+const badges: Record<WorkspaceMode, string> = {
+  sap: "ABAP",
+  capability: "AJAN",
+  agent: "PY",
+  fiori: "UI5",
+  project: "SPEC",
+};
+type Dialog =
+  | "new"
+  | "file"
+  | "publish"
+  | "help"
+  | "discard"
+  | "sapApprove"
+  | "syntaxWarning"
+  | null;
+type LogEntry = {
+  id: string;
+  time: string;
+  message: string;
+  kind: "info" | "error" | "success";
+};
+type View = "code" | "diff";
+const clone = (ws: Workspace) => structuredClone(ws);
+const errorText = (e: unknown) =>
+  e instanceof Error ? e.message : "İşlem tamamlanamadı.";
+
+export function MonxDeveloper({
+  initialWorkspace,
+  initialWorkflow,
+  services = {},
+  localDrafts = true,
+  storageScope = "standalone",
+  backendKind = "monx",
+  modelName,
+  onWorkspaceChange,
+  onBackToDesigner,
+  renderEditor,
+  renderDiffEditor,
+  externalChat = false,
+  renderAssistant,
+  incomingProposal,
+  incomingDeletion,
+  onAskAssistant,
+}: DeveloperProps) {
+  const draftKey = `monx.developer.v1.${storageScope}`;
+  const initial = useRef<{
+    workspace: Workspace;
+    restored: boolean;
+    warning?: string;
+  } | null>(null);
+  if (!initial.current) {
+    try {
+      const saved =
+        !initialWorkspace && !initialWorkflow && localDrafts
+          ? localStorage.getItem(draftKey)
+          : null;
+      initial.current = {
+        workspace: initialWorkspace
+          ? parseWorkspace(clone(initialWorkspace))
+          : initialWorkflow
+            ? workspaceFromWorkflow(initialWorkflow)
+            : saved
+              ? parseWorkspace(JSON.parse(saved))
+              : createWorkspace("ABAP çalışma alanı", "sap"),
+        restored: !!saved,
+      };
+    } catch (e) {
+      initial.current = {
+        workspace: createWorkspace("ABAP çalışma alanı", "sap"),
+        restored: false,
+        warning: `Önceki taslak yüklenemedi: ${errorText(e)}`,
+      };
+    }
+  }
+  const [workspace, setWorkspace] = useState(initial.current.workspace);
+  const [path, setPath] = useState(workspace.files[0].path);
+  const [dirty, setDirty] = useState(
+    !!initialWorkflow ||
+      (!!initialWorkspace && !initialWorkspace.serverRevision),
+  );
+  const [activeMode, setActiveMode] = useState<WorkspaceMode>(workspace.mode);
+  /** Open editors: every opened object keeps its edits, file and unsaved state while another is shown. */
+  const [tabs, setTabs] = useState<{ ws: Workspace; dirty: boolean; path: string }[]>(() => [
+    { ws: workspace, dirty, path },
+  ]);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  useEffect(() => {
+    setTabs((rows) =>
+      rows.some((row) => row.ws.id === workspace.id)
+        ? rows.map((row) => (row.ws.id === workspace.id ? { ws: workspace, dirty, path } : row))
+        : [...rows, { ws: workspace, dirty, path }],
+    );
+  }, [workspace, dirty, path]);
+  const [creating, setCreating] = useState<WorkspaceMode | null>(null);
+  /** The side panel folds away like VS Code: click the active view icon again or the close button. */
+  const [sideOpen, setSideOpen] = useState(true);
+  const [catalog, setCatalog] = useState<Workspace[]>([]);
+  const [view, setView] = useState<View>("code");
+  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [bottomTab, setBottomTab] = useState<"problems" | "log">("log");
+  const [bottomOpen, setBottomOpen] = useState(false);
+  const [notice, setNotice] = useState(initial.current.warning || "");
+  const [search, setSearch] = useState("");
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [dialogError, setDialogError] = useState("");
+  const [dialogName, setDialogName] = useState("");
+  const [releaseNote, setReleaseNote] = useState("");
+  const [waiver, setWaiver] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState("");
+  const [messages, setMessages] = useState<
+    { role: "user" | "assistant"; text: string }[]
+  >([]);
+  const [proposal, setProposal] = useState<CodeProposal | null>(null);
+  const [diffPath, setDiffPath] = useState("");
+  const [testResult, setTestResult] = useState<TestResult | null>(null);
+  const [published, setPublished] = useState<string | null>(null);
+  const [transport, setTransport] = useState("");
+  /** Minra drafts applied to the working copy, by file path, until written. */
+  const [approvals, setApprovals] = useState<Record<string, SapApproval>>({});
+  const [approving, setApproving] = useState<
+    (SapApproval & { path: string }) | null
+  >(null);
+  useEffect(() => {
+    if (!incomingProposal) return;
+    if (incomingProposal.workspace) {
+      // Open the draft's own workspace; the diff is shown once it is active.
+      pendingProposal.current = incomingProposal;
+      replaceWorkspace(parseWorkspace(clone(incomingProposal.workspace)));
+      return;
+    }
+    try {
+      applyProposal(wsRef.current, incomingProposal);
+      setProposal(incomingProposal);
+      setDiffPath(incomingProposal.changes[0].path);
+      setView("diff");
+    } catch (error) {
+      setNotice(errorText(error));
+    }
+  }, [incomingProposal]);
+  useEffect(() => {
+    if (!incomingDeletion) return;
+    setApproving({ ...incomingDeletion, path: "" });
+    setTransport(incomingDeletion.transportHint || "");
+    setDialogError("");
+    setDialog("sapApprove");
+  }, [incomingDeletion]);
+  const [pendingWorkspace, setPendingWorkspace] = useState<Workspace | null>(
+    null,
+  );
+  const [selection, setSelection] = useState({ line: 1, column: 1 });
+  const version = useRef(0);
+  const wsRef = useRef(workspace);
+  wsRef.current = workspace;
+  const abortRef = useRef<AbortController | null>(null);
+  const formRef = useRef<HTMLDialogElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const source =
+    workspace.files.find((f) => f.path === path) || workspace.files[0];
+  const selectedChange =
+    proposal?.changes.find((c) => c.path === diffPath) || proposal?.changes[0];
+  const errors = diagnostics.filter((d) => d.severity === "error").length;
+  const localOnly = !services.saveWorkspace;
+  const currentMode = modes.find((m) => m.id === workspace.mode) ?? {
+    id: workspace.mode,
+    label: "Çalışma alanı",
+    icon: "document",
+  };
+  const currentView = modes.find((m) => m.id === activeMode) ?? modes[0];
+  const sapMeta = (() => {
+    try {
+      const meta = workspace.files.find((f) => f.path === "sap-object.json");
+      return meta ? JSON.parse(meta.content) : null;
+    } catch {
+      return null;
+    }
+  })();
+  const badge =
+    workspace.mode === "sap" && sapMeta?.type
+      ? String(sapMeta.type).split("/")[0]
+      : badges[workspace.mode];
+  const pendingPath = useRef<string | undefined>(undefined);
+  const visibleFiles = workspace.files.filter(
+    (f) =>
+      !f.path.startsWith("tests/") &&
+      !f.path.startsWith("resources/") &&
+      // SAP object metadata is internal; the object bar shows it.
+      f.path !== "sap-object.json",
+  );
+  /** Data elements and domains open as an SE11-like screen; their JSON stays one click away. */
+  const ddic: DdicDefinition | undefined = sapMeta?.ddic?.kind ? sapMeta.ddic : undefined;
+  const shlp: SearchHelpDefinition | undefined = sapMeta?.shlp?.kind === "SHLP" ? sapMeta.shlp : undefined;
+  const info: InfoDefinition | undefined = sapMeta?.info?.kind === "INFO" ? sapMeta.info : undefined;
+  const [ddicJson, setDdicJson] = useState(false);
+  const pendingProposal = useRef<CodeProposal | null>(null);
+  /** One entry per SAP object name: the most recently stored working copy. */
+  const recentSap = [
+    ...new Map(
+      catalog
+        .filter((row) => row.mode === "sap" && row.name !== workspace.name)
+        .map((row) => [row.name, row] as const),
+    ).values(),
+  ];
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const connections = useConnections(services.checkConnections);
+  const sapConnected = connections.report?.sap.state === "connected";
+  const aiConnected = connections.report?.ai.state === "connected";
+
+  useEffect(() => {
+    onWorkspaceChange?.(workspace);
+  }, [workspace, onWorkspaceChange]);
+  useEffect(() => {
+    if (services.listWorkspaces)
+      void services
+        .listWorkspaces()
+        .then((rows) => setCatalog(rows.map(parseWorkspace)))
+        .catch((e) => setNotice(errorText(e)));
+  }, [services]);
+  useEffect(() => {
+    setCatalog((rows) => [
+      ...rows.filter((row) => row.id !== workspace.id),
+      clone(workspace),
+    ]);
+  }, [workspace]);
+  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (dirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty]);
+  useEffect(() => {
+    if (dialog && !formRef.current?.open) formRef.current?.showModal();
+    if (!dialog && formRef.current?.open) formRef.current.close();
+  }, [dialog]);
+
+  function log(message: string, kind: LogEntry["kind"] = "info") {
+    setLogs((rows) => [
+      ...rows.slice(-99),
+      {
+        id: crypto.randomUUID(),
+        time: new Date().toLocaleTimeString("tr-TR"),
+        message,
+        kind,
+      },
+    ]);
+  }
+  function update(next: Workspace) {
+    version.current++;
+    setWorkspace(next);
+    setDirty(true);
+    setDiagnostics((rows) => rows.filter((d) => d.source === "SAP"));
+    setTestResult(null);
+    setPublished(null);
+  }
+  /**
+   * Kaydet on a Minra draft writes it to SAP, but only if the code is still
+   * exactly what Minra proposed (SAP re-checks the same hash). Anything else
+   * is saved locally as before.
+   */
+  /** Problems the last Kaydet found; shown in the warning popup. */
+  const [syntaxIssues, setSyntaxIssues] = useState<Diagnostic[]>([]);
+  /** Kaydet: like SE38, the source is checked first; with errors the user is told and may save anyway. */
+  function saveOrApprove() {
+    if (busy) return;
+    const checkable =
+      wsRef.current.mode === "sap" && sapMeta?.uri && sapMeta?.sourceUri && services.syntaxCheck && source.language === "abap";
+    if (!checkable) return void proceedSave();
+    sapSyntaxCheck((errors) => {
+      if (!errors.length) return void proceedSave();
+      setSyntaxIssues(errors);
+      setDialogError("");
+      setDialog("syntaxWarning");
+    });
+  }
+  const isProgram = workspace.mode === "sap" && /\/programs\/programs\//.test(String(sapMeta?.uri || ""));
+  /** The transport last used per package; asked once, then Kaydet reuses it. */
+  const TRANSPORTS_KEY = "monx.transports";
+  const rememberedTransport = (pkg: string): string => {
+    try {
+      return JSON.parse(localStorage.getItem(TRANSPORTS_KEY) || "{}")[pkg] || "";
+    } catch {
+      return "";
+    }
+  };
+  const rememberTransport = (pkg: string, value: string) => {
+    try {
+      const all = JSON.parse(localStorage.getItem(TRANSPORTS_KEY) || "{}");
+      if (value) all[pkg] = value;
+      else delete all[pkg];
+      localStorage.setItem(TRANSPORTS_KEY, JSON.stringify(all));
+    } catch {}
+  };
+  /** Kaydet without syntax errors: saved and activated in one step (SE38's Activate). */
+  function saveAndActivate() {
+    const draft = {
+      name: String(sapMeta.name || workspace.name),
+      package: String(sapMeta.packageName || ""),
+      path: source.path,
+    };
+    const known = draft.package.startsWith("$") ? "" : rememberedTransport(draft.package);
+    if (known || draft.package.startsWith("$")) return void activate(draft, known);
+    setApproving({ token: "", sha256: "", kind: "source", title: String(sapMeta.description || ""), ...draft });
+    setTransport("");
+    setDialogError("");
+    setDialog("sapApprove");
+  }
+  function activate(draft: { name: string; package: string; path: string }, target: string) {
+    const file = wsRef.current.files.find((f) => f.path === draft.path);
+    if (!file) return setNotice("Yazılacak kaynak bulunamadı.");
+    void run(
+      "Kaydet ve aktive et",
+      (signal) =>
+        services.activateSapSource!({ name: draft.name, source: file.content, transport: target }, signal).catch((e) => {
+          // A released or wrong transport is asked again next time.
+          if (/transport|görev/i.test(String(e?.message))) rememberTransport(draft.package, "");
+          throw e;
+        }),
+      (result) => {
+        setDialog(null);
+        if (target) rememberTransport(draft.package, target);
+        log(`SAP: ${draft.name} kaydedildi ve aktive edildi${result.task ? ` · görev ${result.task}` : ""}.`, "success");
+        // The editor now matches SAP's active version; the working copy is saved once this has finished.
+        setDirty(false);
+        setPublished(`Kaydedildi · aktif${target ? ` · ${target}` : ""}`);
+        window.setTimeout(save, 0);
+      },
+    );
+  }
+  async function proceedSave(withErrors = false) {
+    if (busy) return;
+    const current = wsRef.current;
+    // SAP's write service refuses source with syntax errors, so a Minra draft is not sent then.
+    if (services.approveSapProposal && !withErrors) {
+      for (const [path, approval] of Object.entries(approvals)) {
+        const file = current.files.find((f) => f.path === path);
+        if (!file) continue;
+        const hash = await minraProgramHash(
+          approval.name,
+          approval.package,
+          approval.title,
+          file.content,
+        );
+        if (hash === approval.sha256) {
+          setApproving({ ...approval, path });
+          setTransport(approval.transportHint || "");
+          setDialogError("");
+          setDialog("sapApprove");
+          return;
+        }
+      }
+    }
+    // The user's own change of an existing program: without syntax errors it is saved and activated;
+    // with errors (the user chose "Yine de kaydet") it is saved inactive, as SE38 does.
+    const meta = sapMeta;
+    if (services.activateSapSource && isProgram && dirty && !withErrors) return void saveAndActivate();
+    if (services.saveSapSource && isProgram && dirty) {
+      const file = current.files.find((f) => f.path === source.path) ?? source;
+      void run(
+        "SAP'ye kaydetme",
+        (signal) => services.saveSapSource!({ name: String(meta.name || current.name), source: file.content }, signal),
+        () => {
+          setDirty(false);
+          setPublished(withErrors ? "SAP'ye kaydedildi · inaktif · sözdizimi hatalı" : "SAP'ye kaydedildi · inaktif");
+          log(`SAP: ${current.name} inaktif kaydedildi; hatalar düzelip yeniden kaydedilince aktive edilir.`, "success");
+          window.setTimeout(save, 0);
+        },
+      );
+      return;
+    }
+    if (services.saveSapSource && current.mode === "sap" && dirty && /\/programs\/includes\//.test(String(meta?.uri || "")))
+      setNotice("Include'lar henüz SAP'ye yazılamıyor (SAP yazma servisi yalnız programları kabul ediyor); çalışma kopyasına kaydedildi.");
+    save();
+  }
+  /**
+   * Save on the SE11 screen: the new definition becomes the working copy, and Minra is asked
+   * for the matching draft. SAP is written only after the user reviews it and approves with a transport.
+   */
+  const kindText = (kind: string) => (kind === "DTEL" ? "data element" : "domain");
+  /** Delete + Recreate waits for the deletion to be approved, then asks for the creation draft. */
+  const pendingRecreate = useRef<{ name: string; kind: string; json: string; packageName: string; transport: string } | null>(null);
+  function createMessage(name: string, kind: string, json: string, packageName: string, transport: string) {
+    return (
+      `${name} adında yeni bir ${kindText(kind)} oluştur. Paket ${packageName}, transport ${transport}. ` +
+      "Aşağıdaki tanımı hiçbir alanı değiştirmeden, eklemeden ya da çıkarmadan kullanarak oluşturma taslağını hazırla.\n```json\n" +
+      json +
+      "\n```"
+    );
+  }
+  /** Create on the SE11 screen: the definition becomes the working copy and Minra is asked for the draft. */
+  function createDdic(definition: DdicDefinition, json: string, packageName: string, transport: string) {
+    if (!onAskAssistant) return;
+    const current = wsRef.current;
+    const path = `${definition.name.replace(/[^A-Za-z0-9_]/g, "_")}.json`;
+    update({ ...current, files: current.files.map((f) => (f.path === path ? { ...f, content: json } : f)) });
+    log(`${definition.name}: oluşturma taslağı Minra'dan istendi.`);
+    onAskAssistant(createMessage(definition.name, definition.kind, json, packageName, transport));
+  }
+  function recreateDdic(definition: DdicDefinition, json: string, packageName: string, transport: string) {
+    if (!onAskAssistant) return;
+    pendingRecreate.current = { name: definition.name, kind: definition.kind, json, packageName, transport };
+    log(`${definition.name}: Delete + Recreate başladı; önce silme taslağı istendi.`);
+    onAskAssistant(
+      `${definition.name} ${kindText(definition.kind)}'ini sil. Paket ${packageName}, transport ${transport}. ` +
+        "Hiçbir yerde kullanılmıyor. Sadece silme taslağı hazırla; ardından aynı adla yeni tipiyle yeniden oluşturacağım.",
+    );
+  }
+  /** SE11's Create button: opens an empty screen unless the object already exists. */
+  const [newKind, setNewKind] = useState<"DTEL" | "DOMA">("DTEL");
+  const [newName, setNewName] = useState("");
+  async function startCreate() {
+    const name = newName.trim().toUpperCase();
+    if (!/^(?:\/[A-Z0-9_]{1,10}\/|[ZY])[A-Z0-9_]{1,29}$/.test(name))
+      return setNotice("Ad Z ya da Y ile (veya müşteri ad alanıyla) başlamalı ve en fazla 30 karakter olmalı.");
+    try {
+      const existing = await findExact(name, newKind === "DTEL" ? "DTEL/DE" : "DOMA/DD");
+      if (existing && services.openSapObject) {
+        replaceWorkspace(parseWorkspace(await services.openSapObject(existing.uri, AbortSignal.timeout(30000))));
+        setNotice(`${name} zaten var; görüntüleme ekranında açıldı.`);
+        return;
+      }
+    } catch (e) {
+      return setNotice(errorText(e));
+    }
+    const definition = newDdicDefinition(newKind, name);
+    replaceWorkspace(
+      parseWorkspace({
+        schemaVersion: 1,
+        id: crypto.randomUUID(),
+        name,
+        mode: "sap",
+        files: [
+          { path: `${name.replace(/[^A-Za-z0-9_]/g, "_")}.json`, content: "{}", language: "json" },
+          {
+            path: "sap-object.json",
+            language: "json",
+            content: JSON.stringify({ name, type: definition.type, packageName: "", ddic: definition, sourceAccess: "new" }, null, 2),
+          },
+        ],
+      }),
+    );
+    setNewName("");
+  }
+  function saveDdic(definition: DdicDefinition, json: string, summary: string) {
+    const current = wsRef.current;
+    const file = current.files.find(
+      (f) => f.path.toUpperCase() === `${definition.name.replace(/[^A-Za-z0-9_]/g, "_")}.JSON`.toUpperCase(),
+    );
+    if (!file || !onAskAssistant) return;
+    update({
+      ...current,
+      files: current.files.map((f) => (f.path === file.path ? { ...f, content: json } : f)),
+    });
+    log(`${definition.name}: değişiklik Minra'ya gönderildi (${summary}).`);
+    onAskAssistant(
+      `${definition.name} ${definition.kind === "DTEL" ? "data element" : "domain"}'ini değiştir. ` +
+        `Mevcut nesne, paket ${definition.package || "—"}. Değişiklik: ${summary}. ` +
+        "Aşağıdaki tanımı hiçbir alanı değiştirmeden, eklemeden ya da çıkarmadan kullanarak değişiklik taslağını hazırla. " +
+        "Transportu onay ekranında ben seçeceğim.\n```json\n" +
+        json +
+        "\n```",
+    );
+  }
+/** DD04L-REFTYPE for an ADT object type that a reference type may point to. */
+  function refKindOf(type: string): "C" | "I" | "S" | "L" | "E" | undefined {
+    if (type.startsWith("CLAS/OC")) return "C";
+    if (type.startsWith("INTF/OI")) return "I";
+    if (type === "TABL/DS" || type === "TABL/DT") return "S";
+    if (type.startsWith("TTYP")) return "L";
+    if (type.startsWith("DTEL")) return "E";
+    return undefined;
+  }
+  /** Finds one object by exact name and type through the SAP search, as SE11's navigation does. */
+  async function findExact(name: string, type: string) {
+    if (!services.searchSapObjects) throw new Error("SAP arama servisi bağlı değil.");
+    const { objects } = await services.searchSapObjects(name, type, AbortSignal.timeout(30000));
+    // With no type the search spans all object types; prefer one whose source can be opened.
+    const exact = objects.filter((o) => o.name.toUpperCase() === name.toUpperCase());
+    return exact.find((o) => o.sourceAvailable) ?? exact[0];
+  }
+  const ddicServices: DdicServices = {
+    whereUsed: async (kind, name) => {
+      if (!services.whereUsed) throw new Error("Kullanım listesi servisi bağlı değil.");
+      return services.whereUsed(kind, name, AbortSignal.timeout(55000));
+    },
+    findRefTypes: async (query) => {
+      if (!services.searchSapObjects) throw new Error("SAP arama servisi bağlı değil.");
+      const { objects } = await services.searchSapObjects(query, "", AbortSignal.timeout(30000));
+      return objects.flatMap((o) => {
+        const kind = refKindOf(o.type);
+        return kind ? [{ name: o.name, kind, type: o.type, description: o.description }] : [];
+      });
+    },
+    readRefType: async (name) => {
+      if (!services.searchSapObjects) throw new Error("SAP arama servisi bağlı değil.");
+      const { objects } = await services.searchSapObjects(name, "", AbortSignal.timeout(30000));
+      const hit = objects.find((o) => o.name.toUpperCase() === name.toUpperCase() && refKindOf(o.type));
+      return hit ? { name: hit.name, kind: refKindOf(hit.type)!, type: hit.type, description: hit.description } : null;
+    },
+    findDomains: async (query) => {
+      if (!services.searchSapObjects) throw new Error("SAP arama servisi bağlı değil.");
+      const { objects } = await services.searchSapObjects(query, "DOMA/DD", AbortSignal.timeout(30000));
+      return objects.map((o) => ({ name: o.name, description: o.description }));
+    },
+    readDomain: async (name) => {
+      const hit = await findExact(name, "DOMA/DD");
+      if (!hit || !services.openSapObject) return null;
+      const ws = await services.openSapObject(hit.uri, AbortSignal.timeout(30000));
+      const meta = JSON.parse(ws.files.find((f) => f.path === "sap-object.json")?.content || "{}");
+      const def = meta.ddic as DdicDefinition | undefined;
+      if (!def?.domain || def.version !== "active") return null;
+      return {
+        name: def.name,
+        description: def.description,
+        dataType: def.domain.dataType,
+        length: def.domain.length,
+        decimals: def.domain.decimals,
+      };
+    },
+    openObject: (name, type) => {
+      void findExact(name, type)
+        .then(async (hit) => {
+          if (!hit || !services.openSapObject) throw new Error(`${name} SAP'de bulunamadı.`);
+          replaceWorkspace(parseWorkspace(await services.openSapObject(hit.uri, AbortSignal.timeout(30000))));
+          log(`${name} açıldı (ileri navigasyon).`);
+        })
+        .catch((e) => setNotice(errorText(e)));
+    },
+  };
+  /** Opens the object a word in ABAP source names, like a double-click in SE80. */
+  function navigate(word: string, line: string) {
+    if (wsRef.current.mode !== "sap") return;
+    const target = navigationTarget(word, line);
+    if (!target || target.name === wsRef.current.name.toUpperCase()) return;
+    log(`${target.name} aranıyor (ileri navigasyon)…`);
+    void findExact(target.name, target.type)
+      .then(async (hit) => {
+        if (!hit) {
+          if (target.type) setNotice(`${target.name} SAP'de bulunamadı.`);
+          return;
+        }
+        if (!hit.sourceAvailable || !services.openSapObject)
+          throw new Error(`${target.name} (${hit.type}) için açma bağlı değil.`);
+        replaceWorkspace(parseWorkspace(await services.openSapObject(hit.uri, AbortSignal.timeout(30000))));
+        log(`${target.name} açıldı (ileri navigasyon).`);
+      })
+      .catch((e) => setNotice(errorText(e)));
+  }
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  function updateFile(content: string) {
+    const current = wsRef.current;
+    if (current.files.find((f) => f.path === source.path)?.content === content)
+      return;
+    update({
+      ...current,
+      files: current.files.map((f) =>
+        f.path === source.path ? { ...f, content } : f,
+      ),
+    });
+  }
+  function openDialog(which: Dialog) {
+    if (which === "new") {
+      setCreating(activeMode);
+      return;
+    }
+    setDialogError("");
+    setDialogName("");
+    setReleaseNote("");
+    setWaiver("");
+    setDialog(which);
+  }
+  /** Opens a workspace from a side panel, optionally at one of its files. */
+  function openFrom(next: Workspace, file?: string) {
+    if (next.id === workspace.id) {
+      if (file && workspace.files.some((f) => f.path === file)) setPath(file);
+      setView("code");
+      return;
+    }
+    replaceWorkspace(next, file);
+  }
+  /** Opens a workspace in its own tab; the current one keeps its state in its tab. */
+  function replaceWorkspace(next: Workspace, file?: string) {
+    pendingPath.current = file;
+    // An SAP object read again gets a new id; like VS Code, focus the tab already showing it.
+    // A Minra draft opens its own workspace, so it is not folded into an existing tab.
+    const same =
+      !pendingProposal.current && next.mode === "sap"
+        ? tabsRef.current.find(
+            (row) => row.ws.id !== next.id && row.ws.mode === "sap" && row.ws.name.toUpperCase() === next.name.toUpperCase(),
+          )
+        : undefined;
+    commitWorkspace(same ? same.ws : next);
+  }
+  /** Closes an editor tab, asking first when it holds unsaved changes. */
+  function closeTab(id: string) {
+    const tab = tabsRef.current.find((row) => row.ws.id === id);
+    if (!tab) return;
+    if (
+      tab.dirty &&
+      !window.confirm(`${tab.ws.name} içinde kaydedilmemiş değişiklikler var. Sekme kapatılsın ve değişiklikler kaybolsun mu?`)
+    )
+      return;
+    const index = tabsRef.current.indexOf(tab);
+    const rest = tabsRef.current.filter((row) => row.ws.id !== id);
+    setTabs(rest);
+    tabsRef.current = rest;
+    if (id !== workspace.id) return;
+    const neighbour = rest[Math.min(index, rest.length - 1)];
+    commitWorkspace(neighbour ? neighbour.ws : createWorkspace("ABAP çalışma alanı", "sap"));
+  }
+  function commitWorkspace(next: Workspace) {
+    const open = tabsRef.current.find((row) => row.ws.id === next.id);
+    if (open && open.ws !== workspace) {
+      // Back to an open tab: restore its own state instead of reloading it.
+      if (modes.some((m) => m.id === open.ws.mode)) setActiveMode(open.ws.mode);
+      abortRef.current?.abort();
+      setProposal(null);
+      setView("code");
+      const file = pendingPath.current;
+      pendingPath.current = undefined;
+      version.current++;
+      setWorkspace(open.ws);
+      setPath(file && open.ws.files.some((f) => f.path === file) ? file : open.path);
+      setDirty(open.dirty);
+      setDialog(null);
+      const waiting = pendingProposal.current;
+      pendingProposal.current = null;
+      if (waiting?.workspace?.id === open.ws.id) {
+        const { workspace: _opened, ...review } = waiting;
+        setProposal(review);
+        setDiffPath(review.changes[0].path);
+        setView("diff");
+      }
+      return;
+    }
+    if (modes.some((m) => m.id === next.mode)) setActiveMode(next.mode);
+    abortRef.current?.abort();
+    setProposal(null);
+    setMessages([]);
+    setSearch("");
+    setView("code");
+    const file = pendingPath.current;
+    pendingPath.current = undefined;
+    setPath(
+      file && next.files.some((f) => f.path === file) ? file : next.files[0].path,
+    );
+    update(next);
+    // An object read from SAP is unchanged until the user edits it.
+    setDirty(
+      next.mode === "sap" && next.files.some((f) => f.path === "sap-object.json")
+        ? false
+        : !next.serverRevision,
+    );
+    setDialog(null);
+    const waiting = pendingProposal.current;
+    pendingProposal.current = null;
+    if (waiting?.workspace?.id === next.id) {
+      const { workspace: _opened, ...review } = waiting;
+      setProposal(review);
+      setDiffPath(review.changes[0].path);
+      setView("diff");
+    }
+    log(`Çalışma alanı açıldı: ${next.name}`);
+    setPendingWorkspace(null);
+  }
+  async function run<T>(
+    label: string,
+    task: (signal: AbortSignal) => Promise<T>,
+    done: (result: T) => void,
+  ) {
+    if (abortRef.current) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setBusy(label);
+    setNotice("");
+    log(`${label} başlatıldı.`);
+    const timer = window.setTimeout(() => controller.abort(), 190000);
+    try {
+      const result = await task(controller.signal);
+      if (!controller.signal.aborted) done(result);
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        setNotice(errorText(e));
+        log(errorText(e), "error");
+      }
+    } finally {
+      clearTimeout(timer);
+      if (controller.signal.aborted) {
+        setNotice("İşlem iptal edildi veya zaman aşımına uğradı.");
+        log(`${label} durduruldu.`);
+      }
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setBusy(null);
+      }
+    }
+  }
+  function save() {
+    if (busy) return;
+    const snapshot = clone(wsRef.current),
+      savedVersion = version.current;
+    if (services.saveWorkspace) {
+      void run(
+        "Kaydetme",
+        (signal) =>
+          services.saveWorkspace!(snapshot, {
+            expectedRevision: snapshot.serverRevision,
+            signal,
+          }),
+        (result) => {
+          setWorkspace((current) => ({
+            ...current,
+            serverRevision: result.revision,
+          }));
+          if (version.current === savedVersion) setDirty(false);
+          log(
+            backendKind === "local"
+              ? "Çalışma kopyası yerel sunucuya kaydedildi."
+              : "Çalışma kopyası MONX servisine kaydedildi.",
+            "success",
+          );
+        },
+      );
+    } else if (localDrafts) {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify(snapshot));
+        setDirty(false);
+        log("Taslak bu tarayıcıya kaydedildi.", "success");
+      } catch {
+        setNotice(
+          "Tarayıcı taslağı kaydedilemedi. Dışa aktar ile çalışmanızı koruyabilirsiniz.",
+        );
+      }
+    } else setNotice("Çalışma kopyası kayıt servisi bağlı değil.");
+  }
+  /** Where the Problems panel last asked the editor to go. */
+  const [reveal, setReveal] = useState<{ line: number; column?: number; at: number; workspaceId: string } | undefined>(undefined);
+  // A reveal is a one-off jump; once the editor had time to apply it, returning to the tab does not repeat it.
+  useEffect(() => {
+    if (!reveal) return;
+    const at = reveal.at;
+    const timer = window.setTimeout(() => setReveal((r) => (r?.at === at ? undefined : r)), 2500);
+    return () => window.clearTimeout(timer);
+  }, [reveal]);
+  /** A problem in another include: switch to (or open) its tab, then go to the line. */
+  function openProblem(d: Diagnostic) {
+    const go = (workspaceId: string) =>
+      d.line && setReveal({ line: d.line, column: d.column, at: Date.now(), workspaceId });
+    if (!d.workspaceId || d.workspaceId === wsRef.current.id) {
+      if (d.path && wsRef.current.files.some((f) => f.path === d.path)) {
+        setPath(d.path);
+        setView("code");
+        go(wsRef.current.id);
+      }
+      return;
+    }
+    const tab = tabsRef.current.find((row) => row.ws.id === d.workspaceId);
+    if (tab) {
+      replaceWorkspace(tab.ws);
+      go(tab.ws.id);
+      return;
+    }
+    const name = d.uri?.split("/").slice(-3, -2)[0]?.toUpperCase();
+    if (!name) return;
+    void findExact(name, "PROG/I")
+      .then(async (hit) => {
+        if (!hit || !services.openSapObject) throw new Error(`${name} SAP'de bulunamadı.`);
+        const next = parseWorkspace(await services.openSapObject(hit.uri, AbortSignal.timeout(30000)));
+        setDiagnostics((rows) => rows.map((row) => (row.uri === d.uri ? { ...row, workspaceId: next.id } : row)));
+        replaceWorkspace(next);
+        go(next.id);
+      })
+      .catch((e) => setNotice(errorText(e)));
+  }
+  /** SE38's Ctrl+F2: SAP checks the source as it is in the editor; nothing is saved. */
+  function sapSyntaxCheck(then?: (errors: Diagnostic[]) => void) {
+    const file = wsRef.current.files.find((f) => f.path === source.path) ?? source;
+    const startVersion = version.current;
+    // Like SE80, changed but unsaved includes and programs in other tabs are checked too.
+    const metaOf = (ws: Workspace) => {
+      try {
+        return JSON.parse(ws.files.find((f) => f.path === "sap-object.json")?.content || "{}");
+      } catch {
+        return {};
+      }
+    };
+    const others = tabsRef.current
+      .filter((row) => row.ws.id !== wsRef.current.id && row.dirty && row.ws.mode === "sap")
+      .flatMap((row) => {
+        const meta = metaOf(row.ws);
+        const abap = row.ws.files.find((f) => f.language === "abap");
+        return meta.uri && meta.sourceUri && abap && /\/programs\//.test(String(meta.uri))
+          ? [{ uri: String(meta.uri), sourceUri: String(meta.sourceUri), source: abap.content }]
+          : [];
+      });
+    void run(
+      others.length ? `SAP sözdizimi kontrolü (${others.length + 1} kaynak)` : "SAP sözdizimi kontrolü",
+      (signal) =>
+        services.syntaxCheck!(
+          {
+            objects: [
+              { uri: String(sapMeta.uri), sourceUri: String(sapMeta.sourceUri), source: file.content },
+              ...others,
+            ].slice(0, 20),
+          },
+          signal,
+        ),
+      (messages) => {
+        if (version.current !== startVersion) {
+          log("Kod değişti; eski kontrol sonucu gösterilmedi.");
+          return;
+        }
+        const own = String(sapMeta.sourceUri);
+        const tabOf = (uri: string) =>
+          tabsRef.current.find((row) => {
+            try {
+              return JSON.parse(row.ws.files.find((f) => f.path === "sap-object.json")?.content || "{}").sourceUri === uri;
+            } catch {
+              return false;
+            }
+          });
+        const rows: Diagnostic[] = messages.map((m) => {
+          const uri = m.uri || own;
+          const tab = uri === own ? { ws: wsRef.current, path: file.path } : tabOf(uri);
+          const objectName = uri.split("/").slice(-3, -2)[0]?.toUpperCase() || uri;
+          return {
+            severity: m.severity,
+            message: m.message,
+            path: tab ? (uri === own ? file.path : tab.ws.files.find((f) => f.language === "abap")?.path) : `${objectName}.abap`,
+            line: m.line,
+            column: m.column,
+            source: "SAP",
+            workspaceId: tab?.ws.id,
+            uri,
+          };
+        });
+        setDiagnostics(rows);
+        setBottomOpen(true);
+        setBottomTab("problems");
+        const errors = rows.filter((d) => d.severity === "error").length;
+        const first = rows.find((d) => d.workspaceId === wsRef.current.id && d.path === file.path && d.line);
+        if (first?.line) setReveal({ line: first.line, column: first.column, at: Date.now(), workspaceId: wsRef.current.id });
+        log(
+          errors
+            ? `Sözdizimi: ${errors} hata${first?.line ? `, ilki satır ${first.line}` : ""}.`
+            : rows.length
+              ? `Sözdizimi hatası yok; ${rows.length} uyarı.`
+              : `${wsRef.current.name}: sözdizimi hatası yok.`,
+          errors ? "error" : "success",
+        );
+        then?.(rows.filter((d) => d.severity === "error"));
+      },
+    );
+  }
+  function validate() {
+    if (
+      wsRef.current.mode === "sap" &&
+      sapMeta?.uri &&
+      sapMeta?.sourceUri &&
+      services.syntaxCheck &&
+      source.language === "abap"
+    )
+      return sapSyntaxCheck();
+    const snapshot = clone(wsRef.current),
+      startVersion = version.current;
+    const local = validateLocal(snapshot);
+    setDiagnostics(local);
+    setBottomOpen(true);
+    setBottomTab("problems");
+    log(
+      `Yerel kontrol: ${local.filter((d) => d.severity === "error").length} hata, ${local.filter((d) => d.severity === "warning").length} uyarı.`,
+    );
+    if (services.validate)
+      void run(
+        "Sunucu doğrulaması",
+        (signal) => services.validate!(snapshot, signal),
+        (server) => {
+          if (version.current !== startVersion) {
+            log("Kod değişti; eski doğrulama sonucu gösterilmedi.");
+            return;
+          }
+          setDiagnostics([
+            ...new Map(
+              [...local, ...server].map((item) => [
+                `${item.severity}:${item.path || ""}:${item.message}`,
+                item,
+              ]),
+            ).values(),
+          ]);
+          log("Sunucu doğrulaması tamamlandı.", "success");
+        },
+      );
+  }
+  function test() {
+    if (!services.test) return;
+    const snapshot = clone(wsRef.current),
+      startVersion = version.current;
+    void run(
+      "Deneme testi",
+      (signal) => services.test!(snapshot, signal),
+      (result) => {
+        if (version.current !== startVersion) {
+          log("Kod değişti; eski test sonucu geçersiz sayıldı.");
+          return;
+        }
+        setTestResult(result);
+        setDiagnostics(result.diagnostics);
+        setBottomOpen(true);
+        setBottomTab("problems");
+        log(result.summary, result.failed ? "error" : "success");
+      },
+    );
+  }
+  function generate() {
+    const text = prompt.trim();
+    if (!services.generate || !text) return;
+    const snapshot = clone(wsRef.current);
+    setMessages((rows) => [...rows, { role: "user", text }]);
+    setPrompt("");
+    void run(
+      "Kod önerisi",
+      (signal) =>
+        services.generate!({
+          workspace: snapshot,
+          prompt: text,
+          contextPaths: [
+            source.path,
+            ...snapshot.files
+              .filter(
+                (f) =>
+                  ["workflow.json", "monx.agent.yaml"].includes(f.path) &&
+                  f.path !== source.path,
+              )
+              .map((f) => f.path),
+          ],
+          signal,
+        }),
+      (result) => {
+        applyProposal(snapshot, result);
+        setProposal(result);
+        setDiffPath(result.changes[0].path);
+        setView("diff");
+        setMessages((rows) => [
+          ...rows,
+          { role: "assistant", text: result.summary },
+        ]);
+        log("Kod önerisi incelemeye hazır.");
+      },
+    );
+  }
+  function acceptProposal() {
+    if (!proposal) return;
+    try {
+      const next = applyProposal(wsRef.current, proposal);
+      update(next);
+      const drafts = proposal.changes.filter((change) => change.approval);
+      if (drafts.length)
+        setApprovals((current) => ({
+          ...current,
+          ...Object.fromEntries(
+            drafts.map((change) => [change.path, change.approval!]),
+          ),
+        }));
+      setPath(proposal.changes[0].path);
+      setProposal(null);
+      setView("code");
+      log("İncelenen değişiklikler çalışma kopyasına uygulandı.", "success");
+    } catch (e) {
+      setNotice(errorText(e));
+      log(errorText(e), "error");
+    }
+  }
+  function updateProposedFile(selectedPath: string, content: string) {
+    setProposal((current) =>
+      current
+        ? {
+            ...current,
+            changes: current.changes.map((c) =>
+              c.path === selectedPath ? { ...c, after: content } : c,
+            ),
+          }
+        : null,
+    );
+  }
+  function submitDialog() {
+    try {
+      if (dialog === "sapApprove" && approving?.kind === "source") {
+        const target = transport.trim().toUpperCase();
+        if (!/^[A-Z0-9]{3}K\d{6}$/.test(target))
+          throw new Error("Geçerli bir transport numarası girin (ör. MBPK900123).");
+        setDialogError("");
+        activate(approving, target);
+        return;
+      }
+      if (dialog === "sapApprove") {
+        const draft = approving;
+        if (!draft || !services.approveSapProposal)
+          throw new Error("Yazılacak Minra taslağı bulunamadı.");
+        const target = transport.trim().toUpperCase();
+        if (!/^[A-Z0-9]{3}K\d{6}$/.test(target))
+          throw new Error("Geçerli bir transport numarası girin (ör. MBPK900123).");
+        setDialogError("");
+        void run(
+          "SAP'ye yazma",
+          (signal) =>
+            services.approveSapProposal!(
+              { token: draft.token, sha256: draft.sha256, transport: target },
+              signal,
+            ),
+          (result) => {
+            setDialog(null);
+            setApprovals(({ [draft.path]: _written, ...rest }) => rest);
+            log(`SAP: ${draft.name} · ${result.answer || "yazıldı"}`, "success");
+            if (draft.kind === "delete") {
+              setPublished(`SAP'den silindi · ${target}`);
+              const next = pendingRecreate.current;
+              if (next && next.name === draft.name.toUpperCase()) {
+                // Second step of Delete + Recreate, which the user started on the SE11 screen.
+                pendingRecreate.current = null;
+                log(`${next.name}: silindi; oluşturma taslağı Minra'dan istendi.`);
+                onAskAssistant?.(createMessage(next.name, next.kind, next.json, next.packageName, next.transport));
+              }
+              return;
+            }
+            // The approved draft is now the SAP version; nothing is left unsaved.
+            setDirty(false);
+            setPublished(`SAP'ye yazıldı · ${target}`);
+          },
+        );
+        return;
+      }
+      if (dialog === "syntaxWarning") {
+        setDialog(null);
+        void proceedSave(true);
+        log(`${wsRef.current.name}: ${syntaxIssues.length} sözdizimi hatasıyla kaydediliyor.`, "error");
+        return;
+      }
+      if (dialog === "discard") {
+        if (pendingWorkspace) commitWorkspace(pendingWorkspace);
+        return;
+      }
+      if (dialog === "file") {
+        const value = dialogName.trim();
+        if (!safePath(value))
+          throw new Error(
+            "Göreli bir dosya yolu girin; .., ters eğik çizgi ve mutlak yol kullanmayın.",
+          );
+        if (workspace.files.some((f) => f.path === value))
+          throw new Error("Bu dosya zaten var.");
+        if (workspace.files.length >= 100)
+          throw new Error("En fazla 100 dosya.");
+        update({
+          ...workspace,
+          files: [
+            ...workspace.files,
+            { path: value, content: "", language: languageFor(value) },
+          ],
+        });
+        setPath(value);
+        setView("code");
+        setDialog(null);
+        log(`Dosya eklendi: ${value}`);
+      }
+      if (dialog === "publish") {
+        if (!services.publish || !workspace.serverRevision || dirty)
+          throw new Error("Önce çalışma kopyasını MONX servisine kaydedin.");
+        if (releaseNote.trim().length < 15)
+          throw new Error("Sürüm notu en az 15 karakter olmalı.");
+        if ((!testResult || testResult.failed > 0) && waiver.trim().length < 15)
+          throw new Error(
+            "Başarılı güncel test veya en az 15 karakterlik muafiyet gerekçesi gerekli.",
+          );
+        const snapshot = clone(workspace),
+          startVersion = version.current;
+        void run(
+          "Yayınlama",
+          (signal) =>
+            services.publish!({
+              workspaceId: snapshot.id,
+              expectedRevision: snapshot.serverRevision!,
+              releaseNote: releaseNote.trim(),
+              testRunId:
+                testResult && !testResult.failed ? testResult.runId : undefined,
+              waiverReason:
+                !testResult || testResult.failed > 0
+                  ? waiver.trim()
+                  : undefined,
+              signal,
+            }),
+          (result) => {
+            setDialog(null);
+            if (version.current === startVersion) setPublished(result.version);
+            log(
+              `${result.version} sürümü yayınlandı · ${result.digest}`,
+              "success",
+            );
+          },
+        );
+      }
+    } catch (e) {
+      setDialogError(errorText(e));
+    }
+  }
+  async function exportWorkspace(target: Workspace = workspace) {
+    const workspace = target;
+    try {
+      parseWorkspace(clone(workspace));
+      const { zipSync, strToU8 } = await import("fflate");
+      const entries: Record<string, Uint8Array> = Object.create(null);
+      workspace.files.forEach((f) => (entries[f.path] = strToU8(f.content)));
+      entries[".monx/workspace.json"] = strToU8(
+        JSON.stringify(workspace, null, 2),
+      );
+      const bytes = zipSync(entries);
+      const url = URL.createObjectURL(
+        new Blob([new Uint8Array(bytes).buffer], { type: "application/zip" }),
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${workspace.name.replace(/[^\p{L}\p{N}_-]/gu, "-") || "monx-workspace"}.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      log("Kaynak paketi dışa aktarıldı.", "success");
+    } catch (e) {
+      setNotice(errorText(e));
+    }
+  }
+  const candidateMatches = (() => {
+    try {
+      if (proposal) applyProposal(workspace, proposal);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  return (
+    <div
+      className={`monx-app monx-ide ui5-content-density-compact ${externalChat && !renderAssistant ? "no-chat" : ""} ${sideOpen ? "" : "side-collapsed"}`}
+    >
+      <nav className="activity-bar" aria-label="Görünümler">
+        <div className="activity-logo" aria-label="monX Coder" title="monX Coder">
+          m<span>X</span>
+        </div>
+        {modes.map((mode) => (
+          <button
+            key={mode.id}
+            className={`activity-item ${activeMode === mode.id ? "active" : ""} ${activeMode === mode.id && !sideOpen ? "folded" : ""}`}
+            aria-pressed={activeMode === mode.id && sideOpen}
+            aria-label={mode.label}
+            title={activeMode === mode.id && sideOpen ? `${mode.label} · paneli kapat` : mode.label}
+            onClick={() => {
+              if (activeMode === mode.id) setSideOpen((open) => !open);
+              else {
+                setActiveMode(mode.id);
+                setSideOpen(true);
+              }
+              setNotice("");
+            }}
+          >
+            <Icon name={mode.icon} />
+          </button>
+        ))}
+        <div className="activity-spacer" />
+        <button
+          className="activity-item"
+          aria-label="İşlem günlüğü"
+          title="İşlem günlüğü"
+          onClick={() => {
+            setBottomOpen(true);
+            setBottomTab("log");
+          }}
+        >
+          <Icon name="activity-items" />
+        </button>
+        <button
+          className="activity-item"
+          aria-label="Bağlantılar"
+          title="Bağlantılar"
+          onClick={() => openDialog("help")}
+        >
+          <Icon name="hint" />
+        </button>
+      </nav>
+      <aside className="side-panel" aria-label={currentView.label}>
+        <div className="side-title">
+          <span>{currentView.label}</span>
+          <button
+            className="side-close"
+            aria-label="Paneli kapat"
+            title="Paneli kapat"
+            onClick={() => setSideOpen(false)}
+          >
+            <Icon name="close-command-field" />
+          </button>
+        </div>
+        <div className="side-system">
+          <button
+            className={`connection-chip ${sapConnected ? "is-connected" : ""}`}
+            title={connections.report?.sap.message}
+            onClick={() => openDialog("help")}
+          >
+            <span className={`connection-dot ${sapConnected ? "connected" : ""}`} />
+            {connections.checking
+              ? "Bağlanıyor…"
+              : workspace.system
+                ? `${workspace.system.label} / ${workspace.system.client}`
+                : sapConnected
+                  ? "SAP bağlı"
+                  : "SAP bağlantısı yok"}
+          </button>
+          <Button
+            design="Transparent"
+            icon="refresh"
+            accessibleName="Bağlantıları yeniden dene"
+            disabled={!services.checkConnections || connections.checking}
+            onClick={() => void connections.retry()}
+          />
+        </div>
+        <div className="side-content">
+          {activeMode === "sap" && (
+            <>
+              <SapRepositorySearch
+                services={services}
+                onOpen={(next) => replaceWorkspace(next)}
+                compact
+              />
+              <form
+                className="ddic-create"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void startCreate();
+                }}
+              >
+                <span className="meta-label">SE11 · Yeni sözlük nesnesi</span>
+                <div className="ddic-create-row">
+                  <select
+                    aria-label="Nesne türü"
+                    value={newKind}
+                    onChange={(e) => setNewKind(e.target.value as "DTEL" | "DOMA")}
+                  >
+                    <option value="DTEL">Data Element</option>
+                    <option value="DOMA">Domain</option>
+                  </select>
+                  <input
+                    aria-label="Yeni nesne adı"
+                    placeholder="Z… adı"
+                    value={newName}
+                    maxLength={30}
+                    onChange={(e) => setNewName(e.target.value.toUpperCase())}
+                  />
+                  <Button design="Transparent" icon="add" type="Submit" disabled={!newName.trim() || !onAskAssistant}>
+                    Create
+                  </Button>
+                </div>
+              </form>
+              {recentSap.length > 0 && (
+                <div className="sap-drafts">
+                  <span className="meta-label">Açtığım nesneler</span>
+                  {recentSap.map((row) => (
+                    <button
+                      key={row.id}
+                      className="file-item"
+                      onClick={() => replaceWorkspace(row)}
+                    >
+                      <Icon name="document" />
+                      <span>{row.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          {activeMode === "capability" && (
+            <CapabilityPanel
+              workspaces={catalog}
+              currentId={workspace.id}
+              onOpen={openFrom}
+              onCreate={() => setCreating("capability")}
+            />
+          )}
+          {activeMode === "agent" && (
+            <AgentPanel
+              workspaces={catalog}
+              currentId={workspace.id}
+              services={services}
+              onOpen={openFrom}
+              onCreate={() => setCreating("agent")}
+              onExport={(ws) => void exportWorkspace(ws)}
+            />
+          )}
+          {activeMode === "project" && (
+            <ProjectPanel
+              workspaces={catalog}
+              currentId={workspace.id}
+              onOpen={openFrom}
+              onCreate={() => setCreating("project")}
+            />
+          )}
+          {activeMode === "fiori" && (
+            <FioriPanel
+              workspaces={catalog}
+              currentId={workspace.id}
+              services={services}
+              onOpen={openFrom}
+              onCreate={() => setCreating("fiori")}
+            />
+          )}
+          {activeMode === workspace.mode && workspace.mode !== "sap" && (
+            <FileTree
+              workspace={workspace}
+              selected={source.path}
+              onSelect={(file) => {
+                setPath(file.path);
+                setView("code");
+              }}
+              onAdd={() => openDialog("file")}
+            />
+          )}
+        </div>
+      </aside>
+      <main className="editor-area" aria-label="Kod çalışma alanı">
+        <div className="editor-tabs" role="tablist" aria-label="Açık nesneler">
+          {tabs.map((tab) => {
+            const active = tab.ws.id === workspace.id;
+            const icon = modes.find((m) => m.id === tab.ws.mode)?.icon || "document";
+            return (
+              <div
+                key={tab.ws.id}
+                role="tab"
+                aria-selected={active && view === "code"}
+                tabIndex={0}
+                className={`editor-tab ${active && view === "code" ? "selected" : ""} ${active ? "active" : ""}`}
+                onClick={() => {
+                  if (!active) replaceWorkspace(tab.ws);
+                  setView("code");
+                }}
+                onAuxClick={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    closeTab(tab.ws.id);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") replaceWorkspace(tab.ws);
+                }}
+                title={tab.ws.name}
+              >
+                <Icon name={icon} />
+                <span>{tab.ws.name}</span>
+                <button
+                  className={`tab-close ${tab.dirty ? "dirty" : ""}`}
+                  aria-label={`${tab.ws.name} sekmesini kapat`}
+                  title={tab.dirty ? "Kaydedilmedi · kapat" : "Kapat"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeTab(tab.ws.id);
+                  }}
+                >
+                  <span className="dot">●</span>
+                  <span className="x">×</span>
+                </button>
+              </div>
+            );
+          })}
+          <button
+            role="tab"
+            aria-selected={view === "diff"}
+            className={`editor-tab diff-tab ${view === "diff" ? "selected" : ""} ${proposal ? "pending" : ""}`}
+            onClick={() => setView("diff")}
+            title="AI önerileri"
+          >
+            <Icon name="compare" />
+            <span>Değişiklikler{proposal ? ` (${proposal.changes.length})` : ""}</span>
+          </button>
+        </div>
+        {visibleFiles.length > 1 && (
+          <div className="file-strip" role="tablist" aria-label="Dosyalar">
+            {visibleFiles.map((file) => (
+              <button
+                key={file.path}
+                role="tab"
+                aria-selected={view === "code" && source.path === file.path}
+                className={`file-chip ${view === "code" && source.path === file.path ? "selected" : ""}`}
+                onClick={() => {
+                  setPath(file.path);
+                  setView("code");
+                }}
+                title={file.path}
+              >
+                <Icon name={fileIcon(file)} />
+                <span>{file.path.split("/").pop()}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="object-bar">
+          <span className="object-badge">{badge}</span>
+          <strong className="object-name" title={workspace.name}>
+            {workspace.name}
+          </strong>
+          <span
+            className={`object-state ${dirty ? "unsaved" : published || sapMeta?.sourceAccess === "read-only" || workspace.serverRevision || localOnly ? "saved" : "muted"}`}
+          >
+            {dirty
+              ? "Kaydedilmedi"
+              : published
+                ? published
+                : sapMeta?.sourceAccess === "read-only" && workspace.serverRevision
+                  ? "Çalışma kopyası kaydedildi · SAP'de değişmedi"
+                  : sapMeta?.sourceAccess === "read-only"
+                    ? "SAP'den okundu"
+                : localOnly
+                  ? "Tarayıcıya kaydedildi"
+                  : workspace.serverRevision
+                    ? "Kaydedildi"
+                    : "Yeni taslak"}
+          </span>
+            <div className="object-actions">
+              {(ddic || shlp || info) && (
+                <Button
+                  design="Transparent"
+                  icon={ddicJson ? "form" : "syntax"}
+                  onClick={() => setDdicJson((v) => !v)}
+                >
+                  {ddicJson ? "Görünüm" : source.language === "json" ? "JSON" : "Kaynak"}
+                </Button>
+              )}
+              {busy && !dialog && (
+                <span className="object-busy" role="status">
+                  <span className="spinner" />
+                  {busy}…
+                </span>
+              )}
+              <Button
+                design="Transparent"
+                icon="download"
+                accessibleName="Dışa aktar"
+                tooltip="Dışa aktar"
+                onClick={() => void exportWorkspace()}
+                disabled={!!busy}
+              />
+              <Button
+                design="Transparent"
+                icon="validate"
+                onClick={validate}
+                disabled={!!busy}
+              >
+                Doğrula
+              </Button>
+                <Button
+                  design="Transparent"
+                  icon="save"
+                  onClick={() => void saveOrApprove()}
+                  disabled={(!dirty && !Object.keys(approvals).length) || !!busy}
+                  tooltip={
+                    Object.keys(approvals).length
+                      ? "Minra taslağını onayınızla SAP'ye yazar"
+                      : undefined
+                  }
+                >
+                  Kaydet
+                </Button>
+              {workspace.mode === "agent" && (
+                <>
+              <span
+                title={
+                  !services.test
+                    ? "Deneme testi servisi bağlı değil"
+                    : undefined
+                }
+              >
+                <Button
+                  design="Transparent"
+                  icon="media-play"
+                  onClick={test}
+                  disabled={!services.test || !!busy}
+                >
+                  Test et
+                </Button>
+              </span>
+              <span
+                title={
+                  !services.publish
+                    ? "Yayın servisi bağlı değil"
+                    : dirty
+                      ? "Önce kaydedin"
+                      : undefined
+                }
+              >
+                <Button
+                  design="Emphasized"
+                  onClick={() => openDialog("publish")}
+                  disabled={
+                    !services.publish ||
+                    !workspace.serverRevision ||
+                    dirty ||
+                    !!busy
+                  }
+                >
+                  {backendKind === "local" ? "Sürüm oluştur" : "Yayınla"}
+                </Button>
+              </span>
+                </>
+              )}
+            </div>
+        </div>
+          {notice && (
+            <div className="notice">
+              <MessageStrip design="Critical" onClose={() => setNotice("")}>
+                {notice}
+              </MessageStrip>
+            </div>
+          )}
+        <div className="editor-body">
+          {view === "code" && ddic && !ddicJson && (
+            <DdicView
+              key={workspace.id}
+              definition={ddic}
+              canChange={
+                !/^(?:[ZY]|\/)/.test(ddic.name)
+                  ? "SAP standart nesnesi; yalnız Z/Y ve müşteri ad alanındaki nesneler değiştirilebilir."
+                  : ddic.responsible === "SAP"
+                    ? "Bu nesne SAP tarafından teslim edilmiş; değiştirilemez."
+                    : !onAskAssistant
+                      ? "MONX asistanı bağlı değil; değişiklik onaya gönderilemez."
+                      : true
+              }
+              onSave={(json, summary) => saveDdic(ddic, json, summary)}
+              onCreate={(json, pkg, tr) => createDdic(ddic, json, pkg, tr)}
+              onRecreate={(json, pkg, tr) => recreateDdic(ddic, json, pkg, tr)}
+              services={ddicServices}
+            />
+          )}
+          {view === "code" && shlp && !ddicJson && (
+            <ShlpView key={workspace.id} definition={shlp} openObject={ddicServices.openObject} />
+          )}
+          {view === "code" && info && !ddicJson && (
+            <InfoView key={workspace.id} definition={info} openObject={ddicServices.openObject} />
+          )}
+          {view === "code" && ((!ddic && !shlp && !info) || ddicJson) && (
+            <>
+                  <div className="monaco-container">
+                    {renderEditor ? (
+                      renderEditor({
+                        path: source.path,
+                        value: source.content,
+                        language: source.language,
+                        onChange: updateFile,
+                        onSave: () => saveOrApprove(),
+                        onNavigate: navigate,
+                        onCursor: (line, column) => setSelection({ line, column }),
+                        markers: diagnostics
+                          .filter((d) => (d.workspaceId ?? workspace.id) === workspace.id && d.path === source.path && d.line)
+                          .map((d) => ({ line: d.line!, column: d.column, message: d.message, severity: d.severity })),
+                        reveal: reveal?.workspaceId === workspace.id ? reveal : undefined,
+                      })
+                    ) : (
+                      <Editor
+                        path={`monx://${workspace.id}/${source.path}`}
+                        language={source.language}
+                        value={source.content}
+                        theme="monx-fiori"
+                        onChange={(value) => updateFile(value ?? "")}
+                        loading={
+                          <div className="editor-loading">
+                            Editör hazırlanıyor…
+                          </div>
+                        }
+                        options={{
+                          fontSize: 13,
+                          fontFamily: "'Cascadia Code', Consolas, monospace",
+                          minimap: { enabled: false },
+                          scrollBeyondLastLine: false,
+                          automaticLayout: true,
+                          padding: { top: 16 },
+                          wordWrap: "on",
+                          tabSize: 4,
+                          renderLineHighlight: "all",
+                          overviewRulerLanes: 0,
+                        }}
+                        onMount={(editor, monaco) => {
+                          editor.addAction({
+                            id: "monx.save",
+                            label: "MONX: Kaydet",
+                            keybindings: [
+                              monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
+                            ],
+                            run: () => saveRef.current(),
+                          });
+                          const sub = editor.onDidChangeCursorPosition((e) =>
+                            setSelection({
+                              line: e.position.lineNumber,
+                              column: e.position.column,
+                            }),
+                          );
+                          const open = (position: { lineNumber: number; column: number } | null | undefined) => {
+                            const model = editor.getModel();
+                            if (!position || !model) return;
+                            const word = model.getWordAtPosition(position);
+                            if (word) navigateRef.current(word.word, model.getLineContent(position.lineNumber));
+                          };
+                          // Pointer events carry no click count: a second press on the same spot within 500 ms is a double-click.
+                          let last = { at: 0, line: 0, column: 0 };
+                          const click = editor.onMouseDown((e) => {
+                            const position = e.target.position;
+                            if (!position) return;
+                            if (e.event.ctrlKey || e.event.metaKey) return open(position);
+                            const now = Date.now();
+                            if (now - last.at < 500 && last.line === position.lineNumber && Math.abs(last.column - position.column) <= 2) {
+                              last = { at: 0, line: 0, column: 0 };
+                              open(position);
+                            } else last = { at: now, line: position.lineNumber, column: position.column };
+                          });
+                          editor.onDidDispose(() => {
+                            sub.dispose();
+                            click.dispose();
+                          });
+                        }}
+                      />
+                    )}
+                  </div>
+              </>
+          )}
+              {view === "diff" &&
+                (proposal && selectedChange ? (
+                  <>
+                    <div className="diff-controls">
+                      <label>
+                        Dosya{" "}
+                        <select
+                          value={selectedChange.path}
+                          onChange={(e) => setDiffPath(e.target.value)}
+                        >
+                          {proposal.changes.map((c) => (
+                            <option key={c.path}>{c.path}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <span>{proposal.summary}</span>
+                    </div>
+                    {!candidateMatches && (
+                      <div className="inline-warning">
+                        Kaynak değişti. Öneriyi uygulamadan önce güncel kodla
+                        yeniden üretin.
+                      </div>
+                    )}
+                    <div className="diff-caption">
+                      <span>Çalışma kopyası</span>
+                      <span>Önerilen · Düzenlenebilir</span>
+                    </div>
+                    <div className="monaco-container">
+                      {renderDiffEditor ? (
+                        renderDiffEditor({
+                          path: selectedChange.path,
+                          original: selectedChange.before ?? "",
+                          modified: selectedChange.after,
+                          language: selectedChange.language,
+                          onChange: (value) =>
+                            updateProposedFile(selectedChange.path, value),
+                        })
+                      ) : (
+                        <DiffEditor
+                          key={`${proposal.id}:${selectedChange.path}`}
+                          original={selectedChange.before ?? ""}
+                          modified={selectedChange.after}
+                          language={selectedChange.language}
+                          theme="monx-fiori"
+                          options={{
+                            automaticLayout: true,
+                            readOnly: false,
+                            originalEditable: false,
+                            renderSideBySide: true,
+                            minimap: { enabled: false },
+                            scrollBeyondLastLine: false,
+                            fontSize: 13,
+                          }}
+                          onMount={(editor) => {
+                            const selectedPath = selectedChange.path;
+                            const sub = editor
+                              .getModifiedEditor()
+                              .onDidChangeModelContent(() => {
+                                const content = editor
+                                  .getModifiedEditor()
+                                  .getValue();
+                                setProposal((current) =>
+                                  current
+                                    ? {
+                                        ...current,
+                                        changes: current.changes.map((c) =>
+                                          c.path === selectedPath
+                                            ? { ...c, after: content }
+                                            : c,
+                                        ),
+                                      }
+                                    : null,
+                                );
+                              });
+                            editor.onDidDispose(() => sub.dispose());
+                          }}
+                        />
+                      )}
+                    </div>
+                    <div className="diff-actions">
+                      <Button
+                        design="Emphasized"
+                        onClick={acceptProposal}
+                        disabled={!candidateMatches || !!busy}
+                      >
+                        Çalışma kopyasına uygula
+                      </Button>
+                      <Button
+                        design="Transparent"
+                        onClick={() => {
+                          setProposal(null);
+                          setView("code");
+                          log("Kod önerisi reddedildi.");
+                        }}
+                      >
+                        Reddet
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="empty-state">
+                    <Icon name="compare" />
+                    <h2>Bekleyen değişiklik yok</h2>
+                    <p>
+                      AI kod önerileri burada kaynak koduyla karşılaştırılır.
+                    </p>
+                  </div>
+                ))}
+        </div>
+          <section
+            className={`bottom-panel ${bottomOpen ? "" : "collapsed"}`}
+            aria-label="Sorunlar ve işlem günlüğü"
+          >
+            <div className="bottom-title">
+              <button
+                onClick={() => setBottomOpen((v) => !v)}
+                aria-expanded={bottomOpen}
+              >
+                <Icon name={bottomOpen ? "slim-arrow-down" : "slim-arrow-up"} />
+                <strong>Sorunlar ({errors}) · İşlem günlüğü</strong>
+              </button>
+            </div>
+            {bottomOpen && (
+              <>
+                <div className="bottom-tabs">
+                  <button
+                    className={bottomTab === "problems" ? "selected" : ""}
+                    onClick={() => setBottomTab("problems")}
+                  >
+                    Sorunlar ({diagnostics.length})
+                  </button>
+                  <button
+                    className={bottomTab === "log" ? "selected" : ""}
+                    onClick={() => setBottomTab("log")}
+                  >
+                    İşlem günlüğü
+                  </button>
+                </div>
+                <div className="bottom-content" aria-live="polite">
+                  {bottomTab === "problems" ? (
+                    diagnostics.length ? (
+                      diagnostics.map((d, i) => (
+                        <button
+                          className="diagnostic-row"
+                          key={i}
+                          onClick={() => openProblem(d)}
+                        >
+                          <Icon
+                            name={
+                              d.severity === "error"
+                                ? "error"
+                                : d.severity === "warning"
+                                  ? "alert"
+                                  : "hint"
+                            }
+                            className={d.severity}
+                          />
+                          {d.line ? (
+                            <span className="diagnostic-line">
+                              Satır {d.line}
+                              {d.column ? `, ${d.column}` : ""}
+                            </span>
+                          ) : null}
+                          <span>{d.message}</span>
+                          <small>{d.path || d.source}</small>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="empty-log">
+                        Henüz kontrol çalıştırılmadı. Dosya ve manifest için
+                        Doğrula’yı kullanın.
+                      </div>
+                    )
+                  ) : logs.length ? (
+                    logs.map((row) => (
+                      <div className={`log-row ${row.kind}`} key={row.id}>
+                        <time>{row.time}</time>
+                        <Icon
+                          name={
+                            row.kind === "error"
+                              ? "error"
+                              : row.kind === "success"
+                                ? "accept"
+                                : "hint"
+                          }
+                        />
+                        <span>{row.message}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="empty-log">İşlemler burada görünecek.</div>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+      </main>
+            {(!externalChat || renderAssistant) && (
+              <aside className="ai-pane" aria-label="MONX AI">
+                {!renderAssistant && (
+                  <>
+                <div className="ai-header">
+                  <Icon name="ai" />
+                  <strong>MONX AI</strong>
+                  <span
+                    className={`connection-dot ${aiConnected ? "connected" : ""}`}
+                    title={
+                      connections.report?.ai.message ||
+                      "Bağlantı henüz doğrulanmadı"
+                    }
+                  />
+                </div>
+                <div className="ai-context">
+                  <span className="meta-label">GÖREV BAĞLAMI</span>
+                  <strong>{workspace.name}</strong>
+                  <span>{currentMode.label}</span>
+                </div>
+                  </>
+                )}
+                {renderAssistant ? (
+                  <div className="native-assistant-slot">
+                    {renderAssistant()}
+                  </div>
+                ) : (
+                  <>
+                    <div className="messages" aria-live="polite">
+                      {messages.length ? (
+                        messages.map((message, index) => (
+                          <div
+                            key={index}
+                            className={`chat-message ${message.role}`}
+                          >
+                            <span>
+                              {message.role === "user" ? "Siz" : "MONX AI"}
+                            </span>
+                            <p>{message.text}</p>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="ai-empty">
+                          <Icon name="source-code" />
+                          <h2>monX Coder</h2>
+                          <p>
+                            SAP geliştirme asistanınız. Kod üretin,
+                            değişiklikleri inceleyin ve çalışma kopyanıza
+                            uygulayın.
+                          </p>
+                          <div className="ai-quick-actions">
+                            <button
+                              onClick={() =>
+                                setPrompt(
+                                  "Yeni bir ABAP sınıfı oluştur. Sınıf adı ve amacı: ",
+                                )
+                              }
+                            >
+                              Sınıf oluştur
+                            </button>
+                            <button
+                              onClick={() =>
+                                setPrompt(
+                                  "Açık dosyadaki kodu davranışını koruyarak iyileştir. İstenen değişiklik: ",
+                                )
+                              }
+                            >
+                              Kodu iyileştir
+                            </button>
+                            <button
+                              onClick={() =>
+                                setPrompt(
+                                  "Açık kaynak için birim test taslağı oluştur. Harici servisleri mock kullanarak ayır. ",
+                                )
+                              }
+                            >
+                              Test taslağı
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {proposal && (
+                        <div className="proposal-summary">
+                          <Icon name="pending" />
+                          <strong>İnceleme bekliyor</strong>
+                          <p>{proposal.changes.length} dosyada değişiklik</p>
+                          <Button
+                            design="Transparent"
+                            onClick={() => setView("diff")}
+                          >
+                            Değişiklikleri incele
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                    {busy && (
+                      <div className="busy-row" role="status">
+                        <span className="spinner" />
+                        {busy}
+                        <Button
+                          design="Transparent"
+                          icon="stop"
+                          accessibleName="İşlemi durdur"
+                          onClick={() => abortRef.current?.abort()}
+                        />
+                      </div>
+                    )}
+                    <div className="composer">
+                      <textarea
+                        aria-label="AI değişiklik isteği"
+                        placeholder="Yapılacak değişikliği yazın…"
+                        value={prompt}
+                        onChange={(e) => setPrompt(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                            e.preventDefault();
+                            generate();
+                          }
+                        }}
+                      />
+                      <div className="composer-actions">
+                        <span>
+                          {services.generate
+                            ? modelName || "MONX AI Gateway"
+                            : "AI servisi bağlı değil"}
+                        </span>
+                        <Button
+                          design="Transparent"
+                          icon="paper-plane"
+                          accessibleName="Kod önerisi iste"
+                          disabled={
+                            !services.generate || !prompt.trim() || !!busy
+                          }
+                          onClick={generate}
+                        />
+                      </div>
+                    </div>
+                    <div className="ai-note">
+                      {services.generate
+                        ? "AI önerilerini uygulamadan önce inceleyin."
+                        : "AI, test ve yayın servislerini entegrasyon adaptörü etkinleştirir."}
+                    </div>
+                  </>
+                )}
+              </aside>
+            )}
+          <footer className="status-bar">
+            <span>
+              <Icon name="document" />
+              {localOnly
+                ? "Yerel taslak"
+                : `Revizyon: ${workspace.serverRevision || "Yeni"}`}
+            </span>
+            <span>
+              {source.language} · Satır {selection.line}, Sütun{" "}
+              {selection.column}
+            </span>
+            <span>
+              {workspace.system
+                ? `${workspace.system.id} / ${workspace.system.client} · ${workspace.system.role}`
+                : sapConnected
+                  ? "SAP OData bağlı"
+                  : "SAP bağlantısı doğrulanamadı"}
+            </span>
+          </footer>
+      {creating && (
+        <CreateModuleDialog
+          mode={creating}
+          onClose={() => setCreating(null)}
+          onCreate={(next) => replaceWorkspace(next)}
+        />
+      )}
+      <dialog
+        ref={formRef}
+        className="monx-dialog"
+        onCancel={() => setDialog(null)}
+        onClose={() => setDialog(null)}
+        aria-labelledby="dialog-heading"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitDialog();
+          }}
+        >
+          <div className="dialog-title">
+            <h2 id="dialog-heading">
+              {
+                (
+                  {
+                    file: "Dosya oluştur",
+                    publish:
+                      backendKind === "local"
+                        ? "Yerel sürüm oluştur"
+                        : "Sürüm yayınla",
+                    help: "MONX Developer",
+                    discard: "Kaydedilmemiş değişiklikler",
+                    sapApprove:
+                      approving?.kind === "delete"
+                        ? "Nesneyi SAP'den sil"
+                        : approving?.kind === "source"
+                          ? "Transport seçin"
+                          : "SAP'ye yaz",
+                    syntaxWarning: "Sözdizimi hatası",
+                  } as Record<string, string>
+                )[dialog || "help"]
+              }
+            </h2>
+            <Button
+              design="Transparent"
+              icon="decline"
+              accessibleName="Kapat"
+              onClick={() => setDialog(null)}
+              disabled={!!busy}
+            />
+          </div>
+          <div className="dialog-body">
+            {busy && (
+              <div className="busy-row" role="status">
+                <span className="spinner" />
+                {busy} sürüyor…
+                <Button
+                  design="Transparent"
+                  icon="stop"
+                  accessibleName="İşlemi durdur"
+                  onClick={() => abortRef.current?.abort()}
+                />
+              </div>
+            )}
+            {dialogError && (
+              <p className="form-error" role="alert">
+                {dialogError}
+              </p>
+            )}
+            {dialog === "discard" && (
+              <p>
+                Kaydedilmemiş değişiklikleriniz var. Yeni çalışma alanına
+                geçerseniz bu değişiklikler mevcut ekrandan kaldırılır. Devam
+                etmek istiyor musunuz?
+              </p>
+            )}
+            {dialog === "file" && (
+              <label>
+                Dosya yolu *
+                <input
+                  autoFocus
+                  value={dialogName}
+                  onChange={(e) => setDialogName(e.target.value)}
+                  placeholder="lib/modul.py"
+                  required
+                  maxLength={200}
+                />
+              </label>
+            )}
+            {dialog === "syntaxWarning" && (
+              <>
+                <p>
+                  <strong>{workspace.name}</strong> kaynağında{" "}
+                  <strong>{syntaxIssues.length} sözdizimi hatası</strong> var. Yine de kaydedilsin mi?
+                </p>
+                <ul className="syntax-issues">
+                  {syntaxIssues.slice(0, 5).map((d, i) => (
+                    <li key={i}>
+                      <span className="diagnostic-line">
+                        {d.path?.replace(/\.abap$/, "")} · Satır {d.line ?? "?"}
+                      </span>
+                      <span>{d.message}</span>
+                    </li>
+                  ))}
+                  {syntaxIssues.length > 5 && <li className="muted">+{syntaxIssues.length - 5} hata daha (Sorunlar listesinde)</li>}
+                </ul>
+                <p className="muted">
+                  Kod SE38'deki gibi SAP'ye hatalarıyla inaktif kaydedilir; program hatalar düzelip yeniden
+                  kaydedilene kadar eski haliyle çalışır. Hatalar Sorunlar listesinde; satıra tıklayınca oraya gidilir.
+                </p>
+              </>
+            )}
+            {dialog === "sapApprove" && approving && (
+              <>
+                <p>
+                  {approving.kind === "delete"
+                    ? `Silinecek: ${approving.title.replace(/^DELETE\s*/, "")}`
+                    : approving.kind === "program"
+                      ? "Yeni nesne"
+                      : approving.kind === "source"
+                        ? "Program"
+                        : "Nesne"}
+                  :{" "}
+                  <strong>{approving.name}</strong>
+                  {" · Paket: "}
+                  {approving.package || "—"}
+                </p>
+                <label>
+                  Transport *
+                  <input
+                    value={transport}
+                    onChange={(e) => setTransport(e.target.value)}
+                    placeholder="ör. MBPK900123"
+                    maxLength={20}
+                    required
+                  />
+                </label>
+                <p className="muted">
+                  {approving.kind === "delete"
+                    ? "Nesne SAP'den silinir ve silme seçtiğiniz transporta kaydedilir. SAP silmeden önce yetkinizi, kilidi ve nesnenin SAP'ye ait olmadığını yeniden kontrol eder. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."
+                    : approving.kind === "source"
+                      ? "Kod SAP'ye kaydedilir ve aktive edilir; program bundan sonra bu haliyle çalışır. Transport bu paket için hatırlanır, sonraki Kaydet'lerde yeniden sorulmaz. SAP önce yetkinizi, kilidi, transportu ve sözdizimini kontrol eder; eski kaynak denetim kaydında (YMONX_T_DEVLOG) saklanır. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."
+                      : "Minra'nın önerdiği kod, ekranda gördüğünüz haliyle SAP'ye yazılır. SAP aynı özeti yeniden hesaplar; kod değiştiyse yazmaz. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."}
+                </p>
+              </>
+            )}
+            {dialog === "publish" && (
+              <>
+                <p>
+                  Yayınlanacak çalışma kopyası:{" "}
+                  <strong>{workspace.name}</strong>
+                </p>
+                <label>
+                  Sürüm notu *
+                  <textarea
+                    value={releaseNote}
+                    onChange={(e) => setReleaseNote(e.target.value)}
+                    minLength={15}
+                    required
+                    rows={3}
+                  />
+                </label>
+                {(!testResult || testResult.failed > 0) && (
+                  <label>
+                    Test muafiyeti gerekçesi *
+                    <textarea
+                      value={waiver}
+                      onChange={(e) => setWaiver(e.target.value)}
+                      minLength={15}
+                      required
+                      rows={3}
+                    />
+                  </label>
+                )}
+                <p className="muted">
+                  Sürüm, izin farkı ve gerekli yönetici onayları sunucuda
+                  doğrulanır.
+                </p>
+              </>
+            )}
+            {dialog === "help" && (
+              <>
+                <p>monX Developer · Bağlantılar</p>
+                <div className="connection-checks" aria-live="polite">
+                  {(["sap", "ai"] as const).map((provider) => (
+                    <div key={provider} className="connection-card">
+                      <strong>
+                        {provider === "sap"
+                          ? "SAP OData"
+                          : modelName || "MONX AI"}
+                      </strong>
+                      <span
+                        className={
+                          connections.report?.[provider].state === "connected"
+                            ? "saved"
+                            : "muted"
+                        }
+                      >
+                        {connections.checking
+                          ? "Kontrol ediliyor…"
+                          : connections.report?.[provider].message ||
+                            "Bağlantı henüz doğrulanmadı."}
+                      </span>
+                      {connections.report?.[provider].checkedAt && (
+                        <small>
+                          Son kontrol:{" "}
+                          {new Date(
+                            connections.report[provider].checkedAt,
+                          ).toLocaleString("tr-TR")}
+                        </small>
+                      )}
+                    </div>
+                  ))}
+                  {connections.error && <p role="alert">{connections.error}</p>}
+                  <Button
+                    design="Emphasized"
+                    icon="refresh"
+                    disabled={
+                      !services.checkConnections || connections.checking
+                    }
+                    onClick={() => void connections.retry()}
+                  >
+                    Bağlantıları yeniden dene
+                  </Button>
+                </div>
+                <dl>
+                  <dt>Tasarım</dt>
+                  <dd>SAP Fiori Horizon · Compact · Açık tema</dd>
+                  <dt>Çalışma kopyası</dt>
+                  <dd>
+                    {services.saveWorkspace
+                      ? backendKind === "local"
+                        ? "Bu bilgisayarın sunucusu"
+                        : "MONX kayıt adaptörü"
+                      : "Bu tarayıcıda yerel taslak"}
+                  </dd>
+                  <dt>AI kod üretimi</dt>
+                  <dd>
+                    {aiConnected
+                      ? "Yanıt doğrulandı"
+                      : services.generate
+                        ? "Yapılandırıldı; bağlantı sonucunu yukarıda inceleyin"
+                        : "Entegrasyon bekleniyor"}
+                  </dd>
+                  <dt>Deneme testi / yayın</dt>
+                  <dd>
+                    {services.test ? "Test bağlı" : "Test bağlı değil"} ·{" "}
+                    {services.publish
+                      ? backendKind === "local"
+                        ? "Yerel kaynak sürümü"
+                        : "Yayın bağlı"
+                      : "Yayın bağlı değil"}
+                  </dd>
+                </dl>
+                <p className="muted">
+                  Yerel kayıtlar oturum veya kullanıcı izolasyonu sağlamaz.
+                  Üretim uygulamasında MONX backend kaydı kullanılmalıdır.
+                </p>
+              </>
+            )}
+          </div>
+          <div className="dialog-footer">
+            <Button
+              design="Transparent"
+              onClick={() => setDialog(null)}
+              disabled={!!busy}
+            >
+              {dialog === "help" ? "Kapat" : "İptal"}
+            </Button>
+            {dialog !== "help" && (
+              <Button design="Emphasized" type="Submit" disabled={!!busy}>
+                {dialog === "syntaxWarning"
+                  ? "Yine de kaydet"
+                  : dialog === "file"
+                      ? "Dosya oluştur"
+                      : dialog === "discard"
+                        ? "Değiştir"
+                        : dialog === "sapApprove"
+                          ? approving?.kind === "delete"
+                            ? "SAP'den sil"
+                            : approving?.kind === "source"
+                              ? "Kaydet ve aktive et"
+                              : "SAP'ye yaz"
+                          : "Yayınla"}
+              </Button>
+            )}
+          </div>
+        </form>
+      </dialog>
+    </div>
+  );
+}

@@ -1,0 +1,92 @@
+import { injectable } from "@theia/core/shared/inversify";
+import { Emitter } from "@theia/core";
+import { applyProposal, parseWorkspace } from "../../../../../src/domain";
+import type {
+  CodeProposal,
+  SapApproval,
+  Workspace,
+} from "../../../../../src/contracts";
+/** A file the user attached to the next Minra message (images use Theia's own image variable). */
+export const MONX_FILE_VARIABLE = {
+  id: "monx-file",
+  name: "monxFile",
+  label: "Dosya",
+  description: "Minra'ya gönderilecek dosya",
+  isContextVariable: true as const,
+  iconClasses: ["codicon", "codicon-file"],
+};
+@injectable()
+export class MonxCodeContext {
+  /** Attached files by name until the message is sent: base64 content. */
+  readonly files = new Map<string, string>();
+  workspace: Workspace | undefined;
+  /** What the model was last shown; proposals are diffed against it. */
+  promptSnapshot: Workspace | undefined;
+  /** Theia chat session id → Minra conversation id, so a reopened chat continues in Minra. */
+  readonly conversations = new Map<string, string>();
+  private readonly proposals = new Emitter<CodeProposal>();
+  readonly onProposal = this.proposals.event;
+  private readonly deletions = new Emitter<SapApproval & { id: string }>();
+  readonly onDeletion = this.deletions.event;
+  /** A Minra deletion draft has no source; it is approved without a diff. */
+  proposeSapDeletion(approval: SapApproval): void {
+    this.deletions.fire({ ...approval, id: crypto.randomUUID() });
+  }
+  setWorkspace(workspace: Workspace): void {
+    this.workspace = parseWorkspace(structuredClone(workspace));
+  }
+  propose(proposal: CodeProposal): void {
+    const target = proposal.workspace ?? this.workspace;
+    if (!target) throw new Error("Önce bir çalışma alanı açın.");
+    applyProposal(target, proposal); // Validate paths, full before content and limits; never apply here.
+    this.proposals.fire(structuredClone(proposal));
+  }
+  /** A Minra draft is shown as a diff; the approval travels with it to Kaydet. */
+  proposeSapDraft(draft: SapApproval & { source: string }): void {
+    const name = draft.name.toUpperCase();
+    const safe = name.replace(/[^A-Z0-9_]/g, "_");
+    // Programs and classes are ABAP source; DDIC drafts (data element, table, …) are a JSON definition.
+    const ddic = /^\s*[{[]/.test(draft.source);
+    const ext = ddic ? "json" : "abap";
+    const file = `${safe}.${ext}`;
+    // The draft goes to the SAP object it belongs to: the open SAP workspace only
+    // when it already holds that object, otherwise a new SAP workspace named after
+    // it. An agent, app or another program is never edited by an SAP draft.
+    const open = this.workspace;
+    const current =
+      open?.mode === "sap"
+        ? open.files.find((f) => f.path.toUpperCase() === file.toUpperCase())
+        : undefined;
+    const type = /^[A-Z]{4}$/.test(draft.title) ? draft.title : ddic ? "DDIC" : "PROG/P";
+    const workspace: Workspace | undefined = current
+      ? undefined
+      : parseWorkspace({
+          schemaVersion: 1,
+          id: crypto.randomUUID(),
+          name,
+          mode: "sap",
+          files: [
+            {
+              path: "sap-object.json",
+              content: JSON.stringify({ name, type, package: draft.package || "" }, null, 2),
+              language: "json",
+            },
+          ],
+        });
+    const { source, ...approval } = draft;
+    this.propose({
+      id: crypto.randomUUID(),
+      summary: `Minra önerisi: ${draft.name}${draft.package ? ` · ${draft.package}` : ""}`,
+      workspace,
+      changes: [
+        {
+          path: current?.path ?? file,
+          before: current?.content ?? null,
+          after: source,
+          language: ddic ? "json" : "abap",
+          approval,
+        },
+      ],
+    });
+  }
+}

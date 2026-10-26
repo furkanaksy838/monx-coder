@@ -1,0 +1,249 @@
+.monx-theia-host {
+  padding: 0 !important;
+  overflow: hidden;
+  background: #fff;
+}
+.monx-theia-host > div {
+  height: 100%;
+}
+.monx-theia-host .monx-app {
+  height: 100%;
+  min-height: 0;
+}
+.monx-native-editor {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+.monx-native-editor > p {
+  padding: 16px;
+  color: #aa0808;
+}
+.monx-theia-host .monaco-container {
+  overflow: hidden;
+}
+.monx-native-chat {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  position: relative;
+  background: #fff;
+}
+.monx-native-chat > p {
+  padding: 12px;
+  color: #aa0808;
+}
+.monx-native-chat .chat-input-widget {
+  border-color: #d9d9d9;
+  background: #fff;
+}
+.monx-native-chat .theia-Tree {
+  background: #fff;
+}
+.ai-empty .monx-coder-logo {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 12px;
+}
+.ai-empty .monx-theia-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 10px;
+  padding: 2px 8px;
+  border: 1px solid #b8cde3;
+  border-radius: 10px;
+  background: #eef4fb;
+  color: #0a6ed1;
+  font-size: 11px;
+}
+/* monX Coder assistant pane: header, context chips and the Theia chat below. */
+.monx-chat-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: #fff;
+}
+.chat-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #eaecee;
+}
+.chat-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 14px;
+}
+.chat-brand img {
+  width: 22px;
+  height: 22px;
+}
+.chat-new,
+.chat-icon-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.chat-new {
+  border: 0;
+  background: #0070f2;
+  color: #fff;
+  font-weight: 600;
+}
+.chat-new:hover {
+  background: #0064d9;
+}
+.chat-icon-button {
+  border: 1px solid #d9dfe4;
+  background: #fff;
+  color: #475e75;
+}
+.chat-icon-button:hover {
+  background: #f5f6f7;
+}
+.chat-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #eaecee;
+  font-size: 12px;
+}
+.chat-system,
+.chat-user,
+.chat-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  border: 1px solid #d9dfe4;
+  color: #475e75;
+  background: #f5f6f7;
+}
+.chat-system .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9ba8b4;
+}
+.chat-system.role-dev .dot,
+.chat-system.role-sandbox .dot {
+  background: #256f3a;
+}
+.chat-system.role-qas .dot {
+  background: #e9730c;
+}
+.chat-system.role-prd .dot {
+  background: #aa0808;
+}
+.chat-user .avatar {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #1b2b8f;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+}
+.chat-model {
+  margin-left: auto;
+  background: #eef4fb;
+  border-color: #b8cde3;
+  color: #0a6ed1;
+}
+.chat-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.chat-body .monx-native-chat {
+  flex: 1;
+}
+.ai-empty .brand-x {
+  color: #0a6ed1;
+}
+.monx-native-chat .ai-empty {
+  padding: 32px 16px 0;
+  text-align: center;
+}
+.monx-native-chat .ai-empty h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.monx-native-chat .ai-empty p {
+  margin: 0 auto 16px;
+  max-width: 280px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #556b82;
+}
+.monx-native-chat .ai-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 300px;
+  margin: 0 auto;
+}
+.monx-native-chat .ai-quick-actions button {
+  border: 1px solid #d9dfe4;
+  border-radius: 12px;
+  background: #fff;
+  padding: 4px 11px;
+  font-size: 12px;
+  color: #1d2d3e;
+  cursor: pointer;
+}
+.monx-native-chat .ai-quick-actions button:hover {
+  border-color: #0070f2;
+  color: #0070f2;
+}
+
+/* The single monX Coder widget fills the main area; its Theia tab strip is not shown. */
+.monx-shell #theia-main-content-panel > .lm-TabBar,
+.monx-shell #theia-main-content-panel > .p-TabBar {
+  display: none !important;
+  /* Lumino reserves the tab strip's min-height when it lays out the panel; nothing is reserved. */
+  min-height: 0 !important;
+  max-height: 0 !important;
+  height: 0 !important;
+}
+
+/* Dictation button next to Send; red while listening. */
+.monx-chat-panel .monx-mic.listening .codicon {
+  color: #d32030;
+  animation: monx-mic-pulse 1.2s ease-in-out infinite;
+}
+@keyframes monx-mic-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Attachment chips stay compact: icon, name and size; no large image preview. */
+.monx-chat-panel .theia-ChatInput-ChatContext-ImageRow {
+  display: none;
+}
+.monx-chat-panel .theia-ChatInput-ChatContext-Element {
+  border-radius: 6px;
+  background: var(--theia-badge-background, #eef0f2);
+}
+.monx-chat-panel .theia-ChatInput-ChatContext-title {
+  font-weight: 600;
+}

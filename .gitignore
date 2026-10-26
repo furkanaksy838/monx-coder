@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.npm-cache/
+*.tsbuildinfo
+.env*
+!.env.example
+server/.data/
+server/*.local.xml
+preview*.png
+delivery/
+theia/.config/
+theia/.plugins/
+theia/lib/
+theia/src-gen/
+theia/extension/lib/
+theia/extensions/*/lib/
+theia/gen-esbuild.*.mjs
+theia/*.log
+*.log
+# Abandoned serverless experiment; the product runs with the server (theia/)
+theia-browser-only/

@@ -1,0 +1,14 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { XMLParser } from "fast-xml-parser";
+import { sapResponse } from "./sap-transport.ts";
+const parser = new XMLParser({ignoreAttributes:false,removeNSPrefix:true,attributeNamePrefix:"@_",processEntities:false});
+const xml = parser.parse(await readFile("server/sap-search.local.xml","utf8"));
+const list = Array.isArray(xml.objectReferences?.objectReference) ? xml.objectReferences.objectReference : [xml.objectReferences?.objectReference];
+const object = list.find((item)=>item?.["@_type"] === "PROG/P");
+if(!object) throw new Error("Aramada program bulunamadı.");
+const target = new URL(object["@_uri"],process.env.SAP_ODATA_METADATA_URL);
+target.searchParams.set("sap-client",new URL(process.env.SAP_ODATA_METADATA_URL).searchParams.get("sap-client")||"100");
+const headers = {Accept:"application/*",Authorization:`Basic ${Buffer.from(`${process.env.SAP_USER}:${process.env.SAP_PASSWORD}`).toString("base64")}`};
+const result=await sapResponse({...process.env,SAP_ODATA_METADATA_URL:target.href},headers,AbortSignal.timeout(30000));
+console.log(JSON.stringify({status:result.status,bytes:result.text.length,xml:result.text.slice(0,3800)}));
+if(result.status===200)await writeFile("server/sap-object.local.xml",result.text);
