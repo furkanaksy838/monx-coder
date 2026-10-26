@@ -24,8 +24,8 @@ SAP tarafında monX kurulumu yapılmış olmalı: `/sap/bc/ymonx` (SICF, `YCL_MO
 ## Kurulum
 
 ```powershell
-git clone https://github.com/furkanaksy838/monx-coder-.git
-cd monx-coder-
+git clone https://github.com/furkanaksy838/monx-coder.git
+cd monx-coder
 npm ci
 cd theia
 npm ci
