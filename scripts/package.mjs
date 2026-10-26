@@ -4,7 +4,7 @@ import { zipSync, unzipSync } from 'fflate';
 
 const root = process.cwd();
 const files = {};
-const secrets = ['NVIDIA_API_KEY', 'SAP_USER', 'SAP_PASSWORD']
+const secrets = ['SAP_USER', 'SAP_PASSWORD']
   .map((key) => process.env[key]).filter((value) => value && value.length >= 4);
 async function add(path) {
   const full = resolve(root, path);

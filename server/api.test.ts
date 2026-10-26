@@ -27,7 +27,6 @@ describe("OData schema inspection", () => {
 describe("real connection checks", () => {
   const env = {
     SAP_ODATA_METADATA_URL: "https://sap.example.test/metadata",
-    NVIDIA_API_KEY: "test-key",
   };
   it("does not report a configured provider as connected when TLS or authentication fails", async () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
@@ -41,8 +40,9 @@ describe("real connection checks", () => {
     const result = await checkConnections(env, new AbortController().signal);
     expect(result.sap.state).toBe("error");
     expect(result.sap.message).toContain("sertifikasının adı");
+    // Minra is reached through the same SAP, so the same TLS failure is reported.
     expect(result.ai.state).toBe("error");
-    expect(result.ai.message).toContain("HTTP 401");
+    expect(result.ai.message).toContain("sertifikasının adı");
     expect(JSON.stringify(result)).not.toContain("private provider error");
     for (const [, options] of fetchMock.mock.calls)
       expect(options.redirect).toBe("error");
@@ -55,9 +55,9 @@ describe("real connection checks", () => {
         .mockImplementation(
           async (url: string) =>
             new Response(
-              String(url).startsWith("https://sap.example.test")
-                ? '<Edmx><DataServices><Schema Namespace="N"><EntityContainer Name="C"/></Schema></DataServices></Edmx>'
-                : JSON.stringify({ choices: [{ message: { content: "OK" } }] }),
+              String(url).includes("/sap/bc/ymonx/")
+                ? JSON.stringify({ user: "TEST", features: ["chat"] })
+                : '<Edmx><DataServices><Schema Namespace="N"><EntityContainer Name="C"/></Schema></DataServices></Edmx>',
               { status: 200 },
             ),
         ),

@@ -4,6 +4,6 @@ export interface MonxAi {
   configure(): Promise<{
     configured: boolean;
     modelName: string;
-    adapter: "gateway" | "development-provider";
+    adapter: "gateway";
   }>;
 }

@@ -17,18 +17,13 @@ class GatewayConnection implements MonxAi {
       resolve(process.env.MONX_PROJECT_ROOT!),
       "development",
     );
-    const gateway = !!env.MONX_AI_GATEWAY_URL;
-    const key = gateway ? env.MONX_AI_GATEWAY_KEY : env.NVIDIA_API_KEY;
-    const model = gateway ? env.MONX_AI_MODEL : env.NVIDIA_MODEL;
-    const url = gateway ? env.MONX_AI_GATEWAY_URL : env.NVIDIA_BASE_URL;
+    // The chat answers through Minra (Azure, over SAP's /sap/bc/ymonx relay); a Theia language model is
+    // registered only when a MONX AI gateway is configured.
+    const key = env.MONX_AI_GATEWAY_KEY;
+    const model = env.MONX_AI_MODEL;
+    const url = env.MONX_AI_GATEWAY_URL;
     if (!key || !model || !url)
-      return {
-        configured: false,
-        modelName: "Model yapılandırılmadı",
-        adapter: gateway
-          ? ("gateway" as const)
-          : ("development-provider" as const),
-      };
+      return { configured: false, modelName: "Minra · Azure (SAP üzerinden)", adapter: "gateway" as const };
     if (new URL(url).protocol !== "https:")
       throw new Error("Model bağlantısı HTTPS olmalı.");
     await this.manager.createOrUpdateLanguageModels({
@@ -45,10 +40,8 @@ class GatewayConnection implements MonxAi {
     });
     return {
       configured: true,
-      modelName: gateway ? "MONX AI Gateway" : "NVIDIA Nemotron · geliştirme",
-      adapter: gateway
-        ? ("gateway" as const)
-        : ("development-provider" as const),
+      modelName: "MONX AI Gateway",
+      adapter: "gateway" as const,
     };
   }
 }

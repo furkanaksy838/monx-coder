@@ -25,10 +25,9 @@ HTTP adaptörü yalnız aynı-origin göreli basePath kabul eder; `credentials: 
 `server/api.ts`, geliştirmede Vite üzerinden, derlenmiş uygulamada `server/start.ts` üzerinden sunulur. Temel yol `/api/monx`:
 
 - GET `/status`: sağlayıcı adı ve kullanılabilir işlemler; kimlik bilgisi döndürmez.
-- POST `/connections/check`: SAP metadata ve NVIDIA'ya gerçek istek gönderir; her biri için `state` (`connected`, `error`, `unconfigured`), güvenli açıklama ve `checkedAt` döner. Yapılandırılmış bir anahtar tek başına başarılı bağlantı sayılmaz. UI açılışta ve kullanıcı yeniden denediğinde çağırır.
+- POST `/connections/check`: SAP metadata'ya ve SAP üzerinden Minra'ya (`/sap/bc/ymonx/v1/me`) gerçek istek gönderir; her biri için `state` (`connected`, `error`, `unconfigured`), güvenli açıklama ve `checkedAt` döner. Yapılandırılmış bir anahtar tek başına başarılı bağlantı sayılmaz. UI açılışta ve kullanıcı yeniden denediğinde çağırır.
 - GET `/workspaces`, PUT `/workspaces/:id`: yerel çalışma kopyaları ve revision kontrollü kayıt.
 - POST `/validate`: yerel dosya/manifest/yetenek kontrolleri; Python/ABAP çalıştırmaz.
-- POST `/generate`: NVIDIA akış yanıtından gerçek kod önerisi üretir; reasoning içerikleri atılır.
 - GET `/sap/metadata`: yapılandırılmış SAP metadata adresini doğrulanmış TLS ve sunucudaki kimlik bilgileriyle okur. Bağlantı başarısızsa gerçek hata döner.
 - GET `/sap/search?query=...&type=...`: keşfedilen ADT quickSearch üzerinden ilk 40 nesneyi döndürür. type boş, `PROG/P`, `PROG/I`, `CLAS/OC` veya `INTF/OI` olabilir. GET `/sap/source?uri=...`: yalnız daha önce arama sonucunda verilmiş desteklenen nesnenin ana kaynağını okur, `Workspace` döndürür. Kaynak URI'si metadata'dan alınır; aynı origin ve seçilen nesnenin yolu dışına çıkamaz. SAP'ye yazma/çalıştırma yapılmaz.
 - POST `/publish`, GET `/versions/:id`: bu bilgisayardaki değişmez kaynak snapshot'ları ve SHA-256 özetleri. UI bunu “Sürüm oluştur” olarak adlandırır; SAP dağıtımı yapılmaz. Test sandbox'ı olmadığından sürüm oluşturmak yazılı test muafiyeti gerektirir.
