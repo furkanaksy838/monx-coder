@@ -74,6 +74,60 @@ export const PALETTES: Record<string, Palette> = {
       "purple": "#cba6f7"
     }
   },
+  "tokyonight": {
+    "label": "Tokyo Night",
+    "note": "Gece mavisi, mor-mavi geçişler",
+    "type": "dark",
+    "bg": "#1a1b26",
+    "bg2": "#16161e",
+    "sel": "#283457",
+    "fg": "#c0caf5",
+    "accents": {
+      "blue": "#7aa2f7",
+      "cyan": "#7dcfff",
+      "green": "#9ece6a",
+      "yellow": "#e0af68",
+      "orange": "#ff9e64",
+      "red": "#f7768e",
+      "purple": "#bb9af7"
+    }
+  },
+  "rosepine": {
+    "label": "Rosé Pine",
+    "note": "Koyu mor zemin, gül ve iris tonları",
+    "type": "dark",
+    "bg": "#191724",
+    "bg2": "#1f1d2e",
+    "sel": "#26233a",
+    "fg": "#e0def4",
+    "accents": {
+      "blue": "#c4a7e7",
+      "cyan": "#9ccfd8",
+      "green": "#3e8fb0",
+      "yellow": "#f6c177",
+      "orange": "#ebbcba",
+      "red": "#eb6f92",
+      "purple": "#c4a7e7"
+    }
+  },
+  "rosepine-dawn": {
+    "label": "Rosé Pine Dawn",
+    "note": "Krem-pembe, yumuşak açık tema",
+    "type": "light",
+    "bg": "#faf4ed",
+    "bg2": "#fffaf3",
+    "sel": "#f2e9e1",
+    "fg": "#575279",
+    "accents": {
+      "blue": "#907aa9",
+      "cyan": "#56949f",
+      "green": "#286983",
+      "yellow": "#ea9d34",
+      "orange": "#d7827e",
+      "red": "#b4637a",
+      "purple": "#907aa9"
+    }
+  },
   "latte": {
     "label": "Catppuccin Latte",
     "note": "Yumuşak pastel, açık",

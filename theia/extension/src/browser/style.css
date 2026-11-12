@@ -820,3 +820,17 @@ button.chat-system:hover,
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Picking a theme: colours fade over a moment instead of switching at once */
+html.monx-theme-fade *,
+html.monx-theme-fade *::before,
+html.monx-theme-fade *::after {
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, fill 0.35s ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.monx-theme-fade *,
+  html.monx-theme-fade *::before,
+  html.monx-theme-fade *::after {
+    transition: none !important;
+  }
+}

@@ -100,7 +100,8 @@ def hc(role, h):
 
 # Well-known editor palettes (values from each theme's published palette):
 # Nord (nordtheme.com), Dracula (draculatheme.com), One Dark (Atom / One Dark Pro), Catppuccin Mocha and Latte
-# (github.com/catppuccin/catppuccin), Solarized (ethanschoonover.com/solarized).
+# (github.com/catppuccin/catppuccin), Solarized (ethanschoonover.com/solarized), Tokyo Night
+# (github.com/folke/tokyonight.nvim, "night"), Rosé Pine and Rosé Pine Dawn (rosepinetheme.com).
 # bg: editor surface, bg2: side bars, sel: selection / hover, fg: text; accents by colour family.
 PALETTES = {
     "nord": {"label": "Nord", "note": "Arktik mavi-gri, sakin", "type": "dark",
@@ -119,6 +120,18 @@ PALETTES = {
               "bg": "#1e1e2e", "bg2": "#181825", "sel": "#313244", "fg": "#cdd6f4",
               "accents": {"blue": "#89b4fa", "cyan": "#94e2d5", "green": "#a6e3a1", "yellow": "#f9e2af",
                           "orange": "#fab387", "red": "#f38ba8", "purple": "#cba6f7"}},
+    "tokyonight": {"label": "Tokyo Night", "note": "Gece mavisi, mor-mavi geçişler", "type": "dark",
+                   "bg": "#1a1b26", "bg2": "#16161e", "sel": "#283457", "fg": "#c0caf5",
+                   "accents": {"blue": "#7aa2f7", "cyan": "#7dcfff", "green": "#9ece6a", "yellow": "#e0af68",
+                               "orange": "#ff9e64", "red": "#f7768e", "purple": "#bb9af7"}},
+    "rosepine": {"label": "Rosé Pine", "note": "Koyu mor zemin, gül ve iris tonları", "type": "dark",
+                 "bg": "#191724", "bg2": "#1f1d2e", "sel": "#26233a", "fg": "#e0def4",
+                 "accents": {"blue": "#c4a7e7", "cyan": "#9ccfd8", "green": "#3e8fb0", "yellow": "#f6c177",
+                             "orange": "#ebbcba", "red": "#eb6f92", "purple": "#c4a7e7"}},
+    "rosepine-dawn": {"label": "Rosé Pine Dawn", "note": "Krem-pembe, yumuşak açık tema", "type": "light",
+                      "bg": "#faf4ed", "bg2": "#fffaf3", "sel": "#f2e9e1", "fg": "#575279",
+                      "accents": {"blue": "#907aa9", "cyan": "#56949f", "green": "#286983", "yellow": "#ea9d34",
+                                  "orange": "#d7827e", "red": "#b4637a", "purple": "#907aa9"}},
     "latte": {"label": "Catppuccin Latte", "note": "Yumuşak pastel, açık", "type": "light",
               "bg": "#eff1f5", "bg2": "#e6e9ef", "sel": "#ccd0da", "fg": "#4c4f69",
               "accents": {"blue": "#1e66f5", "cyan": "#179299", "green": "#40a02b", "yellow": "#df8e1d",

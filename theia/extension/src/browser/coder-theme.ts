@@ -57,6 +57,13 @@ export function resolveTheme(choice: CoderTheme): string {
 export function applyTheme(choice: CoderTheme, themes: ThemeService, save = true): void {
   const resolved = resolveTheme(choice);
   const layer = layerOf(resolved);
+  if (save) {
+    // a picked theme fades in instead of switching at once
+    const html = document.documentElement;
+    html.classList.add("monx-theme-fade");
+    window.clearTimeout((applyTheme as any).fade);
+    (applyTheme as any).fade = window.setTimeout(() => html.classList.remove("monx-theme-fade"), 450);
+  }
   document.documentElement.dataset.monxTheme = resolved;
   void setTheme(layer.ui5);
   // Not persisted by Theia: there is no user preference file; the choice lives in this browser.
