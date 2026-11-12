@@ -24,9 +24,14 @@ for (const property of ["frontendModules", "backendModules"]) {
   );
   Object.defineProperty(manager.pck, property, { value: filtered });
 }
-await manager.build(["--mode", "development", "--no-static-compression"], {
-  mode: "development",
-});
+// Production: minified bundles plus .gz copies, which Theia's backend serves to browsers that accept gzip.
+// Users reach monX Coder over a home upload line (Tailscale Funnel): ~64 MB unminified took minutes to load.
+// MONX_THEIA_DEV=1 builds the readable development bundle for debugging.
+const development = process.env.MONX_THEIA_DEV === "1";
+await manager.build(
+  development ? ["--mode", "development", "--no-static-compression"] : ["--mode", "production"],
+  { mode: development ? "development" : "production" },
+);
 const modules = [
   ...manager.pck.frontendModules.values(),
   ...manager.pck.backendModules.values(),
