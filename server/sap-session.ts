@@ -99,7 +99,14 @@ export function userCookie(session: SapSession, secure: boolean) {
   return `${USER_COOKIE}=${userFolder(session.user)}; Path=/; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=${IDLE_MS / 1000}`;
 }
 
-export const SSO_REQUIRED_MESSAGE ="SAP oturumu yok ya da süresi doldu. Sayfayı yenileyin.";
+/** How this server identifies users and reaches SAP (runtime info and the Theia session context). */
+export function identityMode(env: Record<string, string | undefined>) {
+  return ssoEnabled(env)
+    ? { authentication: "sap-sso" as const, sapIdentity: "user-session" as const }
+    : { authentication: "local-development" as const, sapIdentity: "development-credential" as const };
+}
+
+export const SSO_REQUIRED_MESSAGE = "SAP oturumu yok ya da süresi doldu. Sayfayı yenileyin.";
 
 /**
  * Runs fn as the user of a browser connection (its Cookie header, e.g. the websocket handshake).

@@ -272,7 +272,10 @@ class MonxContribution
       text: "$(code) MONX · Theia 1.76.0",
       alignment: StatusBarAlignment.LEFT,
       priority: 100,
-      tooltip: `Yerel geliştirme oturumu · bağlantı ${context.connectionId.slice(0, 8)}. Entra girişi henüz bağlı değil.`,
+      tooltip:
+        context.authentication === "sap-sso"
+          ? `SAP oturumu (SSO)${context.user ? ` · ${context.user}` : ""} · bağlantı ${context.connectionId.slice(0, 8)}`
+          : `Yerel geliştirme oturumu · bağlantı ${context.connectionId.slice(0, 8)}. SSO kapalı (MONX_SSO).`,
     });
   }
 }

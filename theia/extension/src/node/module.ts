@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { createApi } from "../../../../server/api";
 import { serverEnvironment } from "../../../../server/environment";
+import { identityMode } from "../../../../server/sap-session";
 
 @injectable()
 class MonxBackend implements BackendApplicationContribution {
@@ -26,6 +27,7 @@ class MonxBackend implements BackendApplicationContribution {
 
   configure(app: Application): void {
     const root = resolve(process.env.MONX_PROJECT_ROOT!);
+    const identity = identityMode(serverEnvironment(root, "development"));
     app.get("/api/monx/runtime", (_req, res) =>
       res.json({
         framework: "Eclipse Theia",
@@ -43,8 +45,10 @@ class MonxBackend implements BackendApplicationContribution {
         ],
         editor: "MonacoEditorProvider",
         chat: "Theia AI",
-        storage: "local-server-development",
-        authentication: "local-development",
+        storage: "local-server-per-user",
+        // SSO: every user signs in through SAP (launch ticket) and reaches SAP in their own session
+        authentication: identity.authentication,
+        sapIdentity: identity.sapIdentity,
         productionReady: false,
         sapWrites: false,
       }),

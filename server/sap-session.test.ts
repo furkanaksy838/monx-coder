@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   applyIdentity,
   establish,
+  identityMode,
   launchUrl,
   runWithSession,
   sessionFor,
@@ -87,6 +88,12 @@ describe("SAP SSO session", () => {
     vi.resetModules();                                   // a second copy, as in another Theia extension bundle
     const copy = await import("./sap-session.ts?copy");
     expect(copy.sessionFor(`${SESSION_COOKIE}=${session.id}`)?.user).toBe("FA-0021");
+  });
+
+  it("reports SAP SSO and the user's own session when MONX_SSO is on", () => {
+    expect(identityMode(env)).toEqual({ authentication: "sap-sso", sapIdentity: "user-session" });
+    expect(identityMode({ ...env, MONX_SSO: "0" })).toEqual({
+      authentication: "local-development", sapIdentity: "development-credential" });
   });
 
   it("keeps a domain-wide MYSAPSSO2 cookie (customer SSO) and builds the launch address", async () => {
