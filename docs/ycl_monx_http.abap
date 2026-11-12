@@ -64,6 +64,11 @@ CLASS ycl_monx_http DEFINITION
       IMPORTING io_server TYPE REF TO if_http_server
                 iv_path   TYPE string
                 iv_corr   TYPE string.
+    "! POST /v1/dev/log: monX Coder's writes through ADT, one row each in YMONX_T_DEVLOG (as YCL_MONX_DEV logs).
+    "! action "precheck" writes nothing: it only proves YMONX DEV (Gate 3) before monX Coder writes.
+    METHODS dev_log
+      IMPORTING io_server TYPE REF TO if_http_server
+                iv_corr   TYPE string.
 
 
 ENDCLASS.
@@ -394,6 +399,11 @@ CLASS YCL_MONX_HTTP IMPLEMENTATION.
           OR lv_path = '/v1/dev/source/check'
           OR lv_path = '/v1/dev/source/write' ).
       source_local( io_server = server iv_path = lv_path iv_corr = lv_corr ).
+      RETURN.
+    ENDIF.
+    " monX Coder writes through ADT in the user's own session; the log stays in SAP (YMONX DEV checked above)
+    IF lv_method = 'POST' AND lv_path = '/v1/dev/log'.
+      dev_log( io_server = server iv_corr = lv_corr ).
       RETURN.
     ENDIF.
 
@@ -764,5 +774,75 @@ CLASS YCL_MONX_HTTP IMPLEMENTATION.
     io_server->response->set_header_field( name = 'X-Monx-Correlation-Id' value = iv_corr ).
     io_server->response->set_cdata( lv_html ).
     io_server->response->set_status( code = iv_status reason = '' ).
+  ENDMETHOD.
+  METHOD dev_log.
+    DATA lv_body TYPE string.
+    DATA lv_v    TYPE string.
+    DATA lv_b64  TYPE string.
+    DATA lv_x    TYPE xstring.
+    DATA lv_n    TYPE string.
+    DATA ls_log  TYPE ymonx_t_devlog.
+
+    lv_body = io_server->request->get_cdata( ).
+    FIND REGEX '"action"\s*:\s*"([a-z_]{1,30})"' IN lv_body SUBMATCHES lv_v.
+    IF lv_v IS INITIAL.
+      reply( io_server = io_server iv_status = 400 iv_error = `invalid_body` iv_corr = iv_corr ).
+      RETURN.
+    ENDIF.
+    IF lv_v <> 'precheck'.
+      ls_log-action = lv_v.
+      CLEAR lv_v.
+      FIND REGEX '"objtype"\s*:\s*"([A-Z0-9]{4})"' IN lv_body SUBMATCHES lv_v.
+      ls_log-objtype = lv_v.
+      CLEAR lv_v.
+      FIND REGEX '"name"\s*:\s*"([A-Za-z0-9_/]{1,40})"' IN lv_body SUBMATCHES lv_v.
+      ls_log-objname = to_upper( lv_v ).
+      CLEAR lv_v.
+      FIND REGEX '"package"\s*:\s*"([A-Za-z0-9_$/]{1,30})"' IN lv_body SUBMATCHES lv_v.
+      ls_log-devclass = to_upper( lv_v ).
+      CLEAR lv_v.
+      FIND REGEX '"transport"\s*:\s*"([A-Z0-9]{10})"' IN lv_body SUBMATCHES lv_v.
+      ls_log-trkorr = lv_v.
+      CLEAR lv_v.
+      FIND REGEX '"status"\s*:\s*"(OK|FAILED)"' IN lv_body SUBMATCHES lv_v.
+      ls_log-status = lv_v.
+      CLEAR lv_v.
+      FIND REGEX '"sha256"\s*:\s*"([0-9a-f]{64})"' IN lv_body SUBMATCHES lv_v.
+      ls_log-sha_new = lv_v.
+      CLEAR lv_n.
+      FIND REGEX '"lines_new"\s*:\s*([0-9]{1,7})' IN lv_body SUBMATCHES lv_n.
+      ls_log-lines_new = lv_n.
+      CLEAR lv_n.
+      FIND REGEX '"lines_old"\s*:\s*([0-9]{1,7})' IN lv_body SUBMATCHES lv_n.
+      ls_log-lines_old = lv_n.
+      FIND REGEX '"prev_b64"\s*:\s*"([A-Za-z0-9+/=]*)"' IN lv_body SUBMATCHES lv_b64.
+      IF lv_b64 IS NOT INITIAL.
+        CALL FUNCTION 'SSFC_BASE64_DECODE'
+          EXPORTING b64data = lv_b64
+          IMPORTING bindata = lv_x
+          EXCEPTIONS OTHERS = 1.
+        IF sy-subrc = 0.
+          ls_log-prev_source = cl_abap_codepage=>convert_from( lv_x ).
+        ENDIF.
+      ENDIF.
+      IF ls_log-objname IS INITIAL OR ls_log-status IS INITIAL.
+        reply( io_server = io_server iv_status = 400 iv_error = `invalid_body` iv_corr = iv_corr ).
+        RETURN.
+      ENDIF.
+      TRY.
+          ls_log-log_id = cl_system_uuid=>create_uuid_c32_static( ).
+        CATCH cx_uuid_error.
+          ls_log-log_id = |{ sy-datum }{ sy-uzeit }{ sy-uname }|.
+      ENDTRY.
+      GET TIME STAMP FIELD ls_log-created_at.
+      ls_log-uname = sy-uname.
+      INSERT ymonx_t_devlog FROM ls_log.
+      COMMIT WORK.
+    ENDIF.
+
+    io_server->response->set_header_field( name = 'Content-Type'          value = 'application/json; charset=utf-8' ).
+    io_server->response->set_header_field( name = 'X-Monx-Correlation-Id' value = iv_corr ).
+    io_server->response->set_cdata( |\{"ok":true,"user":"{ sy-uname }"\}| ).
+    io_server->response->set_status( code = 200 reason = 'OK' ).
   ENDMETHOD.
 ENDCLASS.

@@ -11,6 +11,7 @@ import {
   ENHO_URI,
 } from "./sap-enhancement.ts";
 import { createMinraClient, MinraError } from "./minra.ts";
+import { WRITABLE_SOURCE } from "./sap-repository.ts";
 import {
   currentUser,
   dropSession,
@@ -160,6 +161,18 @@ export async function checkConnections(
   ]);
   return { sap, ai };
 }
+/** monX's rules before a user's own source goes to SAP (same as YCL_MONX_DEV's gates for programs). */
+const DENIED_STATEMENTS = ["EXEC SQL", "CALL 'SYSTEM'", "GENERATE SUBROUTINE POOL", "EDITOR-CALL", "DELETE REPORT"];
+export function sourceGate(name: string, source: string): string | undefined {
+  if (!/^(?:[ZY]|L[ZY]|\/[A-Z0-9_]{1,10}\/|L\/[A-Z0-9_]{1,10}\/)[A-Z0-9_/=]{0,60}$/.test(name))
+    return "Yalnız Z*, Y* ya da müşteri ad alanındaki nesneler değiştirilebilir.";
+  const upper = source.toUpperCase().replace(/\s+/g, " ");
+  const denied = DENIED_STATEMENTS.find((s) => upper.includes(s));
+  if (denied) return `Kodda izin verilmeyen bir komut var: ${denied}`;
+  if (source.split("\n").some((line) => line.length > 255)) return "Bir satır 255 karakteri aşıyor.";
+  return undefined;
+}
+
 export function createApi(env: ServerEnv, root: string) {
   const repository = createSapRepository(env);
   const enhancements = createEnhancementRepository(env);
@@ -315,6 +328,55 @@ export function createApi(env: ServerEnv, root: string) {
     }
     return runWithSession(session, () => inner(req, res, next));
   };
+  /**
+   * The user's own change of any source object (program, include, class, interface, function module,
+   * function group include), written as Eclipse ADT does in the user's SAP session, after monX's rules;
+   * every write goes to SAP's log. Without SAP's log endpoint yet, programs keep YCL_MONX_DEV's way.
+   */
+  async function writeUserSource(input: any, activate: boolean, signal: AbortSignal) {
+    const configured = new URL(env.SAP_ODATA_METADATA_URL!);
+    const object = String(input?.uri || "") ? new URL(String(input.uri), configured).pathname : "";
+    const name = String(input?.name || "").trim().toUpperCase();
+    const source = typeof input?.source === "string" ? input.source : "";
+    const objtype = String(input?.type || "").split("/")[0].toUpperCase().slice(0, 4) || "PROG";
+    const transport = typeof input?.transport === "string" ? input.transport.trim().toUpperCase() : "";
+    const refused = sourceGate(name, source);
+    if (refused) throw new MinraError(refused, 400);
+    // YMONX DEV, proven by SAP (Gate 3 of YCL_MONX_HTTP) before anything is written
+    try {
+      await minra.devLog({ action: "precheck" }, signal);
+    } catch (e) {
+      if (!(e instanceof MinraError) || (e.status !== 404 && e.status !== 501)) throw e;
+      if (!/^\/sap\/bc\/adt\/programs\/programs\//i.test(object))
+        throw new MinraError("Bu nesneyi yazmak için SAP'de YCL_MONX_HTTP'nin güncel hali gerekli (docs/ycl_monx_http.abap).", 501);
+      return activate ? minra.activateSource(input, signal) : minra.saveSource(input, signal);
+    }
+    if (!WRITABLE_SOURCE.test(object))
+      throw new MinraError("Bu nesne SAP'ye yazılamaz (program, include, sınıf, interface, fonksiyon modülü).", 400);
+    const log = (status: "OK" | "FAILED", previous: string) =>
+      minra.devLog({
+        action: activate ? "coder_activate" : "coder_save",
+        objtype,
+        name,
+        package: String(input?.package || ""),
+        transport,
+        status,
+        sha256: createHash("sha256").update(source).digest("hex"),
+        lines_new: source.split("\n").length,
+        lines_old: previous ? previous.split("\n").length : 0,
+        prev_b64: Buffer.from(previous, "utf8").toString("base64"),
+      }, AbortSignal.timeout(30000)).catch((e) => console.error(`[monx] log failed: ${e?.message || e}`));
+    try {
+      const written = await repository.writeSource({ ...input, activate }, signal);
+      await log("OK", written.previous);
+      return activate
+        ? { unchanged: false, package: String(input?.package || ""), transport, task: "", lines: written.lines }
+        : { saved: true, transport, task: "" };
+    } catch (e: any) {
+      await log("FAILED", typeof e?.previous === "string" ? e.previous : "");
+      throw new MinraError(e?.message || "SAP'ye yazılamadı.", 422);
+    }
+  }
   async function inner(
     req: IncomingMessage,
     res: ServerResponse,
@@ -608,12 +670,10 @@ export function createApi(env: ServerEnv, root: string) {
               ? await minra.chat(input, signal, chosenModels.get(currentUser(env)))
               : route === "/minra/files"
               ? await minra.upload(input, signal)
-              : // Reached only from the user's Kaydet confirmation, never from the AI.
-                route === "/sap/source/save"
-                ? await minra.saveSource(input, signal)
-                : route === "/sap/source/activate"
-                  ? await minra.activateSource(input, signal)
-                  : await minra.approve(input, signal);
+              : // Reached only from the user's Kaydet / Aktive et, never from the AI.
+                route === "/sap/source/save" || route === "/sap/source/activate"
+                ? await writeUserSource(input, route === "/sap/source/activate", signal)
+                : await minra.approve(input, signal);
           trace(
             route === "/sap/source/activate"
               ? `ok ${(result as any).unchanged ? "unchanged" : `written ${(result as any).lines} lines`}`

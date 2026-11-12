@@ -139,7 +139,7 @@ export interface DeveloperServices {
   /** SE38's Save: the user's source of an existing program goes to SAP as the inactive version,
    *  recorded in the request (empty for a local package). */
   saveSapSource?: (
-    input: { name: string; source: string; transport?: string },
+    input: { name: string; source: string; transport?: string; uri?: string; sourceUri?: string; type?: string; package?: string },
     signal: AbortSignal,
   ) => Promise<{ saved: boolean; transport?: string; task?: string }>;
   /** The program's request as Eclipse ADT sees it (ADT transport check). */
@@ -148,7 +148,7 @@ export interface DeveloperServices {
   createSapTransport?: (input: { uri: string; text: string }, signal: AbortSignal) => Promise<{ request: string }>;
   /** SE38's Activate, through YCL_MONX_DEV's gates; the inactive version goes. User-confirmed only. */
   activateSapSource?: (
-    input: { name: string; source: string; transport: string },
+    input: { name: string; source: string; transport: string; uri?: string; sourceUri?: string; type?: string; package?: string },
     signal: AbortSignal,
   ) => Promise<{ unchanged: boolean; package: string; transport: string; task: string; lines: number }>;
   checkConnections?: (signal: AbortSignal) => Promise<ConnectionReport>;

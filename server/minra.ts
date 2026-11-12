@@ -233,6 +233,8 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         })),
       };
     },
+    /** monX Coder's writes in SAP's log (YMONX_T_DEVLOG); "precheck" only proves YMONX DEV. */
+    devLog: (entry: Record<string, unknown>, signal: AbortSignal) => call("/v1/dev/log", signal, entry),
     /** The user's chat folders (history filter). */
     folders: (signal: AbortSignal) => call("/v1/folders", signal),
     /** model: the user's own model (catalog id, from the model menu); none = the portal's active model. */

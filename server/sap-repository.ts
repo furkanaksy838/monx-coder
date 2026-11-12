@@ -3,6 +3,24 @@ import { randomUUID } from "node:crypto";
 import type { SapObject, Workspace } from "../src/contracts.ts";
 import { sapResponse } from "./sap-transport.ts";
 import { currentSession } from "./sap-session.ts";
+
+/** Source objects monX Coder writes through ADT, as Eclipse does: programs, includes, classes, interfaces,
+ *  function modules and function group includes (object address; the source is <object>/source/main). */
+export const WRITABLE_SOURCE =
+  /^\/sap\/bc\/adt\/(?:programs\/(?:programs|includes)\/[a-z0-9_%]+|oo\/(?:classes|interfaces)\/[a-z0-9_%]+|functions\/groups\/[a-z0-9_%]+\/(?:fmodules|includes)\/[a-z0-9_%]+)$/i;
+
+/** ADT's own refusal text (exception XML), for the user. */
+export function adtMessage(text: string): string {
+  const m = text.match(/<(?:[a-z]+:)?message[^>]*>([^<]{1,500})</i) || text.match(/<txt>([^<]{1,500})<\/txt>/i);
+  return m ? m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim() : "";
+}
+
+/** Errors of an ADT activation answer (messages of type E or A); warnings do not stop it. */
+export function activationErrors(xml: string): string[] {
+  return [...xml.matchAll(/<msg\b[^>]*\btype="([EA])"[^>]*>[\s\S]*?<shortText>[\s\S]*?<txt>([^<]*)<\/txt>/g)].map(
+    (m) => m[2].replace(/&quot;/g, '"').replace(/&amp;/g, "&").trim(),
+  );
+}
 import { createODataClient } from "./odata-client.ts";
 
 const parser = new XMLParser({
@@ -1117,12 +1135,98 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       { method: "POST", body },
     );
   }
-  /** Program source address (ADT) of a program: what the transport services are asked about. */
+  /** Source address (ADT) of a writable object: what the transport services are asked about. */
   function programSource(uri: unknown) {
     const path = sameSapTarget(String(uri || ""), new URL(env.SAP_ODATA_METADATA_URL!)).pathname;
-    if (!/^\/sap\/bc\/adt\/programs\/(?:programs|includes)\/[a-z0-9_%]+\/source\/main$/i.test(path))
-      throw new Error("Request bilgisi yalnız programlar ve include'lar için alınır.");
+    if (!path.endsWith("/source/main") || !WRITABLE_SOURCE.test(path.slice(0, -"/source/main".length)))
+      throw new Error("Request bilgisi yalnız kaynak kodlu nesneler için alınır.");
     return path;
+  }
+  /**
+   * Writes a source the way Eclipse ADT does, in the user's own SAP session: lock the object, save the
+   * source (inactive) with the request, unlock, and on request activate. SAP itself checks S_DEVELOP, the
+   * client settings, the request and the lock. Returns the source as it was before (for the log).
+   */
+  async function writeSource(
+    input: { uri?: unknown; sourceUri?: unknown; source?: unknown; transport?: unknown; activate?: boolean },
+    signal: AbortSignal,
+  ) {
+    const configured = new URL(env.SAP_ODATA_METADATA_URL!);
+    const object = sameSapTarget(String(input.uri || ""), configured).pathname;
+    const sourcePath = sameSapTarget(String(input.sourceUri || ""), configured).pathname;
+    if (!WRITABLE_SOURCE.test(object) || sourcePath !== `${object}/source/main`)
+      throw new Error("Bu nesne SAP'ye yazılamaz (program, include, sınıf, interface, fonksiyon modülü).");
+    if (typeof input.source !== "string" || !input.source.trim()) throw new Error("Kaynak boş olamaz.");
+    if (input.source.length > 5_000_000) throw new Error("Kaynak 5 MB sınırını aşıyor.");
+    const transport = typeof input.transport === "string" ? input.transport.trim().toUpperCase() : "";
+    if (transport && !/^[A-Z0-9]{3}K\d{6}$/.test(transport)) throw new Error("Request numarası geçersiz.");
+    const client = configured.searchParams.get("sap-client") || "100";
+    const auth: Record<string, string> =
+      env.SAP_USER && env.SAP_PASSWORD
+        ? { Authorization: `Basic ${Buffer.from(`${env.SAP_USER}:${env.SAP_PASSWORD}`).toString("base64")}` }
+        : {};
+    // One stateful ADT session for lock -> save -> unlock (ADT keeps the lock in that session)
+    const jar = new Map<string, string>();
+    let token = "";
+    const call = async (method: "GET" | "POST" | "PUT", path: string, query: Record<string, string>,
+      headers: Record<string, string>, body?: string) => {
+      const target = sameSapTarget(path, configured);
+      target.searchParams.set("sap-client", client);
+      for (const [k, v] of Object.entries(query)) target.searchParams.set(k, v);
+      const response = await sapResponse(
+        { ...env, SAP_ODATA_METADATA_URL: target.href },
+        {
+          ...auth,
+          "X-sap-adt-sessiontype": "stateful",
+          "X-CSRF-Token": token || "Fetch",
+          ...(jar.size ? { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") } : {}),
+          ...headers,
+        },
+        signal,
+        { method, ...(body !== undefined ? { body } : {}) },
+      );
+      for (const line of response.cookies) {
+        const [pair] = line.split(";");
+        const at = pair.indexOf("=");
+        if (at > 0) jar.set(pair.slice(0, at).trim(), pair.slice(at + 1));
+      }
+      if (!token && response.headers["x-csrf-token"]) token = response.headers["x-csrf-token"];
+      return response;
+    };
+    try {
+      await call("GET", "/sap/bc/adt/discovery", {}, { Accept: "application/atomsvc+xml" });
+      const before = await call("GET", sourcePath, {}, { Accept: "text/plain" });
+      const previous = before.status === 200 ? before.text : "";
+      const lock = await call("POST", object, { _action: "LOCK", accessMode: "MODIFY" }, {
+        Accept: "application/*,application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result",
+      });
+      const handle = lock.text.match(/<LOCK_HANDLE>([^<]+)<\/LOCK_HANDLE>/)?.[1];
+      if (lock.status >= 300 || !handle)
+        throw new Error(adtMessage(lock.text) || `Nesne kilitlenemedi (HTTP ${lock.status}); başka biri düzenliyor olabilir.`);
+      try {
+        const put = await call("PUT", sourcePath, { lockHandle: handle, ...(transport ? { corrNr: transport } : {}) },
+          { "Content-Type": "text/plain; charset=utf-8", Accept: "text/plain" },
+          input.source.replace(/\r\n/g, "\n"));
+        if (put.status >= 300) throw new Error(adtMessage(put.text) || `SAP kaynağı kaydetmedi (HTTP ${put.status}).`);
+      } finally {
+        await call("POST", object, { _action: "UNLOCK", lockHandle: handle }, {}).catch(() => undefined);
+      }
+      if (input.activate) {
+        const name = decodeURIComponent(object.split("/").pop() || "").toUpperCase();
+        const activation = await call("POST", "/sap/bc/adt/activation", { method: "activate", preauditRequested: "true" },
+          { Accept: "application/xml", "Content-Type": "application/xml" },
+          `<?xml version="1.0" encoding="UTF-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${object}" adtcore:name="${name}"/></adtcore:objectReferences>`);
+        const errors = activationErrors(activation.text);
+        if (activation.status >= 300 || errors.length)
+          throw Object.assign(new Error(`Aktive edilmedi: ${errors.join(" · ") || adtMessage(activation.text) || `HTTP ${activation.status}`}`),
+            { previous });
+      }
+      return { previous, lines: input.source.split("\n").length, transport };
+    } finally {
+      // The stateful ADT session ends here; the user's later requests stay stateless
+      const session = currentSession();
+      for (const key of [...(session?.cookies.keys() ?? [])]) if (/^sap-contextid/i.test(key)) session!.cookies.delete(key);
+    }
   }
   const TRANSPORT_CHECK = "application/vnd.sap.as+xml; charset=UTF-8; dataname=com.sap.adt.transport.service.checkData";
   const xmlText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -1163,6 +1267,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     syntaxCheck,
     transportInfo,
     createTransport,
+    writeSource,
     async search(query: string, type: string, signal: AbortSignal) {
       // "DEVC:<package>" lists a package's contents, as SE80 does on a package.
       const inPackage = type.startsWith("DEVC:") ? type.slice(5).toUpperCase() : "";

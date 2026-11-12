@@ -383,8 +383,21 @@ export function MonxDeveloper({
       setDialog("syntaxWarning");
     });
   }
-  // Programs and their own includes (SE38): saved, activated and recorded in a request the same way
-  const isProgram = workspace.mode === "sap" && /\/programs\/(?:programs|includes)\//.test(String(sapMeta?.uri || ""));
+  // Every source object (program, include, class, interface, function module, function group include) is
+  // saved, activated and recorded in a request the same way, as in Eclipse ADT
+  const isProgram =
+    workspace.mode === "sap" &&
+    /\/sap\/bc\/adt\/(?:programs\/(?:programs|includes)|oo\/(?:classes|interfaces)|functions\/groups\/[^/]+\/(?:fmodules|includes))\/[^/]+$/i.test(
+      String(sapMeta?.uri || ""),
+    ) &&
+    String(sapMeta?.sourceUri || "").endsWith("/source/main");
+  /** What the server needs to write this object through ADT. */
+  const sapTarget = () => ({
+    uri: String(sapMeta?.uri || ""),
+    sourceUri: String(sapMeta?.sourceUri || ""),
+    type: String(sapMeta?.type || ""),
+    package: String(sapMeta?.packageName || ""),
+  });
   /** Aktive et (Ctrl+F3): SAP syntax check first; with errors nothing is activated, as in SE38. */
   function activateProgram() {
     if (busy || !isProgram || !services.activateSapSource) return;
@@ -446,7 +459,7 @@ export function MonxDeveloper({
     void run(
       "Kaydet ve aktive et",
       (signal) =>
-        services.activateSapSource!({ name: draft.name, source: file.content, transport: target }, signal),
+        services.activateSapSource!({ name: draft.name, source: file.content, transport: target, ...sapTarget() }, signal),
       (result) => {
         setDialog(null);
         loadTransport();
@@ -490,7 +503,7 @@ export function MonxDeveloper({
       withTransport("Kaydet", (target) => void run(
         "SAP'ye kaydetme",
         (signal) =>
-          services.saveSapSource!({ name: String(meta.name || current.name), source: file.content, transport: target }, signal),
+          services.saveSapSource!({ name: String(meta.name || current.name), source: file.content, transport: target, ...sapTarget() }, signal),
         (result) => {
           setDirty(false);
           loadTransport();
