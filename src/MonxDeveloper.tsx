@@ -383,7 +383,8 @@ export function MonxDeveloper({
       setDialog("syntaxWarning");
     });
   }
-  const isProgram = workspace.mode === "sap" && /\/programs\/programs\//.test(String(sapMeta?.uri || ""));
+  // Programs and their own includes (SE38): saved, activated and recorded in a request the same way
+  const isProgram = workspace.mode === "sap" && /\/programs\/(?:programs|includes)\//.test(String(sapMeta?.uri || ""));
   /** Aktive et (Ctrl+F3): SAP syntax check first; with errors nothing is activated, as in SE38. */
   function activateProgram() {
     if (busy || !isProgram || !services.activateSapSource) return;
@@ -501,8 +502,6 @@ export function MonxDeveloper({
       ));
       return;
     }
-    if (services.saveSapSource && current.mode === "sap" && dirty && /\/programs\/includes\//.test(String(meta?.uri || "")))
-      setNotice("Include'lar henüz SAP'ye yazılamıyor (SAP yazma servisi yalnız programları kabul ediyor); çalışma kopyasına kaydedildi.");
     save();
   }
   /**

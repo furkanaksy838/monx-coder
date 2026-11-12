@@ -1120,8 +1120,8 @@ export function createSapRepository(env: Record<string, string | undefined>) {
   /** Program source address (ADT) of a program: what the transport services are asked about. */
   function programSource(uri: unknown) {
     const path = sameSapTarget(String(uri || ""), new URL(env.SAP_ODATA_METADATA_URL!)).pathname;
-    if (!/^\/sap\/bc\/adt\/programs\/programs\/[a-z0-9_%]+\/source\/main$/i.test(path))
-      throw new Error("Request bilgisi yalnız programlar için alınır.");
+    if (!/^\/sap\/bc\/adt\/programs\/(?:programs|includes)\/[a-z0-9_%]+\/source\/main$/i.test(path))
+      throw new Error("Request bilgisi yalnız programlar ve include'lar için alınır.");
     return path;
   }
   const TRANSPORT_CHECK = "application/vnd.sap.as+xml; charset=UTF-8; dataname=com.sap.adt.transport.service.checkData";
