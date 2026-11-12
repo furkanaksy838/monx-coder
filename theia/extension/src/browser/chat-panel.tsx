@@ -828,9 +828,6 @@ export function MonxChatPanel({
             </div>
           )}
         </div>
-        <span className="chat-model" title="Yanıtlar SAP üzerinden monX beyinden gelir; model, giriş kutusundaki menüden ya da portaldan seçilir">
-          monX beyin
-        </span>
       </div>
       <div className="chat-body" ref={body}>
         <TheiaChatSlot manager={widgets} />

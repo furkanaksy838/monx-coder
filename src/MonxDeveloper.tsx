@@ -1253,9 +1253,6 @@ export function MonxDeveloper({
       style={{ "--monx-chat-width": `${chatWidth}px` } as React.CSSProperties}
     >
       <nav className="activity-bar" aria-label="Görünümler">
-        <div className="activity-logo" aria-label="monX Coder" title="monX Coder">
-          m<span>X</span>
-        </div>
         {modes.map((mode) => (
           <button
             key={mode.id}
@@ -1308,29 +1305,7 @@ export function MonxDeveloper({
             <Icon name="close-command-field" />
           </button>
         </div>
-        <div className="side-system">
-          <button
-            className={`connection-chip ${sapConnected ? "is-connected" : ""}`}
-            title={connections.report?.sap.message}
-            onClick={() => openDialog("help")}
-          >
-            <span className={`connection-dot ${sapConnected ? "connected" : ""}`} />
-            {connections.checking
-              ? "Bağlanıyor…"
-              : workspace.system
-                ? `${workspace.system.label} / ${workspace.system.client}`
-                : sapConnected
-                  ? "SAP bağlı"
-                  : "SAP bağlantısı yok"}
-          </button>
-          <Button
-            design="Transparent"
-            icon="refresh"
-            accessibleName="Bağlantıları yeniden dene"
-            disabled={!services.checkConnections || connections.checking}
-            onClick={() => void connections.retry()}
-          />
-        </div>
+        {/* SAP connection state: status bar and the Bağlantılar dialog */}
         <div className="side-content">
           {activeMode === "sap" && (
             <>
