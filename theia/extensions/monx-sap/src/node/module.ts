@@ -32,7 +32,7 @@ import {
 import { resolve, relative, isAbsolute } from "node:path";
 import { createSapRepository } from "../../../../../server/sap-repository";
 import { serverEnvironment } from "../../../../../server/environment";
-import { withRequestSession } from "../../../../../server/sap-session";
+import { currentSession, withRequestSession } from "../../../../../server/sap-session";
 import { MonxSap, MONX_SAP_PATH } from "monx-sap/lib/common/protocol";
 import { VirtualFiles } from "./virtual-files";
 
@@ -45,10 +45,25 @@ import { VirtualFiles } from "./virtual-files";
 class ConnectionIdentity {
   @inject(MainChannel) protected readonly channel!: unknown;
   private readonly env = serverEnvironment(resolve(process.env.MONX_PROJECT_ROOT!), "development");
-  run<T>(fn: () => Promise<T>): Promise<T> {
+  async run<T>(operation: string, fn: () => Promise<T>): Promise<T> {
     // ReconnectableSocketChannel keeps the Socket.IO socket; its handshake request carries the cookies.
     const cookie = (this.channel as any)?.socket?.request?.headers?.cookie;
-    return withRequestSession(this.env, typeof cookie === "string" ? cookie : undefined, fn);
+    const started = Date.now();
+    let user = "-";
+    // Outcome and SAP user only: no ticket, cookie or object content in the log.
+    const trace = (outcome: string) =>
+      console.log(`[monx] SAP Gezgini ${operation} (${user}) ${outcome} ${Date.now() - started} ms`);
+    try {
+      const result = await withRequestSession(this.env, typeof cookie === "string" ? cookie : undefined, () => {
+        user = currentSession()?.user || "geliştirme kullanıcısı";
+        return fn();
+      });
+      trace("ok");
+      return result;
+    } catch (e: any) {
+      trace(e?.code === "SSO_REQUIRED" || e?.message === "SSO_REQUIRED" ? "oturum yok" : "hata");
+      throw e;
+    }
   }
 }
 @injectable()
@@ -59,12 +74,12 @@ class SapConnection implements MonxSap {
     serverEnvironment(resolve(process.env.MONX_PROJECT_ROOT!), "development"),
   );
   async search(query: string, type: string) {
-    return this.identity.run(() =>
+    return this.identity.run("arama", () =>
       this.repository.search(query, type, AbortSignal.timeout(30000)),
     );
   }
   async open(uri: string) {
-    const workspace = await this.identity.run(() =>
+    const workspace = await this.identity.run("açma", () =>
       this.repository.open(uri, AbortSignal.timeout(30000)),
     );
     this.files.adopt(workspace);
