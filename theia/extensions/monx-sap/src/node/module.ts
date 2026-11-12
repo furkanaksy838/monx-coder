@@ -4,6 +4,7 @@ import {
   injectable,
 } from "@theia/core/shared/inversify";
 import { ConnectionContainerModule } from "@theia/core/lib/node/messaging/connection-container-module";
+import { MainChannel } from "@theia/core/lib/node/messaging/default-messaging-service";
 import { ConnectionHandler, RpcConnectionHandler } from "@theia/core";
 import { EncodingService } from "@theia/core/lib/common/encoding-service";
 import { EnvVariablesServer } from "@theia/core/lib/common/env-variables";
@@ -31,22 +32,40 @@ import {
 import { resolve, relative, isAbsolute } from "node:path";
 import { createSapRepository } from "../../../../../server/sap-repository";
 import { serverEnvironment } from "../../../../../server/environment";
+import { withRequestSession } from "../../../../../server/sap-session";
 import { MonxSap, MONX_SAP_PATH } from "monx-sap/lib/common/protocol";
 import { VirtualFiles } from "./virtual-files";
 
+/**
+ * The browser connection's SAP user. The session is looked up on every call from the cookie of the
+ * connection's current socket (a reconnect brings a new socket), so an expired or ended session stops
+ * at once. With MONX_SSO=1 a connection without a session never reaches SAP.
+ */
+@injectable()
+class ConnectionIdentity {
+  @inject(MainChannel) protected readonly channel!: unknown;
+  private readonly env = serverEnvironment(resolve(process.env.MONX_PROJECT_ROOT!), "development");
+  run<T>(fn: () => Promise<T>): Promise<T> {
+    // ReconnectableSocketChannel keeps the Socket.IO socket; its handshake request carries the cookies.
+    const cookie = (this.channel as any)?.socket?.request?.headers?.cookie;
+    return withRequestSession(this.env, typeof cookie === "string" ? cookie : undefined, fn);
+  }
+}
 @injectable()
 class SapConnection implements MonxSap {
   @inject(VirtualFiles) protected readonly files!: VirtualFiles;
+  @inject(ConnectionIdentity) protected readonly identity!: ConnectionIdentity;
   private readonly repository = createSapRepository(
     serverEnvironment(resolve(process.env.MONX_PROJECT_ROOT!), "development"),
   );
   async search(query: string, type: string) {
-    return this.repository.search(query, type, AbortSignal.timeout(30000));
+    return this.identity.run(() =>
+      this.repository.search(query, type, AbortSignal.timeout(30000)),
+    );
   }
   async open(uri: string) {
-    const workspace = await this.repository.open(
-      uri,
-      AbortSignal.timeout(30000),
+    const workspace = await this.identity.run(() =>
+      this.repository.open(uri, AbortSignal.timeout(30000)),
     );
     this.files.adopt(workspace);
     return workspace;
@@ -115,6 +134,7 @@ class RestrictedEnvironment extends EnvVariablesServerImpl {
 }
 const connection = ConnectionContainerModule.create(
   ({ bind, bindBackendService }) => {
+    bind(ConnectionIdentity).toSelf().inSingletonScope();
     bind(VirtualFiles).toSelf().inSingletonScope();
     bind(FileSystemProvider).toService(VirtualFiles);
     bind(SapConnection).toSelf().inSingletonScope();

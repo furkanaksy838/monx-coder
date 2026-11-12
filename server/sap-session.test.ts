@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyIdentity,
   establish,
@@ -6,6 +6,7 @@ import {
   runWithSession,
   sessionFor,
   SESSION_COOKIE,
+  withRequestSession,
 } from "./sap-session.ts";
 
 const env = {
@@ -57,6 +58,35 @@ describe("SAP SSO session", () => {
       .rejects.toThrow("SSO_WHOAMI_INVALID");
     await expect(establish(env, "<script>", false, sap(200, {}, []).respond, AbortSignal.timeout(1000)))
       .rejects.toThrow("SSO_TICKET_INVALID");
+  });
+
+  it("runs a websocket connection's SAP calls as that connection's user, never as the shared user", async () => {
+    const { respond } = sap(200, { user: "MCELEN" }, ["SAP_SESSIONID_MBP_100=m1; path=/"]);
+    const session = await establish(env, TICKET, false, respond, AbortSignal.timeout(1000));
+    const cookie = `other=1; ${SESSION_COOKIE}=${session.id}`;
+    // Inside: the SAP request carries MCELEN's SAP cookies and no shared password
+    const headers = await withRequestSession(env, cookie, async () =>
+      applyIdentity(env, { Authorization: "Basic shared" }));
+    expect(headers.Authorization).toBeUndefined();
+    expect(headers.Cookie).toBe("SAP_SESSIONID_MBP_100=m1");
+    // No session, a forged one or an ended one: the call is not run at all
+    let ran = false;
+    const call = async () => { ran = true; return 1; };
+    await expect(withRequestSession(env, undefined, call)).rejects.toMatchObject({ code: "SSO_REQUIRED" });
+    await expect(withRequestSession(env, `${SESSION_COOKIE}=forged`, call)).rejects.toMatchObject({ code: "SSO_REQUIRED" });
+    session.expired = true;
+    await expect(withRequestSession(env, cookie, call)).rejects.toMatchObject({ code: "SSO_REQUIRED" });
+    expect(ran).toBe(false);
+    // Development (MONX_SSO off): the configured credential
+    expect(await withRequestSession({ ...env, MONX_SSO: "0" }, undefined, call)).toBe(1);
+  });
+
+  it("shares one session table between separately bundled copies of the module", async () => {
+    const { respond } = sap(200, { user: "FA-0021" }, ["SAP_SESSIONID_MBP_100=f1; path=/"]);
+    const session = await establish(env, TICKET, false, respond, AbortSignal.timeout(1000));
+    vi.resetModules();                                   // a second copy, as in another Theia extension bundle
+    const copy = await import("./sap-session.ts?copy");
+    expect(copy.sessionFor(`${SESSION_COOKIE}=${session.id}`)?.user).toBe("FA-0021");
   });
 
   it("keeps a domain-wide MYSAPSSO2 cookie (customer SSO) and builds the launch address", async () => {

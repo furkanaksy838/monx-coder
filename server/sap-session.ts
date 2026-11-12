@@ -22,8 +22,15 @@ export type SapSession = {
   expired: boolean;
 };
 
-const sessions = new Map<string, SapSession>();
-const context = new AsyncLocalStorage<SapSession>();
+// Every Theia extension bundles its own copy of this module (esbuild), so the session table and the
+// per-request context live on globalThis: one table for the HTTP API and the websocket services.
+type Store = { sessions: Map<string, SapSession>; context: AsyncLocalStorage<SapSession> };
+const store: Store = ((globalThis as any)[Symbol.for("monx.sap-session")] ??= {
+  sessions: new Map<string, SapSession>(),
+  context: new AsyncLocalStorage<SapSession>(),
+});
+const sessions = store.sessions;
+const context = store.context;
 export const SESSION_COOKIE = "monx_coder_sid";
 const IDLE_MS = 8 * 60 * 60 * 1000;
 
@@ -63,6 +70,20 @@ export function sessionFor(cookieHeader: string | undefined): SapSession | undef
   }
   session.lastUsed = Date.now();
   return session;
+}
+
+export const SSO_REQUIRED_MESSAGE = "SAP oturumu yok ya da süresi doldu. Sayfayı yenileyin.";
+
+/**
+ * Runs fn as the user of a browser connection (its Cookie header, e.g. the websocket handshake).
+ * With SSO on, a connection without a live session never reaches SAP: fn is not called.
+ */
+export function withRequestSession<T>(env: Record<string, string | undefined>, cookieHeader: string | undefined,
+  fn: () => Promise<T>): Promise<T> {
+  const session = sessionFor(cookieHeader);
+  if (ssoEnabled(env) && (!session || session.expired))
+    return Promise.reject(Object.assign(new Error(SSO_REQUIRED_MESSAGE), { code: "SSO_REQUIRED" }));
+  return runWithSession(ssoEnabled(env) ? session : undefined, fn);
 }
 
 export function sessionCookie(session: SapSession, secure: boolean) {
