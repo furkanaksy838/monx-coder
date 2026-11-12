@@ -31,6 +31,8 @@ import {
   conf as abapConfiguration,
 } from "monaco-editor/esm/vs/basic-languages/abap/abap.js";
 import { MonxDeveloper } from "../../../../src/MonxDeveloper";
+import { scopedKey } from "../../../../src/user-scope";
+import { LocalStorageService } from "@theia/core/lib/browser/storage-service";
 import { createHttpServices } from "../../../../src/http-services";
 import type { DeveloperServices } from "../../../../src/contracts";
 import { TheiaCodeSlot, TheiaDiffSlot } from "./editor-slots";
@@ -274,7 +276,15 @@ class MonxContribution
     });
   }
 }
+/** Theia's layout and other browser state per SAP user, so users of one browser do not mix. */
+@injectable()
+class UserLocalStorage extends LocalStorageService {
+  prefix(key: string): string {
+    return super.prefix(scopedKey(key));
+  }
+}
 export default new ContainerModule((bind, unbind, isBound, rebind) => {
+  rebind(LocalStorageService).to(UserLocalStorage).inSingletonScope();
   rebind(ApplicationShell).to(MonxApplicationShell).inSingletonScope();
   // Product skills will come from MONX, never the host's .agents or config disk.
   rebind(SkillService).toConstantValue({ready:Promise.resolve(),onSkillsChanged:Event.None,getSkills:()=>[],getSkill:()=>undefined});

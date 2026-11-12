@@ -12,6 +12,7 @@ import {
 } from "./sap-enhancement.ts";
 import { createMinraClient, MinraError } from "./minra.ts";
 import {
+  currentUser,
   dropSession,
   establish,
   launchUrl,
@@ -20,6 +21,8 @@ import {
   sessionCookie,
   sessionFor,
   ssoEnabled,
+  userCookie,
+  userFolder,
   type SapSession,
 } from "./sap-session.ts";
 import {
@@ -163,12 +166,18 @@ export function createApi(env: ServerEnv, root: string) {
   const minra = createMinraClient(env);
   const minraFailure = (e: any) =>
     e instanceof MinraError ? e.message : sapFailure(e);
-  const dataDir = resolve(root, "server/.data/workspaces");
-  const versionDir = resolve(root, "server/.data/versions");
+  // Every SAP user has their own folder: server/.data/users/<user>/{workspaces,versions}. The user is
+  // always the one of the request's session (currentUser), never a name the browser sends.
+  const usersDir = resolve(root, "server/.data/users");
+  const storeOf = (user: string) => {
+    const home = resolve(usersDir, userFolder(user));
+    return { user, dataDir: resolve(home, "workspaces"), versionDir: resolve(home, "versions") };
+  };
+  type Store = ReturnType<typeof storeOf>;
   const locks = new Map<string, Promise<unknown>>();
-  const fileFor = (id: string) => {
+  const fileFor = (store: Store, id: string) => {
     if (!validId(id)) throw new Error("Geçersiz çalışma alanı kimliği.");
-    return resolve(dataDir, `${id}.json`);
+    return resolve(store.dataDir, `${id}.json`);
   };
   async function serial<T>(id: string, action: () => Promise<T>) {
     const previous = locks.get(id) || Promise.resolve();
@@ -180,23 +189,23 @@ export function createApi(env: ServerEnv, root: string) {
       if (locks.get(id) === next) locks.delete(id);
     }
   }
-  async function saved(id: string): Promise<Workspace | undefined> {
+  async function saved(store: Store, id: string): Promise<Workspace | undefined> {
     try {
-      return parseWorkspace(JSON.parse(await readFile(fileFor(id), "utf8")));
+      return parseWorkspace(JSON.parse(await readFile(fileFor(store, id), "utf8")));
     } catch (e: any) {
       if (e.code === "ENOENT") return undefined;
       throw e;
     }
   }
-  async function allWorkspaces() {
-    await mkdir(dataDir, { recursive: true });
-    const files = (await readdir(dataDir)).filter((name) =>
+  async function allWorkspaces(store: Store) {
+    await mkdir(store.dataDir, { recursive: true });
+    const files = (await readdir(store.dataDir)).filter((name) =>
       name.endsWith(".json"),
     );
     return Promise.all(
       files.map(async (name) =>
         parseWorkspace(
-          JSON.parse(await readFile(resolve(dataDir, name), "utf8")),
+          JSON.parse(await readFile(resolve(store.dataDir, name), "utf8")),
         ),
       ),
     );
@@ -246,7 +255,7 @@ export function createApi(env: ServerEnv, root: string) {
     if (!ticket || !ssoEnabled(env)) return undefined;
     try {
       const session = await establish(env, ticket, true, sapResponse, AbortSignal.timeout(20000));
-      res.setHeader("Set-Cookie", sessionCookie(session, secureCookie(req)));
+      res.setHeader("Set-Cookie", [sessionCookie(session, secureCookie(req)), userCookie(session, secureCookie(req))]);
       return session;
     } catch {
       return undefined;
@@ -270,7 +279,8 @@ export function createApi(env: ServerEnv, root: string) {
         try {
           const session = await establish(env, ticket, false, sapResponse, AbortSignal.timeout(20000));
           url.searchParams.delete("sso");
-          res.writeHead(302, { Location: url.pathname + (url.search || ""), "Set-Cookie": sessionCookie(session, secureCookie(req)),
+          res.writeHead(302, { Location: url.pathname + (url.search || ""),
+            "Set-Cookie": [sessionCookie(session, secureCookie(req)), userCookie(session, secureCookie(req))],
             "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
           res.end();
         } catch {
@@ -327,6 +337,11 @@ export function createApi(env: ServerEnv, root: string) {
         return;
       }
       const route = url.pathname.slice("/api/monx".length);
+      // Development (MONX_SSO off): the configured credential's user; with SSO this route is answered earlier.
+      if (route === "/session" && req.method === "GET") {
+        json(res, 200, { user: currentUser(env), sso: false });
+        return;
+      }
       if (route === "/sap/where-used" && req.method === "GET") {
         try {
           json(
@@ -411,13 +426,13 @@ export function createApi(env: ServerEnv, root: string) {
         return;
       }
       if (route === "/workspaces" && req.method === "GET") {
-        json(res, 200, await allWorkspaces());
+        json(res, 200, await allWorkspaces(storeOf(currentUser(env))));
         return;
       }
       if (route.startsWith("/versions/") && req.method === "GET") {
         const id = decodeURIComponent(route.slice("/versions/".length));
         if (!validId(id)) throw new Error("Geçersiz kimlik.");
-        const directory = resolve(versionDir, id);
+        const directory = resolve(storeOf(currentUser(env)).versionDir, id);
         let files: string[] = [];
         try {
           files = await readdir(directory);
@@ -509,8 +524,9 @@ export function createApi(env: ServerEnv, root: string) {
         const id = decodeURIComponent(route.slice("/workspaces/".length));
         if (workspace.id !== id)
           throw new Error("Çalışma alanı kimliği uyuşmuyor.");
-        const result = await serial(id, async () => {
-          const previous = await saved(id);
+        const store = storeOf(currentUser(env));
+        const result = await serial(`${store.user}/${id}`, async () => {
+          const previous = await saved(store, id);
           if (
             (previous?.serverRevision || undefined) !== input.expectedRevision
           ) {
@@ -518,8 +534,8 @@ export function createApi(env: ServerEnv, root: string) {
           }
           const revision = randomUUID();
           const nextWorkspace = { ...workspace, serverRevision: revision };
-          await mkdir(dataDir, { recursive: true });
-          const target = fileFor(id),
+          await mkdir(store.dataDir, { recursive: true });
+          const target = fileFor(store, id),
             temporary = `${target}.${randomUUID()}.tmp`;
           await writeFile(temporary, JSON.stringify(nextWorkspace));
           await rename(temporary, target);
@@ -533,8 +549,9 @@ export function createApi(env: ServerEnv, root: string) {
         return;
       }
       if (route === "/publish" && req.method === "POST") {
-        const result = await serial(String(input.workspaceId), async () => {
-          const ws = await saved(String(input.workspaceId));
+        const store = storeOf(currentUser(env));
+        const result = await serial(`${store.user}/${input.workspaceId}`, async () => {
+          const ws = await saved(store, String(input.workspaceId));
           if (!ws || ws.serverRevision !== input.expectedRevision)
             return { conflict: true };
           if (
@@ -551,7 +568,7 @@ export function createApi(env: ServerEnv, root: string) {
             throw new Error(
               "İzole test servisi bağlı değil. Yerel sürüm için yazılı muafiyet gerekli.",
             );
-          const directory = resolve(versionDir, ws.id);
+          const directory = resolve(store.versionDir, ws.id);
           await mkdir(directory, { recursive: true });
           const version = `local-${Date.now()}-${randomUUID().slice(0, 8)}`;
           const snapshot = JSON.stringify({

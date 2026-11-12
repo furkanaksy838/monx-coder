@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
+import { scopedKey } from "./user-scope";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import {
   applyProposal,
@@ -90,7 +91,7 @@ export function MonxDeveloper({
   incomingDeletion,
   onAskAssistant,
 }: DeveloperProps) {
-  const draftKey = `monx.developer.v1.${storageScope}`;
+  const draftKey = scopedKey(`monx.developer.v1.${storageScope}`);
   const initial = useRef<{
     workspace: Workspace;
     restored: boolean;
@@ -330,7 +331,7 @@ export function MonxDeveloper({
   }
   const isProgram = workspace.mode === "sap" && /\/programs\/programs\//.test(String(sapMeta?.uri || ""));
   /** The transport last used per package; asked once, then Kaydet reuses it. */
-  const TRANSPORTS_KEY = "monx.transports";
+  const TRANSPORTS_KEY = scopedKey("monx.transports");
   const rememberedTransport = (pkg: string): string => {
     try {
       return JSON.parse(localStorage.getItem(TRANSPORTS_KEY) || "{}")[pkg] || "";

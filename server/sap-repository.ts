@@ -2,6 +2,7 @@ import { XMLParser } from "fast-xml-parser";
 import { randomUUID } from "node:crypto";
 import type { SapObject, Workspace } from "../src/contracts.ts";
 import { sapResponse } from "./sap-transport.ts";
+import { currentSession } from "./sap-session.ts";
 import { createODataClient } from "./odata-client.ts";
 
 const parser = new XMLParser({
@@ -453,7 +454,9 @@ export function sameSapTarget(
   return target;
 }
 export function createSapRepository(env: Record<string, string | undefined>) {
+  // Objects a user found in a search, per user: opening is allowed only for one's own search results.
   const issued = new Map<string, SapObject>();
+  const issuedKey = (uri: string) => `${currentSession()?.user ?? ""} ${uri}`;
   const odata = createODataClient(env);
   let searchPath: string | undefined;
   async function read(
@@ -1076,13 +1079,13 @@ export function createSapRepository(env: Record<string, string | undefined>) {
         if (object.sourceAvailable && !object.uri.startsWith("enho:")) {
           sameSapTarget(object.uri, configured);
           if (issued.size >= 500) issued.delete(issued.keys().next().value!);
-          issued.set(object.uri, object);
+          issued.set(issuedKey(object.uri), object);
         }
       }
       return { objects, limit: LIMIT };
     },
     async open(uri: string, signal: AbortSignal): Promise<Workspace> {
-      const object = issued.get(uri);
+      const object = issued.get(issuedKey(uri));
       if (!object || !openable(uri, object.type))
         throw new Error("Nesneyi önce SAP aramasında bulup seçin.");
       const base = sameSapTarget(uri, new URL(env.SAP_ODATA_METADATA_URL!));

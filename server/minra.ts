@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { sapResponse } from "./sap-transport.ts";
+import { currentSession } from "./sap-session.ts";
 
 /**
  * The monX brain (monX-Beyin) is reached only through SAP's /sap/bc/ymonx relay:
@@ -90,7 +91,10 @@ const UPLOAD_TYPES: Record<string, string> = {
 const ATTACHMENT = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 export function createMinraClient(env: Record<string, string | undefined>) {
-  let session: { token: string; cookie: string; at: number } | undefined;
+  // SAP's CSRF token and its cookies belong to one SAP session: kept per user session, never shared,
+  // or one user's POST would travel with another user's SAP cookies.
+  const csrf = new Map<string, { token: string; cookie: string; at: number }>();
+  const csrfKey = () => currentSession()?.id ?? "";
   const target = (path: string) => {
     const base = new URL(env.SAP_ODATA_METADATA_URL!);
     const url = new URL(`${PREFIX}${path}`, base);
@@ -102,7 +106,9 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       ? { Authorization: `Basic ${Buffer.from(`${env.SAP_USER}:${env.SAP_PASSWORD}`).toString("base64")}` }
       : {};
   async function open(signal: AbortSignal) {
-    if (session && Date.now() - session.at < 10 * 60_000) return session;
+    for (const [key, entry] of csrf) if (Date.now() - entry.at >= 10 * 60_000) csrf.delete(key);
+    const cached = csrf.get(csrfKey());
+    if (cached) return cached;
     const response = await sapResponse(
       { ...env, SAP_ODATA_METADATA_URL: target("/v1/me") },
       { Accept: "application/json", "X-CSRF-Token": "Fetch", ...auth() },
@@ -111,12 +117,13 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     if (response.status !== 200) throw new MinraError(reason(response.status, response.text), response.status);
     const token = response.headers["x-csrf-token"];
     if (!token) throw new MinraError("SAP CSRF belirteci alınamadı.", 502);
-    session = {
+    const entry = {
       token,
       cookie: response.cookies.map((cookie) => cookie.split(";")[0]).join("; "),
       at: Date.now(),
     };
-    return session;
+    csrf.set(csrfKey(), entry);
+    return entry;
   }
   async function call(
     path: string,
@@ -138,7 +145,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     }
     const response = await sapResponse({ ...env, SAP_ODATA_METADATA_URL: target(path) }, headers, signal, options);
     if (response.status === 403 && /csrf/.test(response.text) && retry) {
-      session = undefined;
+      csrf.delete(csrfKey());
       return call(path, signal, body, false, raw);
     }
     if (response.status < 200 || response.status >= 300)
@@ -146,7 +153,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     try {
       return JSON.parse(response.text);
     } catch {
-      throw new MinraError("Minra geçerli JSON yanıtı döndürmedi.", 502);
+      throw new MinraError("monX beyin geçerli JSON yanıtı döndürmedi.", 502);
     }
   }
   return {
@@ -198,7 +205,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       });
       const id = result?.id ?? result?.file_id ?? result?.attachment_id ?? result?.file?.id;
       if (typeof id !== "string" || !id)
-        throw new MinraError(`Minra dosya kimliği döndürmedi (alanlar: ${Object.keys(result || {}).join(", ")}).`, 502);
+        throw new MinraError(`monX beyin dosya kimliği döndürmedi (alanlar: ${Object.keys(result || {}).join(", ")}).`, 502);
       return { id, name };
     },
     /** Only the user's explicit approval reaches this; the monX brain and SAP re-check the hash. */

@@ -72,7 +72,34 @@ export function sessionFor(cookieHeader: string | undefined): SapSession | undef
   return session;
 }
 
-export const SSO_REQUIRED_MESSAGE = "SAP oturumu yok ya da süresi doldu. Sayfayı yenileyin.";
+/**
+ * Folder (and storage key) name of a SAP user: A-Z, 0-9, "-" kept; everything else, "_" included,
+ * written as _XX (hex), so two different users never share a name and "." / ".." cannot occur.
+ */
+export function userFolder(user: string): string {
+  const upper = user.trim().toUpperCase();
+  if (!upper || upper.length > 40) throw new Error("Geçersiz SAP kullanıcısı.");
+  return [...upper].map((c) => (/^[A-Z0-9-]$/.test(c) ? c : `_${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`)).join("");
+}
+
+/**
+ * The SAP user the current request acts for, always taken on the server: the session's user, or with
+ * MONX_SSO off the development credential's user. Nothing the browser sends decides it.
+ */
+export function currentUser(env: Record<string, string | undefined>): string {
+  const session = currentSession();
+  if (session && !session.expired) return session.user;
+  if (ssoEnabled(env)) throw Object.assign(new Error(SSO_REQUIRED_MESSAGE), { code: "SSO_REQUIRED" });
+  return (env.SAP_USER || "LOCAL").trim().toUpperCase();
+}
+
+/** Readable by the page (not a secret): only names the browser's storage keys per user. */
+export const USER_COOKIE = "monx_coder_user";
+export function userCookie(session: SapSession, secure: boolean) {
+  return `${USER_COOKIE}=${userFolder(session.user)}; Path=/; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=${IDLE_MS / 1000}`;
+}
+
+export const SSO_REQUIRED_MESSAGE ="SAP oturumu yok ya da süresi doldu. Sayfayı yenileyin.";
 
 /**
  * Runs fn as the user of a browser connection (its Cookie header, e.g. the websocket handshake).
