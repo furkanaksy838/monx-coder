@@ -1,6 +1,6 @@
 /* monX Coder IDE layout: activity bar · side panel · editor · assistant. */
 .monx-app.monx-ide {
-  grid-template-columns: 48px 300px minmax(0, 1fr) 360px;
+  grid-template-columns: 48px 300px minmax(0, 1fr) var(--monx-chat-width, 360px);
   grid-template-rows: minmax(0, 1fr) 24px;
 }
 .monx-app.monx-ide.no-chat {
@@ -843,7 +843,7 @@ input.gui-input.editable:focus {
 
 /* Collapsible side panel */
 .monx-app.monx-ide.side-collapsed {
-  grid-template-columns: 48px 0 minmax(0, 1fr) 360px;
+  grid-template-columns: 48px 0 minmax(0, 1fr) var(--monx-chat-width, 360px);
 }
 .monx-app.monx-ide.side-collapsed.no-chat {
   grid-template-columns: 48px 0 minmax(0, 1fr);
@@ -1081,3 +1081,39 @@ div.editor-tab {
   min-width: 150px;
 }
 .gui-table td.center { text-align: center; }
+
+/* Assistant column: its left edge is dragged to change the width */
+.monx-ide .ai-pane {
+  position: relative;
+}
+.ai-pane-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  z-index: 20;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ai-pane-resizer:hover,
+.ai-pane-resizer:focus-visible,
+body.monx-resizing .ai-pane-resizer {
+  background: var(--mx-bg-0070f2);
+  outline: 0;
+  opacity: 0.6;
+}
+/* while dragging: no text selection, and editors / frames do not take the pointer */
+body.monx-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+body.monx-resizing iframe,
+body.monx-resizing .monaco-editor {
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  .ai-pane-resizer {
+    display: none;
+  }
+}

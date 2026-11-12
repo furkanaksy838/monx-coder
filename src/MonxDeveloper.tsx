@@ -145,6 +145,50 @@ export function MonxDeveloper({
   const [creating, setCreating] = useState<WorkspaceMode | null>(null);
   /** The side panel folds away like VS Code: click the active view icon again or the close button. */
   const [sideOpen, setSideOpen] = useState(true);
+  // Width of the assistant column, dragged like VS Code's side bars; kept per SAP user in this browser.
+  const CHAT_WIDTH_KEY = scopedKey("monx.chatWidth");
+  const CHAT_DEFAULT = 360;
+  const clampChat = (w: number) =>
+    Math.round(Math.max(280, Math.min(w, Math.max(320, Math.floor(window.innerWidth * 0.7)))));
+  const [chatWidth, setChatWidth] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(CHAT_WIDTH_KEY));
+      return saved ? clampChat(saved) : CHAT_DEFAULT;
+    } catch {
+      return CHAT_DEFAULT;
+    }
+  });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const keepChatWidth = (w: number) => {
+    try {
+      localStorage.setItem(CHAT_WIDTH_KEY, String(w));
+    } catch {}
+  };
+  function startChatResize(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const right = rootRef.current?.getBoundingClientRect().right ?? window.innerWidth;
+    document.body.classList.add("monx-resizing");
+    let last = chatWidth;
+    const move = (ev: PointerEvent) => {
+      last = clampChat(right - ev.clientX);
+      setChatWidth(last);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      document.body.classList.remove("monx-resizing");
+      keepChatWidth(last);
+      // editors measure their container on window resize
+      window.dispatchEvent(new Event("resize"));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
   const [catalog, setCatalog] = useState<Workspace[]>([]);
   const [view, setView] = useState<View>("code");
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
@@ -1204,7 +1248,9 @@ export function MonxDeveloper({
 
   return (
     <div
+      ref={rootRef}
       className={`monx-app monx-ide ui5-content-density-compact ${externalChat && !renderAssistant ? "no-chat" : ""} ${sideOpen ? "" : "side-collapsed"}`}
+      style={{ "--monx-chat-width": `${chatWidth}px` } as React.CSSProperties}
     >
       <nav className="activity-bar" aria-label="Görünümler">
         <div className="activity-logo" aria-label="monX Coder" title="monX Coder">
@@ -1889,6 +1935,28 @@ export function MonxDeveloper({
       </main>
             {(!externalChat || renderAssistant) && (
               <aside className="ai-pane" aria-label="MONX AI">
+                <div
+                  className="ai-pane-resizer"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Sohbet panelinin genişliği"
+                  aria-valuenow={chatWidth}
+                  tabIndex={0}
+                  title="Sürükleyerek genişliği ayarlayın · çift tık: varsayılan"
+                  onPointerDown={startChatResize}
+                  onDoubleClick={() => {
+                    setChatWidth(CHAT_DEFAULT);
+                    keepChatWidth(CHAT_DEFAULT);
+                    window.dispatchEvent(new Event("resize"));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                    e.preventDefault();
+                    const next = clampChat(chatWidth + (e.key === "ArrowLeft" ? 24 : -24));
+                    setChatWidth(next);
+                    keepChatWidth(next);
+                  }}
+                />
                 {!renderAssistant && (
                   <>
                 <div className="ai-header">
