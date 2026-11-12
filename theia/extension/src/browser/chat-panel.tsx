@@ -175,13 +175,18 @@ function HistoryPanel({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const DRAG_TYPE = "application/x-monx-chat";
+  // Theia sets dropEffect "none" on every drag (document) and "link" in the main area, so the browser would
+  // never allow the drop; a chat drag is answered here and kept from bubbling up to those handlers.
+  const allowDrop = (e: React.DragEvent, key: string) => {
+    if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    if (dropTarget !== key) setDropTarget(key);
+  };
   const dropProps = (target: string | null, key: string) => ({
-    onDragOver: (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      if (dropTarget !== key) setDropTarget(key);
-    },
+    onDragEnter: (e: React.DragEvent) => allowDrop(e, key),
+    onDragOver: (e: React.DragEvent) => allowDrop(e, key),
     onDragLeave: () => setDropTarget((t) => (t === key ? null : t)),
     onDrop: (e: React.DragEvent) => {
       const id = e.dataTransfer.getData(DRAG_TYPE);
@@ -189,6 +194,7 @@ function HistoryPanel({
       const c = (items || []).find((x) => x.id === id);
       if (!c) return;
       e.preventDefault();
+      e.stopPropagation();
       void move(c, target);
     },
   });
