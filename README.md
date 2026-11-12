@@ -5,10 +5,10 @@ Eclipse Theia 1.76 tabanlı, sunucuda çalışan SAP ABAP geliştirme ortamı. m
 - **SAP Gezgini:** bütün nesne türlerinde arama. Programlar, include'lar, sınıflar, fonksiyon modülleri ve type group'lar ABAP editöründe açılır. Tablo, structure, view, data element, domain, table type, search help, lock object, message class, transaction ve function group SE11/SE91/SE93 tarzı ekranlarla görüntülenir.
 - **ABAP editörü:** SAP sözdizimi kontrolü (SE38 Ctrl+F2 gibi; açık include'lar dahil), satır işaretleri, çift tıkla / Ctrl+tık ile ileri navigasyon.
 - **Kaydet:** hatasız kod SAP'ye kaydedilip aktive edilir. Hatalıysa uyarır ve onay verilirse inaktif kaydeder. Yazma işini `YCL_MONX_DEV` sınıfı yapar: yetki, Z/Y, transport ve sözdizimi kontrolleri, denetim kaydı (log).
-- **monX Coder sohbeti:** Minra (Azure), SAP'nin `/sap/bc/ymonx` relay'i üzerinden çalışır. Dosya/görsel ekleme ve sesle yazma var. Minra taslakları sadece kullanıcı onayıyla SAP'ye yazılır.
-- **SE11 data element / domain:** değiştirme, oluşturma ve Delete + Recreate. Değişiklikler Minra taslağı ve onay ile yazılır.
+- **monX Coder sohbeti:** monX beyin, SAP'nin `/sap/bc/ymonx` relay'i üzerinden çalışır. Dosya/görsel ekleme ve sesle yazma var. monX beyin taslakları sadece kullanıcı onayıyla SAP'ye yazılır.
+- **SE11 data element / domain:** değiştirme, oluşturma ve Delete + Recreate. Değişiklikler monX beyin taslağı ve onay ile yazılır.
 
-Sohbet için ayrı bir model anahtarı yok. Bütün yapay zekâ istekleri SAP üzerinden Azure'daki Minra'ya gider.
+Sohbet için ayrı bir model anahtarı yok. Bütün yapay zekâ istekleri SAP üzerinden monX beyne (monX-Beyin) gider; model beynin portalından seçilir.
 
 ## Gereksinimler
 
@@ -61,6 +61,6 @@ Mikrofon (sesle yazma) tarayıcı kuralı gereği sadece `127.0.0.1`/`localhost`
 | Klasör | İçerik |
 |---|---|
 | `src/` | monX Coder ekranları (React): ana düzen, SE11 görünümleri, SAP arama |
-| `server/` | Theia sunucusuna bağlı API: SAP ADT okuma, sözdizimi kontrolü, Minra relay, çalışma kopyaları |
+| `server/` | Theia sunucusuna bağlı API: SAP ADT okuma, sözdizimi kontrolü, monX beyin relay, çalışma kopyaları |
 | `theia/` | Theia uygulaması ve monX eklentileri (`monx-ai`, `monx-sap`, `monx-auth`, `monx-agents`) |
 | `docs/` | Mimari notlar, servis sözleşmeleri ve SAP tarafı ABAP ekleri |

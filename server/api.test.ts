@@ -40,7 +40,7 @@ describe("real connection checks", () => {
     const result = await checkConnections(env, new AbortController().signal);
     expect(result.sap.state).toBe("error");
     expect(result.sap.message).toContain("sertifikasının adı");
-    // Minra is reached through the same SAP, so the same TLS failure is reported.
+    // The monX brain is reached through the same SAP, so the same TLS failure is reported.
     expect(result.ai.state).toBe("error");
     expect(result.ai.message).toContain("sertifikasının adı");
     expect(JSON.stringify(result)).not.toContain("private provider error");

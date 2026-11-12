@@ -25,7 +25,7 @@ HTTP adaptörü yalnız aynı-origin göreli basePath kabul eder; `credentials: 
 `server/api.ts`, geliştirmede Vite üzerinden, derlenmiş uygulamada `server/start.ts` üzerinden sunulur. Temel yol `/api/monx`:
 
 - GET `/status`: sağlayıcı adı ve kullanılabilir işlemler; kimlik bilgisi döndürmez.
-- POST `/connections/check`: SAP metadata'ya ve SAP üzerinden Minra'ya (`/sap/bc/ymonx/v1/me`) gerçek istek gönderir; her biri için `state` (`connected`, `error`, `unconfigured`), güvenli açıklama ve `checkedAt` döner. Yapılandırılmış bir anahtar tek başına başarılı bağlantı sayılmaz. UI açılışta ve kullanıcı yeniden denediğinde çağırır.
+- POST `/connections/check`: SAP metadata'ya ve SAP üzerinden monX beyne (`/sap/bc/ymonx/v1/me`) gerçek istek gönderir; her biri için `state` (`connected`, `error`, `unconfigured`), güvenli açıklama ve `checkedAt` döner. Yapılandırılmış bir anahtar tek başına başarılı bağlantı sayılmaz. UI açılışta ve kullanıcı yeniden denediğinde çağırır.
 - GET `/workspaces`, PUT `/workspaces/:id`: yerel çalışma kopyaları ve revision kontrollü kayıt.
 - POST `/validate`: yerel dosya/manifest/yetenek kontrolleri; Python/ABAP çalıştırmaz.
 - GET `/sap/metadata`: yapılandırılmış SAP metadata adresini doğrulanmış TLS ve sunucudaki kimlik bilgileriyle okur. Bağlantı başarısızsa gerçek hata döner.

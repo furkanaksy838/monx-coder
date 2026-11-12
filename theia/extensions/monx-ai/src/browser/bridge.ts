@@ -6,12 +6,12 @@ import type {
   SapApproval,
   Workspace,
 } from "../../../../../src/contracts";
-/** A file the user attached to the next Minra message (images use Theia's own image variable). */
+/** A file the user attached to the next monX brain message (images use Theia's own image variable). */
 export const MONX_FILE_VARIABLE = {
   id: "monx-file",
   name: "monxFile",
   label: "Dosya",
-  description: "Minra'ya gönderilecek dosya",
+  description: "monX beyne gönderilecek dosya",
   isContextVariable: true as const,
   iconClasses: ["codicon", "codicon-file"],
 };
@@ -22,13 +22,13 @@ export class MonxCodeContext {
   workspace: Workspace | undefined;
   /** What the model was last shown; proposals are diffed against it. */
   promptSnapshot: Workspace | undefined;
-  /** Theia chat session id → Minra conversation id, so a reopened chat continues in Minra. */
+  /** Theia chat session id → monX brain conversation id, so a reopened chat continues there. */
   readonly conversations = new Map<string, string>();
   private readonly proposals = new Emitter<CodeProposal>();
   readonly onProposal = this.proposals.event;
   private readonly deletions = new Emitter<SapApproval & { id: string }>();
   readonly onDeletion = this.deletions.event;
-  /** A Minra deletion draft has no source; it is approved without a diff. */
+  /** A monX brain deletion draft has no source; it is approved without a diff. */
   proposeSapDeletion(approval: SapApproval): void {
     this.deletions.fire({ ...approval, id: crypto.randomUUID() });
   }
@@ -41,7 +41,7 @@ export class MonxCodeContext {
     applyProposal(target, proposal); // Validate paths, full before content and limits; never apply here.
     this.proposals.fire(structuredClone(proposal));
   }
-  /** A Minra draft is shown as a diff; the approval travels with it to Kaydet. */
+  /** A monX brain draft is shown as a diff; the approval travels with it to Kaydet. */
   proposeSapDraft(draft: SapApproval & { source: string }): void {
     const name = draft.name.toUpperCase();
     const safe = name.replace(/[^A-Z0-9_]/g, "_");
@@ -76,7 +76,7 @@ export class MonxCodeContext {
     const { source, ...approval } = draft;
     this.propose({
       id: crypto.randomUUID(),
-      summary: `Minra önerisi: ${draft.name}${draft.package ? ` · ${draft.package}` : ""}`,
+      summary: `monX beyin önerisi: ${draft.name}${draft.package ? ` · ${draft.package}` : ""}`,
       workspace,
       changes: [
         {

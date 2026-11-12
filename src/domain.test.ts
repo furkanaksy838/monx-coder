@@ -183,7 +183,7 @@ describe("SAP enhancement baseline", async () => {
   });
 });
 
-describe("Minra program hash", () => {
+describe("monX brain program hash", () => {
   it("matches sap_tools.program_hash for the same draft", async () => {
     const { minraProgramHash } = await import("./domain");
     expect(

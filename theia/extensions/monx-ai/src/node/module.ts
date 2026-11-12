@@ -17,13 +17,13 @@ class GatewayConnection implements MonxAi {
       resolve(process.env.MONX_PROJECT_ROOT!),
       "development",
     );
-    // The chat answers through Minra (Azure, over SAP's /sap/bc/ymonx relay); a Theia language model is
+    // The chat answers through the monX brain (over SAP's /sap/bc/ymonx relay); a Theia language model is
     // registered only when a MONX AI gateway is configured.
     const key = env.MONX_AI_GATEWAY_KEY;
     const model = env.MONX_AI_MODEL;
     const url = env.MONX_AI_GATEWAY_URL;
     if (!key || !model || !url)
-      return { configured: false, modelName: "Minra · Azure (SAP üzerinden)", adapter: "gateway" as const };
+      return { configured: false, modelName: "monX beyin (SAP üzerinden)", adapter: "gateway" as const };
     if (new URL(url).protocol !== "https:")
       throw new Error("Model bağlantısı HTTPS olmalı.");
     await this.manager.createOrUpdateLanguageModels({

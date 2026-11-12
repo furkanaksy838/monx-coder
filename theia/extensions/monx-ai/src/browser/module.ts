@@ -76,7 +76,7 @@ function imageSize(base64: string): { width: number; height: number } | undefine
   return undefined;
 }
 /**
- * Default agent. Minra runs behind SAP's /sap/bc/ymonx relay: it reads SAP in
+ * Default agent. The monX brain runs behind SAP's /sap/bc/ymonx relay: it reads SAP in
  * the user's own session and returns program drafts that SAP writes only after
  * the user approves them with Kaydet. It has no tool that writes by itself.
  */
@@ -85,10 +85,10 @@ class MinraAgent implements ChatAgent {
   readonly id = "MONX";
   readonly name = "MONX";
   readonly description =
-    "Minra · SAP verisini yetkinizle okur; program taslakları Kaydet onayıyla yazılır.";
+    "monX beyin · SAP verisini yetkinizle okur; program taslakları Kaydet onayıyla yazılır.";
   readonly iconClass = "codicon codicon-hubot";
   readonly locations = [ChatAgentLocation.Panel];
-  readonly tags = ["Minra"];
+  readonly tags = ["monX beyin"];
   readonly variables: string[] = [];
   readonly prompts = [];
   readonly languageModelRequirements = [];
@@ -113,7 +113,7 @@ class MinraAgent implements ChatAgent {
         }),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || "Minra yanıt vermedi.");
+      if (!response.ok) throw new Error(body.error || "monX beyin yanıt vermedi.");
       this.context.conversations.set(request.session.id, body.conversation_id);
       const tools = (Array.isArray(body.tools) ? body.tools : [])
         .filter((tool: any) => tool?.tool && tool.tool !== "no_sap_data")
@@ -156,7 +156,7 @@ class MinraAgent implements ChatAgent {
       request.response.error(e instanceof Error ? e : new Error(String(e)));
     }
   }
-  /** Pasted or attached images and files go to Minra first (POST /v1/files); the message names their ids. */
+  /** Pasted or attached images and files go to the monX brain first (POST /v1/files); the message names their ids. */
   private async attachments(request: MutableChatRequestModel): Promise<string[]> {
     const items: { name: string; data: string; image: boolean }[] = [];
     const seen = new Set<string>();
@@ -171,7 +171,7 @@ class MinraAgent implements ChatAgent {
       if (seen.has(image.data)) continue;
       seen.add(image.data);
       const extension = IMAGE_EXTENSION[image.mimeType];
-      if (!extension) throw new Error("Minra yalnız PNG ve JPG görselleri kabul ediyor.");
+      if (!extension) throw new Error("monX beyin yalnız PNG ve JPG görselleri kabul ediyor.");
       const base = (image.name || "gorsel").replace(/\.[a-z0-9]+$/i, "");
       items.push({ name: `${base}.${extension}`, data: image.data, image: true });
     }
@@ -200,7 +200,7 @@ class MinraAgent implements ChatAgent {
     }
     return ids;
   }
-  /** Minra reads the program from SAP itself; it only needs to know which one is open. */
+  /** The monX brain reads the program from SAP itself; it only needs to know which one is open. */
   private withObject(text: string): string {
     const workspace = this.context.workspace;
     const meta = workspace?.files.find((file) => file.path === "sap-object.json");
@@ -208,7 +208,7 @@ class MinraAgent implements ChatAgent {
     try {
       const object = JSON.parse(meta.content);
       const kind = object.kind === "ENHO" ? "enhancement" : String(object.type || "nesne");
-      // Minra cannot read search helps or DDIC definitions itself; monX Coder already read them from SAP.
+      // The monX brain cannot read search helps or DDIC definitions itself; monX Coder already read them from SAP.
       const definition = object.shlp
         ? searchHelpText(object.shlp)
         : object.ddic
@@ -278,7 +278,7 @@ function ddicText(d: any): string {
     `${m.valueTable ? `; değer tablosu ${m.valueTable}` : ""}${values ? `; sabit değerler: ${values}` : ""}`
   );
 }
-// Only the Azure-hosted Minra model is offered; local/development models are not registered.
+// Only the monX brain (over SAP) is offered; local/development models are not registered.
 export default new ContainerModule((bind,unbind,isBound) => {
   if(!isBound(DefaultChatAgentId))bind(DefaultChatAgentId).toConstantValue({id:'MONX'});
   if(!isBound(FallbackChatAgentId))bind(FallbackChatAgentId).toConstantValue({id:'MONX'});

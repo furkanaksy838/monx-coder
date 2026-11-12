@@ -38,13 +38,13 @@ type Message = { role: "user" | "assistant"; text?: string };
 async function minraGet<T>(path: string): Promise<T> {
   const response = await fetch(`/api/monx/minra/${path}`, { credentials: "same-origin" });
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error || "Minra yanıt vermedi.");
+  if (!response.ok) throw new Error(body.error || "monX beyin yanıt vermedi.");
   return body;
 }
 
 /**
- * Minra keeps the user's chats (Cosmos DB behind the SAP relay). A picked chat is
- * replayed into a new Theia session and linked to the same Minra conversation, so
+ * The monX brain keeps the user's chats (behind the SAP relay). A picked chat is
+ * replayed into a new Theia session and linked to the same monX brain conversation, so
  * the next message continues it instead of starting over.
  */
 async function openFromHistory(
@@ -63,7 +63,7 @@ async function openFromHistory(
           ? new Date(item.updated || item.created!).toLocaleString("tr-TR")
           : undefined,
       })),
-      { placeholder: list.length ? "Minra sohbet geçmişi" : "Minra'da kayıtlı sohbet yok" },
+      { placeholder: list.length ? "monX beyin sohbet geçmişi" : "monX beyinde kayıtlı sohbet yok" },
     );
     if (!picked?.id) return;
     const conversation = await minraGet<Conversation & { messages: Message[] }>(
@@ -151,7 +151,7 @@ export function MonxChatPanel({
         </button>
         <button
           className="chat-icon-button"
-          title="Minra'daki sohbet geçmişi"
+          title="monX beyindeki sohbet geçmişi"
           onClick={() => void openFromHistory(quick, chat, context, messages)}
         >
           <span className="codicon codicon-history" aria-hidden="true" />
@@ -172,8 +172,8 @@ export function MonxChatPanel({
             {me.user}
           </span>
         )}
-        <span className="chat-model" title="Yanıtlar SAP üzerinden Azure'daki Minra servisinden gelir">
-          Minra · Azure
+        <span className="chat-model" title="Yanıtlar SAP üzerinden monX beyinden gelir">
+          monX beyin
         </span>
       </div>
       <div className="chat-body" ref={body}>

@@ -60,13 +60,13 @@ export interface Diagnostic {
   workspaceId?: string;
   uri?: string;
 }
-/** A Minra program draft that SAP writes only after the user approves it. */
+/** A monX brain program draft that SAP writes only after the user approves it. */
 export interface SapApproval {
   token: string;
   sha256: string;
-  /** "source": the user's own code (no Minra draft); token and sha256 are then empty. */
+  /** "source": the user's own code (no monX brain draft); token and sha256 are then empty. */
   kind: "change" | "program" | "delete" | "source";
-  /** Transport Minra locked the object in; prefilled, the user still confirms it. */
+  /** Transport the monX brain locked the object in; prefilled, the user still confirms it. */
   transportHint?: string;
   name: string;
   package: string;
@@ -131,7 +131,7 @@ export interface DeveloperServices {
     signal: AbortSignal,
   ) => Promise<{ objects: SapObject[]; limit: number }>;
   openSapObject?: (uri: string, signal: AbortSignal) => Promise<Workspace>;
-  /** Writes an approved Minra program draft to SAP (POST /v1/dev/approve). User-confirmed only. */
+  /** Writes an approved monX brain program draft to SAP (POST /v1/dev/approve). User-confirmed only. */
   approveSapProposal?: (
     input: { token: string; sha256: string; transport: string },
     signal: AbortSignal,
@@ -202,7 +202,7 @@ export interface DeveloperProps {
   incomingProposal?: CodeProposal;
   /** Sends a message the user triggered (e.g. Save on the SE11 screen) to the MONX assistant. */
   onAskAssistant?: (text: string) => void;
-  /** A Minra deletion draft (no source to diff): goes straight to the approval dialog. */
+  /** A monX brain deletion draft (no source to diff): goes straight to the approval dialog. */
   incomingDeletion?: SapApproval & { id: string };
 }
 export interface EditorSlotProps {

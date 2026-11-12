@@ -2,9 +2,9 @@ import { randomBytes } from "node:crypto";
 import { sapResponse } from "./sap-transport.ts";
 
 /**
- * Minra (Azure ca-minra-api) is reached only through SAP's /sap/bc/ymonx relay:
+ * The monX brain (monX-Beyin) is reached only through SAP's /sap/bc/ymonx relay:
  * SAP authenticates the user, adds the identity header and runs the agent's SAP
- * reads in that user's session. Nothing here talks to Azure directly.
+ * reads in that user's session. Nothing here talks to the brain directly.
  */
 const PREFIX = "/sap/bc/ymonx";
 const CONVERSATION = /^[0-9a-f]{32}$/;
@@ -37,19 +37,19 @@ const SOURCE_ERRORS: Record<string, string> = {
 
 const REASONS: Record<string, string> = {
   feature_not_allowed:
-    "Bu işlem için Minra yetkiniz yok. Program yazmak için SAP'de YMONX_DEV rolü gerekli.",
+    "Bu işlem için monX beyin yetkiniz yok. Program yazmak için SAP'de YMONX_DEV rolü gerekli.",
   not_authorized: "SAP kullanıcınızın monX (YMONX) yetkisi yok.",
   csrf_required: "SAP oturumu doğrulanamadı; tekrar deneyin.",
-  model_busy: "Minra şu an yoğun; biraz sonra tekrar deneyin.",
-  agent_error: "Minra isteği işleyemedi.",
-  conversation_not_found: "Minra sohbeti bulunamadı; yeni bir sohbet başlatın.",
+  model_busy: "monX beyin şu an yoğun; biraz sonra tekrar deneyin.",
+  agent_error: "monX beyin isteği işleyemedi.",
+  conversation_not_found: "monX beyin sohbeti bulunamadı; yeni bir sohbet başlatın.",
   system_read_only: "Bu SAP sisteminde yazma kapalı.",
   sap_identity_required: "Yazma yalnız SAP kimliğiyle yapılabilir.",
-  proposal_changed: "Onaylanan kod Minra'nın önerisinden farklı; yeni öneri isteyin.",
-  proposal_state_expired: "Öneri süresi doldu; Minra'dan yeniden öneri isteyin.",
-  destination_error: "SAP'de Minra bağlantısı (SM59 YMONX_AI) bulunamadı.",
-  upstream_unreachable: "SAP, Minra servisine ulaşamadı.",
-  unknown_system: "Bu SAP sistemi Minra kaydında yok.",
+  proposal_changed: "Onaylanan kod monX beynin önerisinden farklı; yeni öneri isteyin.",
+  proposal_state_expired: "Öneri süresi doldu; monX beyinden yeniden öneri isteyin.",
+  destination_error: "SAP'de monX beyin bağlantısı (SM59 YMONX_AI) bulunamadı.",
+  upstream_unreachable: "SAP, monX beyne ulaşamadı.",
+  unknown_system: "Bu SAP sistemi monX beyin kaydında yok.",
 };
 
 export class MinraError extends Error {
@@ -72,10 +72,10 @@ function reason(status: number, text: string) {
   // Unknown refusals (e.g. an SAP ICF page) are shown verbatim so they can be diagnosed.
   const raw = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
   console.error(`[minra] HTTP ${status}: ${raw}`);
-  return `Minra isteği başarısız (HTTP ${status}${code ? `, ${code}` : ""})${raw ? `: ${raw}` : "."}`;
+  return `monX beyin isteği başarısız (HTTP ${status}${code ? `, ${code}` : ""})${raw ? `: ${raw}` : "."}`;
 }
 
-/** What Minra accepts as attachments (GET /v1/me limits.files.types); .abap goes as plain text. */
+/** What the monX brain accepts as attachments (GET /v1/me limits.files.types); .abap goes as plain text. */
 const UPLOAD_TYPES: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
@@ -151,7 +151,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
   }
   return {
     me: (signal: AbortSignal) => call("/v1/me", signal),
-    /** The user's own conversation history; Minra keeps it per SAP identity. */
+    /** The user's own conversation history; the monX brain keeps it per SAP identity. */
     conversations: (signal: AbortSignal) => call("/v1/conversations", signal),
     async conversation(id: unknown, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id))
@@ -174,7 +174,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         ...(attachments.length ? { attachments } : {}),
       });
     },
-    /** A file or image for the next message (Minra keeps it 24 h); returns its attachment id. */
+    /** A file or image for the next message (the monX brain keeps it 24 h); returns its attachment id. */
     async upload(input: { name: unknown; data: unknown }, signal: AbortSignal) {
       const name = typeof input.name === "string" ? input.name.replace(/[\r\n"\\/]/g, "_").trim().slice(0, 200) : "";
       const type = UPLOAD_TYPES[name.split(".").pop()?.toLowerCase() || ""];
@@ -201,7 +201,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         throw new MinraError(`Minra dosya kimliği döndürmedi (alanlar: ${Object.keys(result || {}).join(", ")}).`, 502);
       return { id, name };
     },
-    /** Only the user's explicit approval reaches this; Minra and SAP re-check the hash. */
+    /** Only the user's explicit approval reaches this; the monX brain and SAP re-check the hash. */
     async approve(input: { token: unknown; sha256: unknown; transport: unknown }, signal: AbortSignal) {
       const transport = typeof input.transport === "string" ? input.transport.trim().toUpperCase() : "";
       if (typeof input.token !== "string" || input.token.length < 10 || input.token.length > 600_000)
@@ -217,7 +217,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       });
     },
     /**
-     * Source the user wrote in monX Coder, written by YCL_MONX_DEV in SAP (never sent to Azure):
+     * Source the user wrote in monX Coder, written by YCL_MONX_DEV in SAP (never sent to the brain):
      * a dry run first returns the hash of exactly this source, the write then names that hash.
      * Only the user's "SAP'ye yaz" confirmation reaches this.
      */
@@ -283,7 +283,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     try {
       return await call(path, signal, payload);
     } catch (e) {
-      // Before YCL_MONX_HTTP has the source paths, SAP passes them on to Azure, which does not know them.
+      // Before YCL_MONX_HTTP has the source paths, SAP passes them on to the brain, which does not know them.
       if (e instanceof MinraError && e.status === 404)
         throw new MinraError(
           "SAP'de bu işlem için giriş henüz yok (YCL_MONX_HTTP, docs/ycl_monx_http_source_write.abap).",

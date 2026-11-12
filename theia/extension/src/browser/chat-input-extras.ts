@@ -4,7 +4,7 @@ import { ChatViewWidget } from "@theia/ai-chat-ui/lib/browser/chat-view-widget";
 import { ImageContextVariable } from "@theia/ai-chat/lib/common/image-context-variable";
 import { MONX_FILE_VARIABLE, type MonxCodeContext } from "monx-ai/lib/browser/bridge";
 
-/** What Minra accepts (GET /v1/me limits.files); images go as Theia image chips, the rest as file chips. */
+/** What the monX brain accepts (GET /v1/me limits.files); images go as Theia image chips, the rest as file chips. */
 const ACCEPT = ".png,.jpg,.jpeg,.pdf,.docx,.xlsx,.csv,.txt,.abap";
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
 const MAX_BYTES = 10 * 1024 * 1024;

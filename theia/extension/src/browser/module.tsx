@@ -286,7 +286,7 @@ export default new ContainerModule((bind, unbind, isBound, rebind) => {
     return {
       priority: 100,
       defaultAgent: "MONX",
-      // MONX answers through Minra over the SAP relay; no Theia language model is registered.
+      // MONX answers through the monX brain over the SAP relay; no Theia language model is registered.
       modelRequirementBypassed: true,
       renderWelcomeMessage: () => (
         <div className="ai-empty">

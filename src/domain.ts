@@ -520,7 +520,7 @@ export function withEnhancementWrite(
   };
 }
 
-/** Same digest Minra and SAP (YCL_MONX_DEV) compute for an approved program draft. */
+/** Same digest the monX brain and SAP (YCL_MONX_DEV) compute for an approved program draft. */
 export async function minraProgramHash(
   name: string,
   packageName: string,

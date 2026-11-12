@@ -145,12 +145,12 @@ export async function checkConnections(
       },
       sapFailure,
     ),
-    // The assistant is Minra on Azure, reached only through SAP's /sap/bc/ymonx relay.
+    // The assistant is the monX brain (monX-Beyin), reached only through SAP's /sap/bc/ymonx relay.
     check(
       !!env.SAP_ODATA_METADATA_URL,
       async () => {
         await createMinraClient(env).me(signal);
-        return "Minra · Azure bağlı (SAP üzerinden)";
+        return "monX beyin bağlı (SAP üzerinden)";
       },
       (error) => (error instanceof MinraError ? error.message : sapFailure(error)),
     ),
@@ -398,7 +398,7 @@ export function createApi(env: ServerEnv, root: string) {
       if (route === "/status" && req.method === "GET") {
         json(res, 200, {
           storage: "local-server",
-          modelName: "Minra · Azure",
+          modelName: "monX beyin",
           capabilities: {
             save: true,
             generate: false,

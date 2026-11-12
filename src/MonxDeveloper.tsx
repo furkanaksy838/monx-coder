@@ -166,7 +166,7 @@ export function MonxDeveloper({
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [published, setPublished] = useState<string | null>(null);
   const [transport, setTransport] = useState("");
-  /** Minra drafts applied to the working copy, by file path, until written. */
+  /** monX brain drafts applied to the working copy, by file path, until written. */
   const [approvals, setApprovals] = useState<Record<string, SapApproval>>({});
   const [approving, setApproving] = useState<
     (SapApproval & { path: string }) | null
@@ -309,8 +309,8 @@ export function MonxDeveloper({
     setPublished(null);
   }
   /**
-   * Kaydet on a Minra draft writes it to SAP, but only if the code is still
-   * exactly what Minra proposed (SAP re-checks the same hash). Anything else
+   * Kaydet on a monX brain draft writes it to SAP, but only if the code is still
+   * exactly what the monX brain proposed (SAP re-checks the same hash). Anything else
    * is saved locally as before.
    */
   /** Problems the last Kaydet found; shown in the warning popup. */
@@ -385,7 +385,7 @@ export function MonxDeveloper({
   async function proceedSave(withErrors = false) {
     if (busy) return;
     const current = wsRef.current;
-    // SAP's write service refuses source with syntax errors, so a Minra draft is not sent then.
+    // SAP's write service refuses source with syntax errors, so a monX brain draft is not sent then.
     if (services.approveSapProposal && !withErrors) {
       for (const [path, approval] of Object.entries(approvals)) {
         const file = current.files.find((f) => f.path === path);
@@ -428,7 +428,7 @@ export function MonxDeveloper({
     save();
   }
   /**
-   * Save on the SE11 screen: the new definition becomes the working copy, and Minra is asked
+   * Save on the SE11 screen: the new definition becomes the working copy, and the monX brain is asked
    * for the matching draft. SAP is written only after the user reviews it and approves with a transport.
    */
   const kindText = (kind: string) => (kind === "DTEL" ? "data element" : "domain");
@@ -442,13 +442,13 @@ export function MonxDeveloper({
       "\n```"
     );
   }
-  /** Create on the SE11 screen: the definition becomes the working copy and Minra is asked for the draft. */
+  /** Create on the SE11 screen: the definition becomes the working copy and the monX brain is asked for the draft. */
   function createDdic(definition: DdicDefinition, json: string, packageName: string, transport: string) {
     if (!onAskAssistant) return;
     const current = wsRef.current;
     const path = `${definition.name.replace(/[^A-Za-z0-9_]/g, "_")}.json`;
     update({ ...current, files: current.files.map((f) => (f.path === path ? { ...f, content: json } : f)) });
-    log(`${definition.name}: oluşturma taslağı Minra'dan istendi.`);
+    log(`${definition.name}: oluşturma taslağı monX beyinden istendi.`);
     onAskAssistant(createMessage(definition.name, definition.kind, json, packageName, transport));
   }
   function recreateDdic(definition: DdicDefinition, json: string, packageName: string, transport: string) {
@@ -506,7 +506,7 @@ export function MonxDeveloper({
       ...current,
       files: current.files.map((f) => (f.path === file.path ? { ...f, content: json } : f)),
     });
-    log(`${definition.name}: değişiklik Minra'ya gönderildi (${summary}).`);
+    log(`${definition.name}: değişiklik monX beyne gönderildi (${summary}).`);
     onAskAssistant(
       `${definition.name} ${definition.kind === "DTEL" ? "data element" : "domain"}'ini değiştir. ` +
         `Mevcut nesne, paket ${definition.package || "—"}. Değişiklik: ${summary}. ` +
@@ -638,7 +638,7 @@ export function MonxDeveloper({
   function replaceWorkspace(next: Workspace, file?: string) {
     pendingPath.current = file;
     // An SAP object read again gets a new id; like VS Code, focus the tab already showing it.
-    // A Minra draft opens its own workspace, so it is not folded into an existing tab.
+    // A monX brain draft opens its own workspace, so it is not folded into an existing tab.
     const same =
       !pendingProposal.current && next.mode === "sap"
         ? tabsRef.current.find(
@@ -1051,7 +1051,7 @@ export function MonxDeveloper({
       if (dialog === "sapApprove") {
         const draft = approving;
         if (!draft || !services.approveSapProposal)
-          throw new Error("Yazılacak Minra taslağı bulunamadı.");
+          throw new Error("Yazılacak monX beyin taslağı bulunamadı.");
         const target = transport.trim().toUpperCase();
         if (!/^[A-Z0-9]{3}K\d{6}$/.test(target))
           throw new Error("Geçerli bir transport numarası girin (ör. MBPK900123).");
@@ -1073,7 +1073,7 @@ export function MonxDeveloper({
               if (next && next.name === draft.name.toUpperCase()) {
                 // Second step of Delete + Recreate, which the user started on the SE11 screen.
                 pendingRecreate.current = null;
-                log(`${next.name}: silindi; oluşturma taslağı Minra'dan istendi.`);
+                log(`${next.name}: silindi; oluşturma taslağı monX beyinden istendi.`);
                 onAskAssistant?.(createMessage(next.name, next.kind, next.json, next.packageName, next.transport));
               }
               return;
@@ -1511,7 +1511,7 @@ export function MonxDeveloper({
                   disabled={(!dirty && !Object.keys(approvals).length) || !!busy}
                   tooltip={
                     Object.keys(approvals).length
-                      ? "Minra taslağını onayınızla SAP'ye yazar"
+                      ? "monX beyin taslağını onayınızla SAP'ye yazar"
                       : undefined
                   }
                 >
@@ -2182,7 +2182,7 @@ export function MonxDeveloper({
                     ? "Nesne SAP'den silinir ve silme seçtiğiniz transporta kaydedilir. SAP silmeden önce yetkinizi, kilidi ve nesnenin SAP'ye ait olmadığını yeniden kontrol eder. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."
                     : approving.kind === "source"
                       ? "Kod SAP'ye kaydedilir ve aktive edilir; program bundan sonra bu haliyle çalışır. Transport bu paket için hatırlanır, sonraki Kaydet'lerde yeniden sorulmaz. SAP önce yetkinizi, kilidi, transportu ve sözdizimini kontrol eder; eski kaynak denetim kaydında (YMONX_T_DEVLOG) saklanır. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."
-                      : "Minra'nın önerdiği kod, ekranda gördüğünüz haliyle SAP'ye yazılır. SAP aynı özeti yeniden hesaplar; kod değiştiyse yazmaz. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."}
+                      : "monX beynin önerdiği kod, ekranda gördüğünüz haliyle SAP'ye yazılır. SAP aynı özeti yeniden hesaplar; kod değiştiyse yazmaz. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."}
                 </p>
               </>
             )}

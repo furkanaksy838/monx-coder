@@ -1182,7 +1182,7 @@ export function DdicView({
       onRecreate(ddicJson(definition, draft), packageName.trim().toUpperCase(), transport.trim().toUpperCase());
       setMessage({
         kind: "success",
-        text: "Silme taslağı Minra'dan istendi. Önce silmeyi onaylayın; ardından oluşturma taslağı kendiliğinden istenir.",
+        text: "Silme taslağı monX beyinden istendi. Önce silmeyi onaylayın; ardından oluşturma taslağı kendiliğinden istenir.",
       });
     } catch (e) {
       setMessage({ kind: "error", text: e instanceof Error ? e.message : String(e) });
@@ -1215,7 +1215,7 @@ export function DdicView({
       onCreate?.(ddicJson(definition, draft), packageName.trim().toUpperCase(), transport.trim().toUpperCase());
       return setMessage({
         kind: "success",
-        text: "Oluşturma taslağı Minra'dan istendi. Taslak Değişiklikler'e gelince inceleyip Kaydet ile SAP'ye yazın.",
+        text: "Oluşturma taslağı monX beyinden istendi. Taslak Değişiklikler'e gelince inceleyip Kaydet ile SAP'ye yazın.",
       });
     }
     if (!changed) return setMessage({ kind: "info", text: "Değişiklik yok." });
@@ -1237,7 +1237,7 @@ export function DdicView({
     onSave?.(ddicJson(definition, draft), summary);
     setMessage({
       kind: "success",
-      text: "Değişiklik Minra'ya gönderildi. Taslak Değişiklikler'e gelince inceleyip Kaydet ile SAP'ye yazın.",
+      text: "Değişiklik monX beyne gönderildi. Taslak Değişiklikler'e gelince inceleyip Kaydet ile SAP'ye yazın.",
     });
   }
   function cancel() {
