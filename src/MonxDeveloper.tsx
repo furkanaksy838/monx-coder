@@ -24,6 +24,7 @@ import type {
   Workspace,
   WorkspaceMode,
 } from "./contracts";
+import "./theme-tokens.css";
 import "./styles.css";
 import "./ide.css";
 import {

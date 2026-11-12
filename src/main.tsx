@@ -7,6 +7,7 @@ import "@ui5/webcomponents-fiori/dist/Assets.js";
 import "@ui5/webcomponents-icons/dist/AllIcons.js";
 import "./monaco";
 import { MonxDeveloper } from "./MonxDeveloper";
+import "./theme-tokens.css";
 import "./styles.css";
 import { createHttpServices } from "./http-services";
 import type { DeveloperServices } from "./contracts";

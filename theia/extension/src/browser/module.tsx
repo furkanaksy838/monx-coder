@@ -22,7 +22,8 @@ import { InMemoryResources } from "@theia/core/lib/common/resource";
 import { MonacoEditorProvider } from "@theia/monaco/lib/browser/monaco-editor-provider";
 import * as monaco from "@theia/monaco-editor-core";
 import { ThemeProvider } from "@ui5/webcomponents-react/ThemeProvider";
-import { setTheme } from "@ui5/webcomponents-base/dist/config/Theme.js";
+import { ThemeService } from "@theia/core/lib/browser/theming";
+import { startTheme } from "./coder-theme";
 import "@ui5/webcomponents/dist/Assets.js";
 import "@ui5/webcomponents-fiori/dist/Assets.js";
 import "@ui5/webcomponents-icons/dist/AllIcons.js";
@@ -69,6 +70,7 @@ function Workbench({
   chat,
   quick,
   messages,
+  themes,
 }: {
   provider: MonacoEditorProvider;
   resources: InMemoryResources;
@@ -78,6 +80,7 @@ function Workbench({
   chat: ChatService;
   quick: QuickInputService;
   messages: MessageService;
+  themes: ThemeService;
 }) {
   const [connection, setConnection] = useState<{
     services: DeveloperServices;
@@ -149,6 +152,7 @@ function Workbench({
             quick={quick}
             context={context}
             messages={messages}
+            themes={themes}
           />
         )}
         incomingProposal={proposal}
@@ -209,6 +213,7 @@ class MonxWidget extends ReactWidget {
   @inject(QuickInputService) protected readonly quick!: QuickInputService;
   @inject(MessageService) protected readonly messages!: MessageService;
   @inject(ChatService) protected readonly chat!: ChatService;
+  @inject(ThemeService) protected readonly themes!: ThemeService;
   @postConstruct()
   protected initialize(): void {
     this.id = MonxWidget.ID;
@@ -216,7 +221,8 @@ class MonxWidget extends ReactWidget {
     this.title.caption = "Fiori çalışma alanı · Eclipse Theia 1.76";
     this.title.closable = false;
     this.addClass("monx-theia-host");
-    void setTheme("sap_horizon");
+    // Theia, SAP UI5 and monX styles together; the user's choice from the chat panel's theme menu
+    startTheme(this.themes);
     if (
       !monaco.languages
         .getLanguages()
@@ -239,6 +245,7 @@ class MonxWidget extends ReactWidget {
         chat={this.chat}
         quick={this.quick}
         messages={this.messages}
+        themes={this.themes}
       />
     );
   }

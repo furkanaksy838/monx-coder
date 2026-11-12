@@ -397,6 +397,24 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if (route === "/minra/folders" && req.method === "GET") {
+        try {
+          json(res, 200, await minra.folders(AbortSignal.timeout(30000)));
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
+      // History panel: delete or pin one of the user's own conversations (the brain checks the owner)
+      if (route.startsWith("/minra/conversations/") && req.method === "DELETE") {
+        try {
+          const id = decodeURIComponent(route.slice("/minra/conversations/".length));
+          json(res, 200, await minra.deleteConversation(id, AbortSignal.timeout(30000)));
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       if (route === "/minra/me" && req.method === "GET") {
         try {
           json(res, 200, await minra.me(AbortSignal.timeout(30000)));
@@ -474,6 +492,15 @@ export function createApi(env: ServerEnv, root: string) {
       const input = await body(req, route === "/minra/files" ? 15_000_000 : 2_500_000);
       // Only the user's explicit "SAP'ye kaydet" confirmation reaches this route;
       // the AI tools have no path to it.
+      if (route.startsWith("/minra/conversations/") && req.method === "PATCH") {
+        try {
+          const id = decodeURIComponent(route.slice("/minra/conversations/".length));
+          json(res, 200, await minra.pinConversation(id, input, AbortSignal.timeout(30000)));
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       if (route === "/sap/check" && req.method === "POST") {
         try {
           json(res, 200, await repository.syntaxCheck(input, AbortSignal.timeout(60000)));

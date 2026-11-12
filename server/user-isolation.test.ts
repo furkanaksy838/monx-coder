@@ -36,6 +36,12 @@ function fakeSap() {
       // A CSRF token is valid only in the SAP session it was issued for
       return new Response(JSON.stringify({ user }), { status: 200, headers: { "x-csrf-token": `csrf-${user}` } });
     }
+    if (/\/v1\/conversations\/[0-9a-f]{32}$/.test(url.pathname) && (method === "DELETE" || method === "PATCH")) {
+      if (headers.get("x-csrf-token") !== `csrf-${user}`) return new Response("csrf", { status: 403 });
+      return method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : new Response(JSON.stringify({ id: url.pathname.slice(-32), pinned: JSON.parse(String(init?.body)).pinned }), { status: 200 });
+    }
     if (url.pathname.endsWith("/v1/conversations"))
       return new Response(JSON.stringify([{ id: `${user}-chat`, title: `${user} sohbeti` }]), { status: 200 });
     if (url.pathname.endsWith("/v1/chat")) {
@@ -143,6 +149,18 @@ describe("each SAP user has their own monX Coder data", () => {
     const posts = sapCalls.filter((c) => c.method === "POST");
     expect(posts.map((c) => [c.user, c.csrf])).toEqual([["FA-0021", "csrf-FA-0021"], ["MCELEN", "csrf-MCELEN"]]);
     expect(sapCalls.every((c) => c.user === "FA-0021" || c.user === "MCELEN")).toBe(true);
+  });
+
+  it("deletes and pins a conversation in the caller's own SAP session", async () => {
+    vi.stubGlobal("fetch", fakeSap());
+    sapCalls.length = 0;
+    const id = "a".repeat(32);
+    expect((await call("MC", "PATCH", `/minra/conversations/${id}`, { pinned: true })).data).toEqual({ id, pinned: true });
+    expect((await call("MC", "DELETE", `/minra/conversations/${id}`)).data).toEqual({ deleted: true });
+    expect((await call("MC", "DELETE", "/minra/conversations/..%2Fadmin")).status).toBe(400);
+    const writes = sapCalls.filter((c) => c.method === "PATCH" || c.method === "DELETE");
+    expect(writes.map((c) => [c.method, c.user, c.csrf])).toEqual([
+      ["PATCH", "MCELEN", "csrf-MCELEN"], ["DELETE", "MCELEN", "csrf-MCELEN"]]);
   });
 
   it("without a session nothing is listed and SAP is not called", async () => {

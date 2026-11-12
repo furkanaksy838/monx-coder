@@ -40,7 +40,7 @@ export async function sapResponse(
   env: Record<string, string | undefined>,
   headers: Record<string, string>,
   signal: AbortSignal,
-  options: { method?: "GET" | "POST"; body?: string | Buffer } = {},
+  options: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: string | Buffer } = {},
 ): Promise<{ status: number; text: string; headers: Record<string, string>; cookies: string[] }> {
   const url = new URL(env.SAP_ODATA_METADATA_URL!);
   if (url.protocol !== "https:")

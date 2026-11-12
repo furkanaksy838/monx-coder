@@ -131,25 +131,30 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     body?: unknown,
     retry = true,
     raw?: { data: Buffer; type: string },
+    method?: "PATCH" | "DELETE",
   ): Promise<any> {
     const headers: Record<string, string> = { Accept: "application/json", ...auth() };
-    let options: { method?: "GET" | "POST"; body?: string | Buffer } = {};
-    if (body !== undefined || raw) {
+    let options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: string | Buffer } = {};
+    if (body !== undefined || raw || method) {
       const { token, cookie } = await open(signal);
       Object.assign(headers, {
-        "Content-Type": raw ? raw.type : "application/json",
+        ...(body !== undefined || raw ? { "Content-Type": raw ? raw.type : "application/json" } : {}),
         "X-CSRF-Token": token,
         Cookie: cookie,
       });
-      options = { method: "POST", body: raw ? raw.data : JSON.stringify(body) };
+      options = {
+        method: method || "POST",
+        body: raw ? raw.data : body === undefined ? undefined : JSON.stringify(body),
+      };
     }
     const response = await sapResponse({ ...env, SAP_ODATA_METADATA_URL: target(path) }, headers, signal, options);
     if (response.status === 403 && /csrf/.test(response.text) && retry) {
       csrf.delete(csrfKey());
-      return call(path, signal, body, false, raw);
+      return call(path, signal, body, false, raw, method);
     }
     if (response.status < 200 || response.status >= 300)
       throw new MinraError(reason(response.status, response.text), response.status);
+    if (response.status === 204 || !response.text.trim()) return {};
     try {
       return JSON.parse(response.text);
     } catch {
@@ -159,12 +164,28 @@ export function createMinraClient(env: Record<string, string | undefined>) {
   return {
     me: (signal: AbortSignal) => call("/v1/me", signal),
     /** The user's own conversation history; the monX brain keeps it per SAP identity. */
-    conversations: (signal: AbortSignal) => call("/v1/conversations", signal),
+    conversations: (signal: AbortSignal) => call("/v1/conversations?limit=100", signal),
     async conversation(id: unknown, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id))
         throw new MinraError("Geçersiz sohbet kimliği.", 400);
       return call(`/v1/conversations/${id}`, signal);
     },
+    /** Deletes one of the user's conversations (and its attachments) in the monX brain. */
+    async deleteConversation(id: unknown, signal: AbortSignal) {
+      if (typeof id !== "string" || !CONVERSATION.test(id))
+        throw new MinraError("Geçersiz sohbet kimliği.", 400);
+      await call(`/v1/conversations/${id}`, signal, undefined, true, undefined, "DELETE");
+      return { deleted: true };
+    },
+    /** Pins or unpins a conversation; pinned ones come first in the history. */
+    async pinConversation(id: unknown, input: { pinned?: unknown }, signal: AbortSignal) {
+      if (typeof id !== "string" || !CONVERSATION.test(id))
+        throw new MinraError("Geçersiz sohbet kimliği.", 400);
+      if (typeof input?.pinned !== "boolean") throw new MinraError("pinned true ya da false olmalı.", 400);
+      return call(`/v1/conversations/${id}`, signal, { pinned: input.pinned }, true, undefined, "PATCH");
+    },
+    /** The user's chat folders (history filter). */
+    folders: (signal: AbortSignal) => call("/v1/folders", signal),
     async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown }, signal: AbortSignal) {
       if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000)
         throw new MinraError("Mesaj 1-4000 karakter olmalı.", 400);
