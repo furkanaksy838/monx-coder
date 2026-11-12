@@ -575,9 +575,6 @@ button.chat-system:hover,
   display: inline-flex;
   margin-right: 4px;
 }
-.monx-model-picker {
-  position: relative;
-}
 .monx-model-button {
   display: inline-flex;
   align-items: center;
@@ -595,6 +592,11 @@ button.chat-system:hover,
 .monx-model-button:hover {
   border-color: var(--mx-bd-b8cde3);
 }
+.monx-model-button.chosen {
+  border-color: var(--mx-bd-b8cde3);
+  background: var(--mx-bg-eef4fb);
+  color: var(--mx-fg-0070f2);
+}
 .monx-model-button .codicon {
   font-size: 11px;
 }
@@ -604,10 +606,8 @@ button.chat-system:hover,
   white-space: nowrap;
 }
 .monx-model-menu {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  z-index: 30;
+  position: fixed;
+  z-index: 10000;
   width: 250px;
   max-height: 320px;
   overflow: auto;

@@ -332,98 +332,122 @@ function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-type Models = { editable: boolean; active: string | null; options: { id: string; name: string; model: string }[] };
+type Models = { active: string | null; chosen: string | null; options: { id: string; name: string; model: string }[] };
 
 /**
- * Model menu in the chat input. The models are the monX brain portal's; picking one makes it the
- * portal's active model (like "Aktif yap"), for every user. Only YMONX installation admins can change
- * it; for others the menu shows that the model is managed in the portal.
+ * Model menu in the chat input. The models are the monX brain portal's chat models; the pick applies only to this
+ * SAP user's chats (kept by the Coder server, sent with each question). Nothing changes in the portal: without a
+ * pick the portal's active model answers.
  */
 function ModelPicker({ messages }: { messages: MessageService }) {
   const [models, setModels] = useState<Models | null>(null);
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState("");
-  const close = React.useCallback(() => setOpen(false), []);
-  const ref = useDismiss(open, close);
+  const [saving, setSaving] = useState<string | null | undefined>(undefined);
+  const [place, setPlace] = useState<{ left: number; bottom: number }>({ left: 0, bottom: 0 });
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const load = () =>
     brain<Models>("models")
       .then(setModels)
-      .catch(() => setModels({ editable: false, active: null, options: [] }));
+      .catch(() => setModels({ active: null, chosen: null, options: [] }));
   useEffect(() => {
     void load();
   }, []);
-  const active = models?.options.find((o) => o.id === models.active);
-  async function pick(id: string) {
-    if (id === models?.active) return setOpen(false);
+  // The input clips its children, so the menu opens in <body>, right above the button
+  useEffect(() => {
+    if (!open) return;
+    const r = button.current?.getBoundingClientRect();
+    if (r) setPlace({ left: Math.max(8, Math.min(r.left, window.innerWidth - 268)), bottom: window.innerHeight - r.top + 6 });
+    const down = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menu.current?.contains(t) && !button.current?.contains(t)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    window.addEventListener("resize", () => setOpen(false), { once: true });
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const name = (id: string | null) => models?.options.find((o) => o.id === id)?.name;
+  const current = models?.chosen ?? null;
+  async function pick(id: string | null) {
+    if (id === current) return setOpen(false);
     try {
       setSaving(id);
       const response = await fetch("/api/monx/minra/models", {
         method: "PUT",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: id }),
+        body: JSON.stringify({ model: id }),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || "Model değiştirilemedi.");
-      setModels((m) => (m ? { ...m, active: body.active } : m));
+      if (!response.ok) throw new Error(body.error || "Model seçilemedi.");
+      setModels((m) => (m ? { ...m, chosen: body.chosen } : m));
       setOpen(false);
-      messages.info(`Aktif model: ${models?.options.find((o) => o.id === id)?.name || id} (portalda da aktif).`);
     } catch (e) {
-      messages.error(`Model değiştirilemedi: ${e instanceof Error ? e.message : e}`);
+      messages.error(`Model seçilemedi: ${e instanceof Error ? e.message : e}`);
       void load();
     } finally {
-      setSaving("");
+      setSaving(undefined);
     }
   }
+  const option = (id: string | null, title: string, sub: string) => (
+    <button
+      key={id ?? "default"}
+      role="menuitemradio"
+      aria-checked={id === current}
+      className={`monx-model-option${id === current ? " selected" : ""}`}
+      disabled={saving !== undefined}
+      onClick={() => void pick(id)}
+    >
+      <span className="monx-model-option-text">
+        <strong>{title}</strong>
+        {sub && <small>{sub}</small>}
+      </span>
+      {saving === id ? (
+        <span className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
+      ) : (
+        id === current && <span className="codicon codicon-check" aria-hidden="true" />
+      )}
+    </button>
+  );
   return (
-    <div className="monx-model-picker" ref={ref}>
+    <>
       <button
+        ref={button}
         type="button"
-        className="monx-model-button"
-        title={models?.editable ? "Aktif model (monX portal)" : "Model monX portalında yönetilir"}
+        className={`monx-model-button${current ? " chosen" : ""}`}
+        title={current ? "Sizin seçtiğiniz model (yalnız sizin sohbetleriniz)" : "Portalda aktif model"}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
         <span className="codicon codicon-sparkle" aria-hidden="true" />
-        <span className="monx-model-name">{active?.name || "monX beyin"}</span>
-        <span className="codicon codicon-chevron-up" aria-hidden="true" />
+        <span className="monx-model-name">{name(current) || name(models?.active ?? null) || "monX beyin"}</span>
+        <span className={`codicon codicon-chevron-${open ? "down" : "up"}`} aria-hidden="true" />
       </button>
-      {open && (
-        <div className="monx-model-menu" role="menu" aria-label="Model">
-          {models?.editable ? (
-            <>
-              <div className="chat-popover-label">Portaldaki modeller</div>
-              {models.options.map((o) => (
-                <button
-                  key={o.id}
-                  role="menuitemradio"
-                  aria-checked={o.id === models.active}
-                  className={`monx-model-option${o.id === models.active ? " selected" : ""}`}
-                  disabled={!!saving}
-                  onClick={() => void pick(o.id)}
-                >
-                  <span className="monx-model-option-text">
-                    <strong>{o.name}</strong>
-                    {o.model && <small>{o.model}</small>}
-                  </span>
-                  {saving === o.id ? (
-                    <span className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
-                  ) : (
-                    o.id === models.active && <span className="codicon codicon-check" aria-hidden="true" />
-                  )}
-                </button>
-              ))}
-              <p className="chat-popover-hint">Seçim portaldaki aktif modeli değiştirir; herkes için geçerlidir.</p>
-            </>
-          ) : (
+      {open &&
+        createPortal(
+          <div
+            ref={menu}
+            className="monx-model-menu"
+            role="menu"
+            aria-label="Model"
+            style={{ left: place.left, bottom: place.bottom }}
+          >
+            <div className="chat-popover-label">Model</div>
+            {option(null, "Portal varsayılanı", name(models?.active ?? null) || "monX portalında aktif olan")}
+            {(models?.options || []).map((o) => option(o.id, o.name, o.model))}
+            {models && !models.options.length && <p className="chat-popover-hint">Seçilebilir model yok.</p>}
             <p className="chat-popover-hint">
-              Yanıtlar monX beyinde aktif olan modelden gelir. Modeli değiştirmek için SAP&apos;de YMONX yönetici
-              rolü gerekir; modeller monX portalında yönetilir.
+              Seçim yalnız sizin sohbetlerinizde geçerlidir; portaldaki aktif model değişmez.
             </p>
-          )}
-        </div>
-      )}
-    </div>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 

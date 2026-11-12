@@ -3,9 +3,9 @@
 *
 * The monX brain's admin changes (PUT /v1/admin/config/...) need the version
 * they are based on in If-Match (otherwise 428 if_match_required); its reads
-* answer with that version in ETag. The relay copied neither. Used by monX
-* Coder's model menu (active model = config install/models) and by the Fiori
-* admin app. Only a version tag passes (digits, quotes, W/), at most 40 chars.
+* answer with that version in ETag. The relay copied neither. Needed by the
+* Fiori admin app's changes (monX Coder's model menu does not need it: the
+* pick is per user). Only a version tag passes (digits, quotes, W/), max 40.
 *
 * SE24 > YCL_MONX_HTTP > Change. Three places in METHOD forward, marked 1-3.
 * Then Check (Ctrl+F2) and Activate (Ctrl+F3).

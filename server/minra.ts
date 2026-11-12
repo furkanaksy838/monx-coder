@@ -186,54 +186,25 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       return call(`/v1/conversations/${id}`, signal, { pinned: input.pinned }, true, undefined, "PATCH");
     },
     /**
-     * The models of the monX brain portal and the active one. Only users the brain lets manage the
-     * installation (SAP YMONX admin roles) get the list; for everyone else editable is false.
+     * Models the user may pick for their own chats (the brain portal's chat models) and the portal's active one,
+     * which answers when the user picked none. Picking changes nothing in the portal.
      */
-    async models(signal: AbortSignal) {
-      let providers: any[];
-      try {
-        providers = await call("/v1/admin/providers", signal);
-      } catch (e) {
-        if (e instanceof MinraError && (e.status === 401 || e.status === 403 || e.status === 404))
-          return { editable: false, active: null, options: [] };
-        throw e;
-      }
-      const config = await call("/v1/admin/config/install/models", signal);
+    async models(signal: AbortSignal): Promise<{ active: string | null; options: { id: string; name: string; model: string }[] }> {
+      const result = await call("/v1/models", signal);
       return {
-        editable: config?.permissions?.edit === true,
-        active: config?.effective?.tasks?.chat?.primary?.provider ?? null,
-        options: (Array.isArray(providers) ? providers : []).map((p: any) => ({
-          id: String(p.id),
-          name: String(p.name || p.id),
-          model: String(p.models?.[0]?.id || ""),
+        active: typeof result?.active === "string" ? result.active : null,
+        options: (Array.isArray(result?.models) ? result.models : []).map((m: any) => ({
+          id: String(m.id),
+          name: String(m.name || m.id),
+          model: String(m.model || ""),
         })),
       };
     },
-    /**
-     * Makes a portal model the active one, exactly like the portal's "Aktif yap": the installation's
-     * chat model (config install/models). The brain checks the admin rights and the version.
-     */
-    async setModel(input: { provider?: unknown }, signal: AbortSignal) {
-      const id = input?.provider;
-      if (typeof id !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(id)) throw new MinraError("Geçersiz model.", 400);
-      const providers: any[] = await call("/v1/admin/providers", signal);
-      const provider = (Array.isArray(providers) ? providers : []).find((p: any) => p.id === id);
-      if (!provider) throw new MinraError("Bu model portalda yok.", 404);
-      const model = provider.models?.[0]?.id;
-      if (!model) throw new MinraError("Bu modelin portalda model adı tanımlı değil.", 400);
-      const config = await call("/v1/admin/config/install/models", signal);
-      if (config?.permissions?.edit !== true)
-        throw new MinraError("Aktif modeli değiştirme yetkiniz yok (SAP'de YMONX yönetici rolü gerekli).", 403);
-      const tasks = JSON.parse(JSON.stringify(config.effective.tasks));
-      tasks.chat = { ...tasks.chat, primary: { provider: id, model } };
-      await call("/v1/admin/config/install/models", signal,
-        { value: { tasks, canary: config.effective.canary ?? null }, reason: "monX Coder'dan aktif model seçildi" },
-        true, undefined, "PUT", { "If-Match": `"${Number(config.version) || 0}"` });
-      return { active: id };
-    },
     /** The user's chat folders (history filter). */
     folders: (signal: AbortSignal) => call("/v1/folders", signal),
-    async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown }, signal: AbortSignal) {
+    /** model: the user's own model (catalog id, from the model menu); none = the portal's active model. */
+    async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown }, signal: AbortSignal,
+      model?: string) {
       if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000)
         throw new MinraError("Mesaj 1-4000 karakter olmalı.", 400);
       const conversation =
@@ -247,6 +218,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         message: input.message,
         conversation_id: conversation,
         ...(attachments.length ? { attachments } : {}),
+        ...(model ? { model } : {}),
       });
     },
     /** A file or image for the next message (the monX brain keeps it 24 h); returns its attachment id. */

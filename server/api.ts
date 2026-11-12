@@ -175,6 +175,9 @@ export function createApi(env: ServerEnv, root: string) {
   };
   type Store = ReturnType<typeof storeOf>;
   const locks = new Map<string, Promise<unknown>>();
+  // Model menu: each SAP user's own model for their chats (catalog id). Only that user's requests carry it;
+  // the portal's active model stays what it is for everyone else.
+  const chosenModels = new Map<string, string>();
   const fileFor = (store: Store, id: string) => {
     if (!validId(id)) throw new Error("Geçersiz çalışma alanı kimliği.");
     return resolve(store.dataDir, `${id}.json`);
@@ -399,7 +402,9 @@ export function createApi(env: ServerEnv, root: string) {
       }
       if (route === "/minra/models" && req.method === "GET") {
         try {
-          json(res, 200, await minra.models(AbortSignal.timeout(30000)));
+          const models = await minra.models(AbortSignal.timeout(30000));
+          const chosen = chosenModels.get(currentUser(env));
+          json(res, 200, { ...models, chosen: models.options.some((o) => o.id === chosen) ? chosen : null });
         } catch (e: any) {
           json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
         }
@@ -500,12 +505,19 @@ export function createApi(env: ServerEnv, root: string) {
       const input = await body(req, route === "/minra/files" ? 15_000_000 : 2_500_000);
       // Only the user's explicit "SAP'ye kaydet" confirmation reaches this route;
       // the AI tools have no path to it.
-      // Model menu: the portal's active model (admins only; the brain decides)
+      // Model menu: the user's own model; null goes back to the portal's active model
       if (route === "/minra/models" && req.method === "PUT") {
         try {
-          const result = await minra.setModel(input, AbortSignal.timeout(30000));
-          console.log(`[monx] /minra/models active ${result.active}`);
-          json(res, 200, result);
+          const user = currentUser(env);
+          const id = input?.model;
+          if (id === null) chosenModels.delete(user);
+          else {
+            const models = await minra.models(AbortSignal.timeout(30000));
+            if (typeof id !== "string" || !models.options.some((o) => o.id === id))
+              throw new MinraError("Bu model seçilemez.", 400);
+            chosenModels.set(user, id);
+          }
+          json(res, 200, { chosen: chosenModels.get(user) ?? null });
         } catch (e: any) {
           json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
         }
@@ -544,7 +556,7 @@ export function createApi(env: ServerEnv, root: string) {
           const signal = AbortSignal.timeout(180000);
           const result =
             route === "/minra/chat"
-              ? await minra.chat(input, signal)
+              ? await minra.chat(input, signal, chosenModels.get(currentUser(env)))
               : route === "/minra/files"
               ? await minra.upload(input, signal)
               : // Reached only from the user's Kaydet confirmation, never from the AI.

@@ -22,8 +22,8 @@ const TICKET = "AjQxMDMBABhYAEkATQBQAFIATwBWAEEANgA2ACAgAQAH";
 // SAP's session cookie names the user it belongs to
 const SAP_USERS: Record<string, string> = { "sid-fa": "FA-0021", "sid-mc": "MCELEN" };
 const sapCalls: { path: string; method: string; user: string; csrf?: string }[] = [];
-// The brain's model settings: only FA-0021 is an installation admin
-const brainModels = { active: "nvidia", version: 3, puts: [] as { user: string; ifMatch: string | null; body: any }[] };
+// Which model each chat request asked the brain for (none = the portal's active model)
+const chatModels: { user: string; model: string | null }[] = [];
 
 function fakeSap() {
   return vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -44,32 +44,15 @@ function fakeSap() {
         ? new Response(null, { status: 204 })
         : new Response(JSON.stringify({ id: url.pathname.slice(-32), pinned: JSON.parse(String(init?.body)).pinned }), { status: 200 });
     }
-    if (url.pathname.endsWith("/v1/admin/providers")) {
-      if (user !== "FA-0021") return new Response(JSON.stringify({ error: "forbidden" }), { status: 403 });
-      return new Response(JSON.stringify([
-        { id: "nvidia", name: "NVIDIA", models: [{ id: "nvidia/nemotron" }] },
-        { id: "claude", name: "claude", models: [{ id: "claude-sonnet-5-5" }] },
-      ]), { status: 200 });
-    }
-    if (url.pathname.endsWith("/v1/admin/config/install/models")) {
-      if (user !== "FA-0021") return new Response(JSON.stringify({ error: "forbidden" }), { status: 403 });
-      if (method === "PUT") {
-        if (headers.get("x-csrf-token") !== `csrf-${user}`) return new Response("csrf", { status: 403 });
-        brainModels.puts.push({ user, ifMatch: headers.get("if-match"), body: JSON.parse(String(init?.body)) });
-        brainModels.active = JSON.parse(String(init?.body)).value.tasks.chat.primary.provider;
-        brainModels.version++;
-      }
-      const ref = (p: string) => ({ provider: p, model: p === "claude" ? "claude-sonnet-5-5" : "nvidia/nemotron" });
-      return new Response(JSON.stringify({
-        version: brainModels.version, permissions: { edit: true, reason: null },
-        effective: { tasks: { chat: { primary: ref(brainModels.active), fallback: [] },
-          dev: { primary: ref("nvidia"), fallback: [] }, vision: { primary: ref("nvidia"), fallback: [] } }, canary: null },
-      }), { status: 200 });
-    }
+    if (url.pathname.endsWith("/v1/models"))
+      return new Response(JSON.stringify({ active: "nvidia", models: [
+        { id: "nvidia", name: "NVIDIA", model: "nvidia/nemotron" },
+        { id: "claude", name: "claude", model: "claude-sonnet-5-5" }] }), { status: 200 });
     if (url.pathname.endsWith("/v1/conversations"))
       return new Response(JSON.stringify([{ id: `${user}-chat`, title: `${user} sohbeti` }]), { status: 200 });
     if (url.pathname.endsWith("/v1/chat")) {
       if (headers.get("x-csrf-token") !== `csrf-${user}`) return new Response("csrf", { status: 403 });
+      chatModels.push({ user, model: JSON.parse(String(init?.body)).model ?? null });
       return new Response(JSON.stringify({ conversation_id: "0".repeat(32), reply: `merhaba ${user}` }), { status: 200 });
     }
     return new Response("{}", { status: 404 });
@@ -187,26 +170,26 @@ describe("each SAP user has their own monX Coder data", () => {
       ["PATCH", "MCELEN", "csrf-MCELEN"], ["DELETE", "MCELEN", "csrf-MCELEN"]]);
   });
 
-  it("an admin makes a portal model active; others only see that they cannot", async () => {
+  it("a picked model applies only to that user's chats; the portal's active model is untouched", async () => {
     vi.stubGlobal("fetch", fakeSap());
-    const fa = await call("FA", "GET", "/minra/models");
-    expect(fa.data).toEqual({ editable: true, active: "nvidia", options: [
+    sapCalls.length = 0;
+    chatModels.length = 0;
+    expect((await call("FA", "GET", "/minra/models")).data).toEqual({ active: "nvidia", chosen: null, options: [
       { id: "nvidia", name: "NVIDIA", model: "nvidia/nemotron" },
       { id: "claude", name: "claude", model: "claude-sonnet-5-5" }] });
-    expect((await call("FA", "PUT", "/minra/models", { provider: "claude" })).data).toEqual({ active: "claude" });
-    // Like the portal's "Aktif yap": only the chat task changes, based on the version that was read
-    expect(brainModels.puts).toEqual([{ user: "FA-0021", ifMatch: '"3"', body: {
-      value: { tasks: {
-        chat: { primary: { provider: "claude", model: "claude-sonnet-5-5" }, fallback: [] },
-        dev: { primary: { provider: "nvidia", model: "nvidia/nemotron" }, fallback: [] },
-        vision: { primary: { provider: "nvidia", model: "nvidia/nemotron" }, fallback: [] } }, canary: null },
-      reason: "monX Coder'dan aktif model seçildi" } }]);
-    expect((await call("FA", "GET", "/minra/models")).data.active).toBe("claude");
-    // MCELEN has no admin role: no list, and a change is refused before anything is written
-    expect((await call("MC", "GET", "/minra/models")).data).toEqual({ editable: false, active: null, options: [] });
-    expect((await call("MC", "PUT", "/minra/models", { provider: "nvidia" })).status).toBe(403);
-    expect((await call("FA", "PUT", "/minra/models", { provider: "yok" })).status).toBe(404);
-    expect(brainModels.puts).toHaveLength(1);
+    expect((await call("FA", "PUT", "/minra/models", { model: "claude" })).data).toEqual({ chosen: "claude" });
+    expect((await call("FA", "GET", "/minra/models")).data.chosen).toBe("claude");
+    expect((await call("MC", "GET", "/minra/models")).data.chosen).toBeNull();
+    await call("FA", "POST", "/minra/chat", { message: "selam" });
+    await call("MC", "POST", "/minra/chat", { message: "selam" });
+    expect(chatModels).toEqual([{ user: "FA-0021", model: "claude" }, { user: "MCELEN", model: null }]);
+    // nothing is written to the brain's settings
+    expect(sapCalls.some((c) => c.path.includes("/v1/admin/") || c.method === "PUT")).toBe(false);
+    // only the brain's models can be picked; null goes back to the portal's active model
+    expect((await call("FA", "PUT", "/minra/models", { model: "yok" })).status).toBe(400);
+    expect((await call("FA", "PUT", "/minra/models", { model: null })).data).toEqual({ chosen: null });
+    await call("FA", "POST", "/minra/chat", { message: "selam" });
+    expect(chatModels.at(-1)).toEqual({ user: "FA-0021", model: null });
   });
 
   it("without a session nothing is listed and SAP is not called", async () => {
