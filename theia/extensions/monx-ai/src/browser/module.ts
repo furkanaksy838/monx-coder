@@ -109,6 +109,7 @@ class MinraAgent implements ChatAgent {
         body: JSON.stringify({
           message: this.withObject(text || "Ekteki dosyalara bak.").slice(0, 4000),
           conversationId: this.context.conversations.get(request.session.id),
+          folderId: this.context.folders.get(request.session.id),
           attachments,
         }),
       });

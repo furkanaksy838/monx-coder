@@ -49,10 +49,10 @@ type Conversation = {
   has_uploads?: boolean;
   has_outputs?: boolean;
 };
-type Folder = { id: string; name: string };
+type Folder = { id: string; name: string; conversation_count?: number };
 type Message = { role: "user" | "assistant"; text?: string };
 
-async function brain<T>(path: string, init?: { method: "DELETE" | "PATCH"; body?: unknown }): Promise<T> {
+async function brain<T>(path: string, init?: { method: "DELETE" | "PATCH" | "POST"; body?: unknown }): Promise<T> {
   const response = await fetch(`/api/monx/minra/${path}`, {
     credentials: "same-origin",
     method: init?.method || "GET",
@@ -125,7 +125,31 @@ function ago(iso: string | undefined) {
   return `${Math.round(minutes / 1440)} g`;
 }
 
-/** The user's chat history in the monX brain, inside the chat panel: search, filter, pin, delete. */
+/** One editable line: new project name or rename. Enter saves, Escape cancels. */
+function NameInput({ initial, onSave, onCancel }: { initial: string; onSave: (name: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <input
+      className="chat-project-input"
+      autoFocus
+      maxLength={60}
+      value={value}
+      placeholder="Proje adı"
+      onChange={(e) => setValue(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && value.trim()) onSave(value.trim());
+        if (e.key === "Escape") onCancel();
+        e.stopPropagation();
+      }}
+      onBlur={() => (value.trim() && value.trim() !== initial ? onSave(value.trim()) : onCancel())}
+    />
+  );
+}
+
+/**
+ * The user's chats and projects in the monX brain, inside the chat panel. A project (the brain's folder) groups
+ * chats; a chat started in a project belongs to it. Search, filter, pin, move, delete.
+ */
 function HistoryPanel({
   chat,
   context,
@@ -142,28 +166,36 @@ function HistoryPanel({
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
+  const [project, setProject] = useState<string | null>(null);
+  const [naming, setNaming] = useState<"" | "new" | "rename">("");
   const [confirm, setConfirm] = useState("");
+  const [moving, setMoving] = useState("");
   const [busy, setBusy] = useState("");
   const search = useRef<HTMLInputElement>(null);
+  const loadFolders = () =>
+    brain<Folder[]>("folders")
+      .then(setFolders)
+      .catch(() => setFolders([]));
   useEffect(() => {
     search.current?.focus();
     brain<Conversation[]>("conversations")
       .then(setItems)
       .catch((e) => setError(e.message));
-    brain<Folder[]>("folders")
-      .then(setFolders)
-      .catch(() => setFolders([]));
+    void loadFolders();
   }, []);
   const active = context.conversations.get(chat.getActiveSession()?.id || "");
+  const open = folders.find((f) => f.id === project);
+  const fail = (what: string) => (e: unknown) => messages.error(`${what}: ${e instanceof Error ? e.message : e}`);
   const groups = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("tr-TR");
     const shown = (items || []).filter(
       (c) =>
+        // inside a project: its chats; outside: chats without a project (search looks everywhere)
+        (project ? c.folder_id === project : needle || !c.folder_id) &&
         (!needle || (c.title || "").toLocaleLowerCase("tr-TR").includes(needle)) &&
         (filter === "all" ||
           (filter === "pinned" && c.pinned) ||
-          (filter === "files" && (c.has_uploads || c.has_outputs)) ||
-          c.folder_id === filter),
+          (filter === "files" && (c.has_uploads || c.has_outputs))),
     );
     const out: { label: string; rows: Conversation[] }[] = [];
     const pinned = shown.filter((c) => c.pinned);
@@ -179,16 +211,17 @@ function HistoryPanel({
         else out.push({ label, rows: [c] });
       });
     return out;
-  }, [items, query, filter]);
+  }, [items, query, filter, project]);
   const folderName = (id?: string | null) => folders.find((f) => f.id === id)?.name;
+  const countOf = (id: string) => (items || []).filter((c) => c.folder_id === id).length;
 
-  async function open(c: Conversation) {
+  async function openChat(c: Conversation) {
     try {
       setBusy(c.id);
       await openConversation(c.id, chat, context);
       onClose();
     } catch (e) {
-      messages.error(`Sohbet açılamadı: ${e instanceof Error ? e.message : e}`);
+      fail("Sohbet açılamadı")(e);
     } finally {
       setBusy("");
     }
@@ -198,7 +231,17 @@ function HistoryPanel({
       await brain(`conversations/${c.id}`, { method: "PATCH", body: { pinned: !c.pinned } });
       setItems((list) => (list || []).map((x) => (x.id === c.id ? { ...x, pinned: !c.pinned } : x)));
     } catch (e) {
-      messages.error(`Sabitlenemedi: ${e instanceof Error ? e.message : e}`);
+      fail("Sabitlenemedi")(e);
+    }
+  }
+  async function move(c: Conversation, folderId: string | null) {
+    setMoving("");
+    if ((c.folder_id ?? null) === folderId) return;
+    try {
+      await brain(`conversations/${c.id}`, { method: "PATCH", body: { folderId } });
+      setItems((list) => (list || []).map((x) => (x.id === c.id ? { ...x, folder_id: folderId } : x)));
+    } catch (e) {
+      fail("Taşınamadı")(e);
     }
   }
   async function remove(c: Conversation) {
@@ -208,27 +251,105 @@ function HistoryPanel({
       // An open tab of the deleted chat starts a new conversation with its next message
       for (const [session, id] of context.conversations) if (id === c.id) context.conversations.delete(session);
     } catch (e) {
-      messages.error(`Silinemedi: ${e instanceof Error ? e.message : e}`);
+      fail("Silinemedi")(e);
     } finally {
       setConfirm("");
     }
+  }
+  async function createProject(name: string) {
+    setNaming("");
+    try {
+      const created = await brain<Folder>("folders", { method: "POST", body: { name } });
+      setFolders((list) => [...list, created].sort((a, b) => a.name.localeCompare(b.name, "tr")));
+      setProject(created.id);
+    } catch (e) {
+      fail("Proje oluşturulamadı")(e);
+    }
+  }
+  async function renameProject(name: string) {
+    setNaming("");
+    if (!open || name === open.name) return;
+    try {
+      await brain(`folders/${open.id}`, { method: "PATCH", body: { name } });
+      setFolders((list) => list.map((f) => (f.id === open.id ? { ...f, name } : f)));
+    } catch (e) {
+      fail("Proje adı değiştirilemedi")(e);
+    }
+  }
+  async function deleteProject() {
+    if (!open) return;
+    try {
+      await brain(`folders/${open.id}`, { method: "DELETE" });
+      // its chats stay, without a project
+      setItems((list) => (list || []).map((x) => (x.folder_id === open.id ? { ...x, folder_id: null } : x)));
+      setFolders((list) => list.filter((f) => f.id !== open.id));
+      setProject(null);
+    } catch (e) {
+      fail("Proje silinemedi")(e);
+    } finally {
+      setConfirm("");
+    }
+  }
+  function newChatInProject() {
+    if (!open) return;
+    const session = chat.createSession(ChatAgentLocation.Panel, { focus: true });
+    session.title = `${open.name} · yeni sohbet`;
+    context.folders.set(session.id, open.id);
+    onClose();
   }
 
   return (
     <section className="chat-history" aria-label="Sohbet geçmişi">
       <header className="chat-history-head">
-        <strong>Sohbet geçmişi</strong>
-        <button className="chat-history-close" title="Kapat (Esc)" onClick={onClose}>
-          <span className="codicon codicon-close" aria-hidden="true" />
-        </button>
+        {open ? (
+          <div className="chat-project-title">
+            <button className="chat-history-close" title="Bütün sohbetler" onClick={() => { setProject(null); setNaming(""); setConfirm(""); }}>
+              <span className="codicon codicon-arrow-left" aria-hidden="true" />
+            </button>
+            <span className="codicon codicon-folder-opened" aria-hidden="true" />
+            {naming === "rename" ? (
+              <NameInput initial={open.name} onSave={(n) => void renameProject(n)} onCancel={() => setNaming("")} />
+            ) : (
+              <strong title={open.name}>{open.name}</strong>
+            )}
+          </div>
+        ) : (
+          <strong>Sohbet geçmişi</strong>
+        )}
+        <div className="chat-history-head-actions">
+          {open && naming !== "rename" && confirm !== `project:${open.id}` && (
+            <>
+              <button className="chat-history-close" title="Projeyi yeniden adlandır" onClick={() => setNaming("rename")}>
+                <span className="codicon codicon-edit" aria-hidden="true" />
+              </button>
+              <button className="chat-history-close" title="Projeyi sil" onClick={() => setConfirm(`project:${open.id}`)}>
+                <span className="codicon codicon-trash" aria-hidden="true" />
+              </button>
+            </>
+          )}
+          <button className="chat-history-close" title="Kapat (Esc)" onClick={onClose}>
+            <span className="codicon codicon-close" aria-hidden="true" />
+          </button>
+        </div>
       </header>
+      {open && confirm === `project:${open.id}` && (
+        <div className="chat-project-confirm">
+          <span>
+            &quot;{open.name}&quot; silinsin mi? Sohbetleri silinmez, projesiz kalır.
+          </span>
+          <button className="danger" onClick={() => void deleteProject()}>
+            Sil
+          </button>
+          <button onClick={() => setConfirm("")}>Vazgeç</button>
+        </div>
+      )}
       <div className="chat-history-tools">
         <label className="chat-history-search">
           <span className="codicon codicon-search" aria-hidden="true" />
           <input
             ref={search}
             value={query}
-            placeholder="Sohbetlerde ara…"
+            placeholder={open ? "Bu projede ara…" : "Sohbetlerde ara…"}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && onClose()}
           />
@@ -237,19 +358,58 @@ function HistoryPanel({
           <option value="all">Tümü</option>
           <option value="pinned">Sabitlenenler</option>
           <option value="files">Dosyalı</option>
-          {folders.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name}
-            </option>
-          ))}
         </select>
       </div>
       <div className="chat-history-list">
+        {open ? (
+          <button className="chat-project-new-chat" onClick={newChatInProject}>
+            <span className="codicon codicon-add" aria-hidden="true" />
+            Bu projede yeni sohbet
+          </button>
+        ) : (
+          !query.trim() && (
+            <div className="chat-projects">
+              <div className="chat-history-day chat-projects-head">
+                PROJELER
+                <button title="Yeni proje" onClick={() => setNaming("new")}>
+                  <span className="codicon codicon-new-folder" aria-hidden="true" /> Yeni proje
+                </button>
+              </div>
+              {naming === "new" && (
+                <div className="chat-project-row editing">
+                  <span className="codicon codicon-folder" aria-hidden="true" />
+                  <NameInput initial="" onSave={(n) => void createProject(n)} onCancel={() => setNaming("")} />
+                </div>
+              )}
+              {folders.map((f) => (
+                <div
+                  key={f.id}
+                  className="chat-project-row"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setProject(f.id)}
+                  onKeyDown={(e) => e.key === "Enter" && setProject(f.id)}
+                >
+                  <span className="codicon codicon-folder" aria-hidden="true" />
+                  <span className="chat-project-name">{f.name}</span>
+                  <span className="chat-project-count">{countOf(f.id) || f.conversation_count || 0}</span>
+                </div>
+              ))}
+              {!folders.length && naming !== "new" && (
+                <p className="chat-history-note small">Sohbetleri bir konu altında toplamak için proje oluşturun.</p>
+              )}
+            </div>
+          )
+        )}
         {error && <p className="chat-history-note error">{error}</p>}
         {!error && !items && <p className="chat-history-note">Yükleniyor…</p>}
         {items && !groups.length && (
           <p className="chat-history-note">
-            {items.length ? "Aramaya uyan sohbet yok." : "monX beyinde kayıtlı sohbetiniz yok."}
+            {open
+              ? "Bu projede henüz sohbet yok."
+              : items.length
+                ? "Aramaya uyan sohbet yok."
+                : "monX beyinde kayıtlı sohbetiniz yok."}
           </p>
         )}
         {groups.map((group) => (
@@ -261,8 +421,8 @@ function HistoryPanel({
                 className={`chat-history-item${c.id === active ? " active" : ""}`}
                 role="button"
                 tabIndex={0}
-                onClick={() => void open(c)}
-                onKeyDown={(e) => e.key === "Enter" && void open(c)}
+                onClick={() => void openChat(c)}
+                onKeyDown={(e) => e.key === "Enter" && void openChat(c)}
               >
                 <div className="chat-history-title">
                   {c.pinned && <span className="codicon codicon-pinned" aria-label="Sabit" />}
@@ -272,7 +432,11 @@ function HistoryPanel({
                   <span title={c.updated ? new Date(c.updated).toLocaleString("tr-TR") : undefined}>
                     {ago(c.updated || c.created)} · {timeLabel(c.updated || c.created)}
                   </span>
-                  {folderName(c.folder_id) && <span className="chat-history-tag">{folderName(c.folder_id)}</span>}
+                  {!project && folderName(c.folder_id) && (
+                    <span className="chat-history-tag">
+                      <span className="codicon codicon-folder" aria-hidden="true" /> {folderName(c.folder_id)}
+                    </span>
+                  )}
                   {(c.has_uploads || c.has_outputs) && (
                     <span className="chat-history-tag" title="Dosya eki ya da çıktı var">
                       <span className="codicon codicon-file" aria-hidden="true" /> dosya
@@ -280,7 +444,10 @@ function HistoryPanel({
                   )}
                   {busy === c.id && <span className="chat-history-tag">açılıyor…</span>}
                 </div>
-                <div className="chat-history-actions" onClick={(e) => e.stopPropagation()}>
+                <div
+                  className={`chat-history-actions${confirm === c.id || moving === c.id ? " open" : ""}`}
+                  onClick={(e) => e.stopPropagation()}
+                >
                   {confirm === c.id ? (
                     <>
                       <button className="danger" onClick={() => void remove(c)}>
@@ -288,10 +455,33 @@ function HistoryPanel({
                       </button>
                       <button onClick={() => setConfirm("")}>Vazgeç</button>
                     </>
+                  ) : moving === c.id ? (
+                    <select
+                      autoFocus
+                      value={c.folder_id ?? ""}
+                      onChange={(e) => void move(c, e.target.value || null)}
+                      onBlur={() => setMoving("")}
+                      onKeyDown={(e) => e.key === "Escape" && setMoving("")}
+                      title="Projeye taşı"
+                    >
+                      <option value="">Projesiz</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
                   ) : (
                     <>
                       <button title={c.pinned ? "Sabitlemeyi kaldır" : "Sabitle"} onClick={() => void pin(c)}>
                         <span className={`codicon codicon-${c.pinned ? "pinned" : "pin"}`} aria-hidden="true" />
+                      </button>
+                      <button
+                        title={folders.length ? "Projeye taşı" : "Önce bir proje oluşturun"}
+                        disabled={!folders.length}
+                        onClick={() => setMoving(c.id)}
+                      >
+                        <span className="codicon codicon-folder" aria-hidden="true" />
                       </button>
                       <button title="Sil" onClick={() => setConfirm(c.id)}>
                         <span className="codicon codicon-trash" aria-hidden="true" />

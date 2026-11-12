@@ -418,6 +418,15 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if (route.startsWith("/minra/folders/") && req.method === "DELETE") {
+        try {
+          const id = decodeURIComponent(route.slice("/minra/folders/".length));
+          json(res, 200, await minra.deleteFolder(id, AbortSignal.timeout(30000)));
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       // History panel: delete or pin one of the user's own conversations (the brain checks the owner)
       if (route.startsWith("/minra/conversations/") && req.method === "DELETE") {
         try {
@@ -518,6 +527,19 @@ export function createApi(env: ServerEnv, root: string) {
             chosenModels.set(user, id);
           }
           json(res, 200, { chosen: chosenModels.get(user) ?? null });
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
+      // Projects (the brain's folders of this user)
+      if ((route === "/minra/folders" && req.method === "POST") ||
+          (route.startsWith("/minra/folders/") && req.method === "PATCH")) {
+        try {
+          const signal = AbortSignal.timeout(30000);
+          json(res, 200, route === "/minra/folders"
+            ? await minra.createFolder(input, signal)
+            : await minra.renameFolder(decodeURIComponent(route.slice("/minra/folders/".length)), input, signal));
         } catch (e: any) {
           json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
         }

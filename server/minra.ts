@@ -51,6 +51,11 @@ const REASONS: Record<string, string> = {
   destination_error: "SAP'de monX beyin bağlantısı (SM59 YMONX_AI) bulunamadı.",
   upstream_unreachable: "SAP, monX beyne ulaşamadı.",
   unknown_system: "Bu SAP sistemi monX beyin kaydında yok.",
+  model_not_allowed: "Seçtiğiniz model artık kullanılamıyor; model menüsünden başka bir model seçin.",
+  folder_exists: "Bu adda bir projeniz zaten var.",
+  folder_limit: "En fazla 50 proje oluşturabilirsiniz.",
+  folder_name_invalid: "Proje adı geçersiz (1-60 karakter).",
+  folder_not_found: "Proje bulunamadı; listeyi yenileyin.",
 };
 
 export class MinraError extends Error {
@@ -67,7 +72,7 @@ function reason(status: number, text: string) {
   try {
     const body = JSON.parse(text);
     const detail = body?.detail ?? body?.error;
-    code = typeof detail === "string" ? detail : String(detail?.error || "");
+    code = typeof detail === "string" ? detail : String(detail?.code || detail?.error || "");
   } catch {}
   if (REASONS[code]) return REASONS[code];
   // Unknown refusals (e.g. an SAP ICF page) are shown verbatim so they can be diagnosed.
@@ -178,12 +183,39 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       await call(`/v1/conversations/${id}`, signal, undefined, true, undefined, "DELETE");
       return { deleted: true };
     },
-    /** Pins or unpins a conversation; pinned ones come first in the history. */
-    async pinConversation(id: unknown, input: { pinned?: unknown }, signal: AbortSignal) {
+    /** Pins / unpins a conversation or moves it to a project (folder_id null: out of any project). */
+    async pinConversation(id: unknown, input: { pinned?: unknown; folderId?: unknown }, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id))
         throw new MinraError("Geçersiz sohbet kimliği.", 400);
-      if (typeof input?.pinned !== "boolean") throw new MinraError("pinned true ya da false olmalı.", 400);
-      return call(`/v1/conversations/${id}`, signal, { pinned: input.pinned }, true, undefined, "PATCH");
+      const patch: Record<string, unknown> = {};
+      if (input?.pinned !== undefined) {
+        if (typeof input.pinned !== "boolean") throw new MinraError("pinned true ya da false olmalı.", 400);
+        patch.pinned = input.pinned;
+      }
+      if (input?.folderId !== undefined) {
+        if (input.folderId !== null && (typeof input.folderId !== "string" || !CONVERSATION.test(input.folderId)))
+          throw new MinraError("Geçersiz proje.", 400);
+        patch.folder_id = input.folderId;
+      }
+      if (!Object.keys(patch).length) throw new MinraError("Değişiklik yok.", 400);
+      return call(`/v1/conversations/${id}`, signal, patch, true, undefined, "PATCH");
+    },
+    /** Projects (the brain's folders, per user and system): create, rename, delete (chats stay, without project). */
+    async createFolder(input: { name?: unknown }, signal: AbortSignal) {
+      const name = typeof input?.name === "string" ? input.name.trim() : "";
+      if (!name || name.length > 60) throw new MinraError("Proje adı 1-60 karakter olmalı.", 400);
+      return call("/v1/folders", signal, { name });
+    },
+    async renameFolder(id: unknown, input: { name?: unknown }, signal: AbortSignal) {
+      if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz proje.", 400);
+      const name = typeof input?.name === "string" ? input.name.trim() : "";
+      if (!name || name.length > 60) throw new MinraError("Proje adı 1-60 karakter olmalı.", 400);
+      return call(`/v1/folders/${id}`, signal, { name }, true, undefined, "PATCH");
+    },
+    async deleteFolder(id: unknown, signal: AbortSignal) {
+      if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz proje.", 400);
+      await call(`/v1/folders/${id}`, signal, undefined, true, undefined, "DELETE");
+      return { deleted: true };
     },
     /**
      * Models the user may pick for their own chats (the brain portal's chat models) and the portal's active one,
@@ -203,8 +235,8 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     /** The user's chat folders (history filter). */
     folders: (signal: AbortSignal) => call("/v1/folders", signal),
     /** model: the user's own model (catalog id, from the model menu); none = the portal's active model. */
-    async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown }, signal: AbortSignal,
-      model?: string) {
+    async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown; folderId?: unknown },
+      signal: AbortSignal, model?: string) {
       if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000)
         throw new MinraError("Mesaj 1-4000 karakter olmalı.", 400);
       const conversation =
@@ -217,6 +249,10 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       return call("/v1/chat", signal, {
         message: input.message,
         conversation_id: conversation,
+        // a new chat started inside a project
+        ...(!conversation && typeof input.folderId === "string" && CONVERSATION.test(input.folderId)
+          ? { folder_id: input.folderId }
+          : {}),
         ...(attachments.length ? { attachments } : {}),
         ...(model ? { model } : {}),
       });

@@ -24,6 +24,9 @@ const SAP_USERS: Record<string, string> = { "sid-fa": "FA-0021", "sid-mc": "MCEL
 const sapCalls: { path: string; method: string; user: string; csrf?: string }[] = [];
 // Which model each chat request asked the brain for (none = the portal's active model)
 const chatModels: { user: string; model: string | null }[] = [];
+// What the brain received for projects (folders) and new chats
+const brainWrites: { user: string; method: string; path: string; body: any }[] = [];
+const FOLDER = "f".repeat(32);
 
 function fakeSap() {
   return vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -42,7 +45,16 @@ function fakeSap() {
       if (headers.get("x-csrf-token") !== `csrf-${user}`) return new Response("csrf", { status: 403 });
       return method === "DELETE"
         ? new Response(null, { status: 204 })
-        : new Response(JSON.stringify({ id: url.pathname.slice(-32), pinned: JSON.parse(String(init?.body)).pinned }), { status: 200 });
+        : new Response(JSON.stringify({ id: url.pathname.slice(-32), ...JSON.parse(String(init?.body)) }), { status: 200 });
+    }
+    if (url.pathname.includes("/v1/folders") && method !== "GET") {
+      if (headers.get("x-csrf-token") !== `csrf-${user}`) return new Response("csrf", { status: 403 });
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      brainWrites.push({ user, method, path: url.pathname.replace(/^.*\/v1/, "/v1"), body });
+      if (body?.name === "Var olan")
+        return new Response(JSON.stringify({ error: { code: "folder_exists" } }), { status: 409 });
+      if (method === "DELETE") return new Response(null, { status: 204 });
+      return new Response(JSON.stringify({ id: FOLDER, name: body?.name }), { status: method === "POST" ? 201 : 200 });
     }
     if (url.pathname.endsWith("/v1/models"))
       return new Response(JSON.stringify({ active: "nvidia", models: [
@@ -53,6 +65,7 @@ function fakeSap() {
     if (url.pathname.endsWith("/v1/chat")) {
       if (headers.get("x-csrf-token") !== `csrf-${user}`) return new Response("csrf", { status: 403 });
       chatModels.push({ user, model: JSON.parse(String(init?.body)).model ?? null });
+      brainWrites.push({ user, method, path: "/v1/chat", body: JSON.parse(String(init?.body)) });
       return new Response(JSON.stringify({ conversation_id: "0".repeat(32), reply: `merhaba ${user}` }), { status: 200 });
     }
     return new Response("{}", { status: 404 });
@@ -190,6 +203,33 @@ describe("each SAP user has their own monX Coder data", () => {
     expect((await call("FA", "PUT", "/minra/models", { model: null })).data).toEqual({ chosen: null });
     await call("FA", "POST", "/minra/chat", { message: "selam" });
     expect(chatModels.at(-1)).toEqual({ user: "FA-0021", model: null });
+  });
+
+  it("projects: create, rename, move a chat in and out, start a chat in one, delete", async () => {
+    vi.stubGlobal("fetch", fakeSap());
+    brainWrites.length = 0;
+    const chat = "c".repeat(32);
+    expect((await call("FA", "POST", "/minra/folders", { name: " ZSD raporları " })).data).toEqual({ id: FOLDER, name: "ZSD raporları" });
+    expect((await call("FA", "PATCH", `/minra/folders/${FOLDER}`, { name: "SD" })).data).toEqual({ id: FOLDER, name: "SD" });
+    expect((await call("FA", "PATCH", `/minra/conversations/${chat}`, { folderId: FOLDER })).data).toEqual({ id: chat, folder_id: FOLDER });
+    expect((await call("FA", "PATCH", `/minra/conversations/${chat}`, { folderId: null })).data).toEqual({ id: chat, folder_id: null });
+    await call("FA", "POST", "/minra/chat", { message: "yeni", folderId: FOLDER });
+    // a chat that already has a conversation keeps it; the project applies only to a new one
+    await call("FA", "POST", "/minra/chat", { message: "devam", conversationId: chat, folderId: FOLDER });
+    expect((await call("FA", "DELETE", `/minra/folders/${FOLDER}`)).data).toEqual({ deleted: true });
+    expect(brainWrites.map((w) => [w.method, w.path, w.body])).toEqual([
+      ["POST", "/v1/folders", { name: "ZSD raporları" }],
+      ["PATCH", `/v1/folders/${FOLDER}`, { name: "SD" }],
+      ["POST", "/v1/chat", { message: "yeni", folder_id: FOLDER }],
+      ["POST", "/v1/chat", { message: "devam", conversation_id: chat }],
+      ["DELETE", `/v1/folders/${FOLDER}`, null],
+    ]);
+    expect(brainWrites.every((w) => w.user === "FA-0021")).toBe(true);
+    // the brain's error code becomes a readable message; bad input never reaches the brain
+    expect((await call("FA", "POST", "/minra/folders", { name: "Var olan" })).data.error).toBe("Bu adda bir projeniz zaten var.");
+    expect((await call("FA", "POST", "/minra/folders", { name: "" })).status).toBe(400);
+    expect((await call("FA", "PATCH", `/minra/conversations/${chat}`, { folderId: "../x" })).status).toBe(400);
+    expect((await call("FA", "DELETE", "/minra/folders/..%2Fx")).status).toBe(400);
   });
 
   it("without a session nothing is listed and SAP is not called", async () => {

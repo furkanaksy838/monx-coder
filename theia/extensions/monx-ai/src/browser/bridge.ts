@@ -24,6 +24,8 @@ export class MonxCodeContext {
   promptSnapshot: Workspace | undefined;
   /** Theia chat session id → monX brain conversation id, so a reopened chat continues there. */
   readonly conversations = new Map<string, string>();
+  /** Theia chat session id → project (brain folder) a new chat starts in, until it has a conversation. */
+  readonly folders = new Map<string, string>();
   private readonly proposals = new Emitter<CodeProposal>();
   readonly onProposal = this.proposals.event;
   private readonly deletions = new Emitter<SapApproval & { id: string }>();
