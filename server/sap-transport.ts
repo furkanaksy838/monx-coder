@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { X509Certificate } from "node:crypto";
 import { request, type RequestOptions } from "node:https";
 import { checkServerIdentity, type PeerCertificate } from "node:tls";
+import { afterResponse, applyIdentity } from "./sap-session.ts";
 
 export function verifySapPeer(
   servername: string,
@@ -44,9 +45,13 @@ export async function sapResponse(
   const url = new URL(env.SAP_ODATA_METADATA_URL!);
   if (url.protocol !== "https:")
     throw new Error("SAP bağlantısı HTTPS olmalı.");
+  // The user's own SAP session (SSO) instead of the shared development credential
+  headers = applyIdentity(env, headers);
   if (!env.SAP_TLS_CERT_FILE && !env.SAP_TLS_SERVERNAME) {
     const response = await fetch(url, { headers, signal, redirect: "error", method: options.method || "GET", body: options.body });
-    return { status: response.status, text: await response.text(), headers: Object.fromEntries(response.headers.entries()), cookies: response.headers.getSetCookie() };
+    const cookies = response.headers.getSetCookie();
+    afterResponse(response.status, cookies);
+    return { status: response.status, text: await response.text(), headers: Object.fromEntries(response.headers.entries()), cookies };
   }
   if (!env.SAP_TLS_CERT_FILE || !env.SAP_TLS_SERVERNAME)
     throw new Error("SAP_TLS_CONFIG_INCOMPLETE");
@@ -70,14 +75,15 @@ export async function sapResponse(
           chunks.push(chunk);
         });
         res.on("error", reject);
-        res.on("end", () =>
+        res.on("end", () => {
+          afterResponse(res.statusCode || 0, res.headers["set-cookie"] || []);
           resolve({
             status: res.statusCode || 0,
             text: Buffer.concat(chunks).toString("utf8"),
             headers: Object.fromEntries(Object.entries(res.headers).filter(([, value]) => value !== undefined).map(([key, value]) => [key, Array.isArray(value) ? value.join(", ") : String(value)])),
             cookies: res.headers["set-cookie"] || [],
-          }),
-        );
+          });
+        });
       },
     );
     req.on("error", reject);

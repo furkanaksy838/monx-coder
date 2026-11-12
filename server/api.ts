@@ -12,6 +12,17 @@ import {
 } from "./sap-enhancement.ts";
 import { createMinraClient, MinraError } from "./minra.ts";
 import {
+  dropSession,
+  establish,
+  launchUrl,
+  requestCookies,
+  runWithSession,
+  sessionCookie,
+  sessionFor,
+  ssoEnabled,
+  type SapSession,
+} from "./sap-session.ts";
+import {
   applyProposal,
   languageFor,
   parseWorkspace,
@@ -210,7 +221,88 @@ export function createApi(env: ServerEnv, root: string) {
     }
     return JSON.parse(text || "{}");
   }
+  // Hosts this server answers on: loopback, plus the public HTTPS name(s) it is published under
+  // (MONX_PUBLIC_HOSTS, e.g. the Tailscale name), so SAP's launch page can send users here.
+  const publicHosts = (env.MONX_PUBLIC_HOSTS || "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  const allowedHost = (hostname: string) =>
+    ["127.0.0.1", "localhost", "[::1]"].includes(hostname) ||
+    publicHosts.includes(hostname.toLowerCase());
+  const secureCookie = (req: IncomingMessage) =>
+    ssoEnabled(env) || req.headers["x-forwarded-proto"] === "https";
+  const html = (res: ServerResponse, status: number, text: string) => {
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(`<!doctype html><meta charset="utf-8"><title>monX Coder</title>` +
+      `<body style="font-family:sans-serif;margin:3em"><h2>monX Coder</h2><p>${text}</p></body>`);
+  };
+  /** The user's session: our cookie, else SAP's domain-wide MYSAPSSO2 cookie (customer SSO). */
+  async function userSession(req: IncomingMessage, res: ServerResponse): Promise<SapSession | undefined> {
+    const own = sessionFor(req.headers.cookie);
+    if (own && !own.expired) return own;
+    if (own) dropSession(own);               // SAP ended it: a new ticket is needed (launch)
+    const ticket = requestCookies(req.headers.cookie).get("MYSAPSSO2");
+    if (!ticket || !ssoEnabled(env)) return undefined;
+    try {
+      const session = await establish(env, ticket, true, sapResponse, AbortSignal.timeout(20000));
+      res.setHeader("Set-Cookie", sessionCookie(session, secureCookie(req)));
+      return session;
+    } catch {
+      return undefined;
+    }
+  }
   return async function handle(
+    req: IncomingMessage,
+    res: ServerResponse,
+    next?: () => void,
+  ) {
+    const url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1"}`);
+    if (url.pathname === "/api/monx/runtime") {   // Theia's own route (process check), no SAP access
+      next?.();
+      return;
+    }
+    if (ssoEnabled(env) && allowedHost(url.hostname) && !url.pathname.startsWith("/api/monx") &&
+        req.method === "GET") {
+      // SAP's launch page sends the user here with a one-time ticket: open the session, drop the ticket
+      const ticket = url.searchParams.get("sso");
+      if (ticket) {
+        try {
+          const session = await establish(env, ticket, false, sapResponse, AbortSignal.timeout(20000));
+          url.searchParams.delete("sso");
+          res.writeHead(302, { Location: url.pathname + (url.search || ""), "Set-Cookie": sessionCookie(session, secureCookie(req)),
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+          res.end();
+        } catch {
+          html(res, 403, "SAP oturumu açılamadı. Lütfen monX Coder'ı Fiori'deki menüden yeniden açın.");
+        }
+        return;
+      }
+      if (url.pathname === "/" && !(await userSession(req, res))) {
+        const launch = launchUrl(env);
+        if (launch) {
+          res.writeHead(302, { Location: launch, "Cache-Control": "no-store" });
+          res.end();
+        } else html(res, 403, "SAP bağlantısı yapılandırılmamış.");
+        return;
+      }
+    }
+    let session: SapSession | undefined;
+    if (url.pathname.startsWith("/api/monx") && ssoEnabled(env)) {
+      session = await userSession(req, res);
+      if (url.pathname === "/api/monx/session" && req.method === "GET") {
+        json(res, session ? 200 : 401, session ? { user: session.user, sso: true } : { code: "sso_required", launch: launchUrl(env) });
+        return;
+      }
+      if (!session || session.expired) {
+        json(res, 401, { code: "sso_required", error: "SAP oturumu yok ya da süresi doldu. Sayfayı yenileyin.",
+          launch: launchUrl(env) });
+        return;
+      }
+    }
+    return runWithSession(session, () => inner(req, res, next));
+  };
+  async function inner(
     req: IncomingMessage,
     res: ServerResponse,
     next?: () => void,
@@ -224,7 +316,7 @@ export function createApi(env: ServerEnv, root: string) {
       return;
     }
     try {
-      if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
+      if (!allowedHost(url.hostname)) {
         json(res, 403, {
           error: "Yerel sunucu yalnız loopback üzerinden kullanılır.",
         });
@@ -487,5 +579,5 @@ export function createApi(env: ServerEnv, root: string) {
             : String(e.message || "İşlem tamamlanamadı.").slice(0, 500),
       });
     }
-  };
+  }
 }

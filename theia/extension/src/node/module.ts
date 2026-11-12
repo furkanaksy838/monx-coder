@@ -1,6 +1,9 @@
-import { ContainerModule, injectable } from "@theia/core/shared/inversify";
+import { ContainerModule, inject, injectable } from "@theia/core/shared/inversify";
 import type { Application } from "express";
-import { BackendApplicationContribution } from "@theia/core/lib/node/backend-application";
+import {
+  BackendApplicationContribution,
+  EarlyExpressMiddleware,
+} from "@theia/core/lib/node/backend-application";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { createApi } from "../../../../server/api";
@@ -8,12 +11,21 @@ import { serverEnvironment } from "../../../../server/environment";
 
 @injectable()
 class MonxBackend implements BackendApplicationContribution {
-  configure(app: Application): void {
+  @inject(EarlyExpressMiddleware)
+  protected readonly early!: EarlyExpressMiddleware;
+
+  // The monX API (and its SSO gate on "/") must run before Theia serves index.html and static files
+  initialize(): void {
     if (!process.env.MONX_PROJECT_ROOT)
       throw new Error(
         "MONX_PROJECT_ROOT gerekli; npm start komutuyla başlatın.",
       );
     const root = resolve(process.env.MONX_PROJECT_ROOT);
+    this.early.handlers.push(createApi(serverEnvironment(root, "development"), root));
+  }
+
+  configure(app: Application): void {
+    const root = resolve(process.env.MONX_PROJECT_ROOT!);
     app.get("/api/monx/runtime", (_req, res) =>
       res.json({
         framework: "Eclipse Theia",
@@ -37,7 +49,6 @@ class MonxBackend implements BackendApplicationContribution {
         sapWrites: false,
       }),
     );
-    app.use(createApi(serverEnvironment(root, "development"), root));
   }
 }
 export default new ContainerModule((bind) => {
