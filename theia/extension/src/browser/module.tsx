@@ -23,6 +23,7 @@ import { MonacoEditorProvider } from "@theia/monaco/lib/browser/monaco-editor-pr
 import * as monaco from "@theia/monaco-editor-core";
 import { ThemeProvider } from "@ui5/webcomponents-react/ThemeProvider";
 import { ThemeService } from "@theia/core/lib/browser/theming";
+import { MonacoThemingService } from "@theia/monaco/lib/browser/monaco-theming-service";
 import { startTheme } from "./coder-theme";
 import "@ui5/webcomponents/dist/Assets.js";
 import "@ui5/webcomponents-fiori/dist/Assets.js";
@@ -214,6 +215,7 @@ class MonxWidget extends ReactWidget {
   @inject(MessageService) protected readonly messages!: MessageService;
   @inject(ChatService) protected readonly chat!: ChatService;
   @inject(ThemeService) protected readonly themes!: ThemeService;
+  @inject(MonacoThemingService) protected readonly monacoThemes!: MonacoThemingService;
   @postConstruct()
   protected initialize(): void {
     this.id = MonxWidget.ID;
@@ -222,7 +224,7 @@ class MonxWidget extends ReactWidget {
     this.title.closable = false;
     this.addClass("monx-theia-host");
     // Theia, SAP UI5 and monX styles together; the user's choice from the chat panel's theme menu
-    startTheme(this.themes);
+    startTheme(this.themes, this.monacoThemes);
     if (
       !monaco.languages
         .getLanguages()

@@ -42,7 +42,7 @@ textarea:focus-visible {
   grid-template-rows: 80px minmax(0, 1fr);
   height: 100dvh;
   min-height: 640px;
-  background: white;
+  background: var(--mx-bg-ffffff);
   color: var(--text);
   font-family: var(--sapFontFamily, "72", Arial, sans-serif);
   font-size: 14px;
@@ -789,7 +789,7 @@ textarea:focus-visible {
   padding: 8px;
   border: 1px solid var(--mx-bd-7b91a8);
   border-radius: 5px;
-  background: white;
+  background: var(--mx-bg-ffffff);
   flex-shrink: 0;
 }
 .composer textarea {
@@ -799,7 +799,7 @@ textarea:focus-visible {
   border: 0;
   font-size: 13px;
   color: var(--mx-fg-1d2d3e);
-  background: white;
+  background: var(--mx-bg-ffffff);
 }
 .composer textarea::placeholder {
   color: var(--mx-fg-5b7997);
@@ -848,7 +848,7 @@ textarea:focus-visible {
   }
 }
 .bottom-panel {
-  background: white;
+  background: var(--mx-bg-ffffff);
   border-top: 5px solid var(--mx-bd-eaecee);
   height: 177px;
   min-height: 177px;
@@ -1013,7 +1013,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: white;
+  background: var(--mx-bg-ffffff);
   padding: 12px;
   border: 1px solid var(--mx-bd-d9d9d9);
   border-radius: 4px;

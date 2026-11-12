@@ -792,22 +792,37 @@ export function MonxChatPanel({
           </button>
           {popover === "theme" && (
             <div className="chat-popover chat-theme-menu" role="menu" aria-label="Coder teması">
-              <div className="chat-popover-label">monX Coder teması</div>
-              {CODER_THEMES.map((t) => (
+              {CODER_THEMES.map((t, i) => (
+                <React.Fragment key={t.id}>
+                {(i === 0 || CODER_THEMES[i - 1].group !== t.group) && (
+                  <div className="chat-popover-label">{t.group === "Temel" ? "monX Coder teması" : t.group}</div>
+                )}
                 <button
-                  key={t.id}
                   role="menuitemradio"
                   aria-checked={theme === t.id}
                   className={`chat-theme-option${theme === t.id ? " selected" : ""}`}
                   onClick={() => pickTheme(t.id)}
                 >
-                  <span className={`chat-theme-swatch swatch-${t.id}`} aria-hidden="true" />
+                  {t.swatch ? (
+                    // a palette shows its own colours: surface, side bar and three accents
+                    <span
+                      className="chat-theme-swatch"
+                      aria-hidden="true"
+                      style={{
+                        background: `linear-gradient(90deg, ${t.swatch[1]} 0 28%, ${t.swatch[0]} 28%)`,
+                        boxShadow: `inset -6px -6px 0 -3px ${t.swatch[2]}, inset -12px -6px 0 -3px ${t.swatch[3]}, inset -18px -6px 0 -3px ${t.swatch[4]}`,
+                      }}
+                    />
+                  ) : (
+                    <span className={`chat-theme-swatch swatch-${t.id}`} aria-hidden="true" />
+                  )}
                   <span className="chat-theme-text">
                     <strong>{t.label}</strong>
                     <small>{t.note}</small>
                   </span>
                   {theme === t.id && <span className="codicon codicon-check" aria-hidden="true" />}
                 </button>
+                </React.Fragment>
               ))}
               <p className="chat-popover-hint">Seçim SAP kullanıcınız için bu tarayıcıda saklanır.</p>
             </div>
