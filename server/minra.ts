@@ -131,10 +131,11 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     body?: unknown,
     retry = true,
     raw?: { data: Buffer; type: string },
-    method?: "PATCH" | "DELETE",
+    method?: "PATCH" | "DELETE" | "PUT",
+    extra: Record<string, string> = {},
   ): Promise<any> {
-    const headers: Record<string, string> = { Accept: "application/json", ...auth() };
-    let options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: string | Buffer } = {};
+    const headers: Record<string, string> = { Accept: "application/json", ...auth(), ...extra };
+    let options: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: string | Buffer } = {};
     if (body !== undefined || raw || method) {
       const { token, cookie } = await open(signal);
       Object.assign(headers, {
@@ -150,7 +151,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     const response = await sapResponse({ ...env, SAP_ODATA_METADATA_URL: target(path) }, headers, signal, options);
     if (response.status === 403 && /csrf/.test(response.text) && retry) {
       csrf.delete(csrfKey());
-      return call(path, signal, body, false, raw, method);
+      return call(path, signal, body, false, raw, method, extra);
     }
     if (response.status < 200 || response.status >= 300)
       throw new MinraError(reason(response.status, response.text), response.status);
@@ -183,6 +184,52 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         throw new MinraError("Geçersiz sohbet kimliği.", 400);
       if (typeof input?.pinned !== "boolean") throw new MinraError("pinned true ya da false olmalı.", 400);
       return call(`/v1/conversations/${id}`, signal, { pinned: input.pinned }, true, undefined, "PATCH");
+    },
+    /**
+     * The models of the monX brain portal and the active one. Only users the brain lets manage the
+     * installation (SAP YMONX admin roles) get the list; for everyone else editable is false.
+     */
+    async models(signal: AbortSignal) {
+      let providers: any[];
+      try {
+        providers = await call("/v1/admin/providers", signal);
+      } catch (e) {
+        if (e instanceof MinraError && (e.status === 401 || e.status === 403 || e.status === 404))
+          return { editable: false, active: null, options: [] };
+        throw e;
+      }
+      const config = await call("/v1/admin/config/install/models", signal);
+      return {
+        editable: config?.permissions?.edit === true,
+        active: config?.effective?.tasks?.chat?.primary?.provider ?? null,
+        options: (Array.isArray(providers) ? providers : []).map((p: any) => ({
+          id: String(p.id),
+          name: String(p.name || p.id),
+          model: String(p.models?.[0]?.id || ""),
+        })),
+      };
+    },
+    /**
+     * Makes a portal model the active one, exactly like the portal's "Aktif yap": the installation's
+     * chat model (config install/models). The brain checks the admin rights and the version.
+     */
+    async setModel(input: { provider?: unknown }, signal: AbortSignal) {
+      const id = input?.provider;
+      if (typeof id !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(id)) throw new MinraError("Geçersiz model.", 400);
+      const providers: any[] = await call("/v1/admin/providers", signal);
+      const provider = (Array.isArray(providers) ? providers : []).find((p: any) => p.id === id);
+      if (!provider) throw new MinraError("Bu model portalda yok.", 404);
+      const model = provider.models?.[0]?.id;
+      if (!model) throw new MinraError("Bu modelin portalda model adı tanımlı değil.", 400);
+      const config = await call("/v1/admin/config/install/models", signal);
+      if (config?.permissions?.edit !== true)
+        throw new MinraError("Aktif modeli değiştirme yetkiniz yok (SAP'de YMONX yönetici rolü gerekli).", 403);
+      const tasks = JSON.parse(JSON.stringify(config.effective.tasks));
+      tasks.chat = { ...tasks.chat, primary: { provider: id, model } };
+      await call("/v1/admin/config/install/models", signal,
+        { value: { tasks, canary: config.effective.canary ?? null }, reason: "monX Coder'dan aktif model seçildi" },
+        true, undefined, "PUT", { "If-Match": `"${Number(config.version) || 0}"` });
+      return { active: id };
     },
     /** The user's chat folders (history filter). */
     folders: (signal: AbortSignal) => call("/v1/folders", signal),

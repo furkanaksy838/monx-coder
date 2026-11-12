@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { WidgetManager } from "@theia/core/lib/browser/widget-manager";
 import { QuickInputService } from "@theia/core/lib/browser/quick-input/quick-input-service";
 import type { ThemeService } from "@theia/core/lib/browser/theming";
@@ -331,6 +332,101 @@ function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
+type Models = { editable: boolean; active: string | null; options: { id: string; name: string; model: string }[] };
+
+/**
+ * Model menu in the chat input. The models are the monX brain portal's; picking one makes it the
+ * portal's active model (like "Aktif yap"), for every user. Only YMONX installation admins can change
+ * it; for others the menu shows that the model is managed in the portal.
+ */
+function ModelPicker({ messages }: { messages: MessageService }) {
+  const [models, setModels] = useState<Models | null>(null);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState("");
+  const close = React.useCallback(() => setOpen(false), []);
+  const ref = useDismiss(open, close);
+  const load = () =>
+    brain<Models>("models")
+      .then(setModels)
+      .catch(() => setModels({ editable: false, active: null, options: [] }));
+  useEffect(() => {
+    void load();
+  }, []);
+  const active = models?.options.find((o) => o.id === models.active);
+  async function pick(id: string) {
+    if (id === models?.active) return setOpen(false);
+    try {
+      setSaving(id);
+      const response = await fetch("/api/monx/minra/models", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: id }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Model değiştirilemedi.");
+      setModels((m) => (m ? { ...m, active: body.active } : m));
+      setOpen(false);
+      messages.info(`Aktif model: ${models?.options.find((o) => o.id === id)?.name || id} (portalda da aktif).`);
+    } catch (e) {
+      messages.error(`Model değiştirilemedi: ${e instanceof Error ? e.message : e}`);
+      void load();
+    } finally {
+      setSaving("");
+    }
+  }
+  return (
+    <div className="monx-model-picker" ref={ref}>
+      <button
+        type="button"
+        className="monx-model-button"
+        title={models?.editable ? "Aktif model (monX portal)" : "Model monX portalında yönetilir"}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="codicon codicon-sparkle" aria-hidden="true" />
+        <span className="monx-model-name">{active?.name || "monX beyin"}</span>
+        <span className="codicon codicon-chevron-up" aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="monx-model-menu" role="menu" aria-label="Model">
+          {models?.editable ? (
+            <>
+              <div className="chat-popover-label">Portaldaki modeller</div>
+              {models.options.map((o) => (
+                <button
+                  key={o.id}
+                  role="menuitemradio"
+                  aria-checked={o.id === models.active}
+                  className={`monx-model-option${o.id === models.active ? " selected" : ""}`}
+                  disabled={!!saving}
+                  onClick={() => void pick(o.id)}
+                >
+                  <span className="monx-model-option-text">
+                    <strong>{o.name}</strong>
+                    {o.model && <small>{o.model}</small>}
+                  </span>
+                  {saving === o.id ? (
+                    <span className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
+                  ) : (
+                    o.id === models.active && <span className="codicon codicon-check" aria-hidden="true" />
+                  )}
+                </button>
+              ))}
+              <p className="chat-popover-hint">Seçim portaldaki aktif modeli değiştirir; herkes için geçerlidir.</p>
+            </>
+          ) : (
+            <p className="chat-popover-hint">
+              Yanıtlar monX beyinde aktif olan modelden gelir. Modeli değiştirmek için SAP&apos;de YMONX yönetici
+              rolü gerekir; modeller monX portalında yönetilir.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const QUICK_PROMPTS = [
   { label: "Sınıf oluştur", text: "Yeni bir ABAP sınıfı oluştur. Sınıf adı ve amacı: " },
   { label: "Kaynak kodu oku", text: "Şu programın kaynak kodunu oku ve ne yaptığını özetle: " },
@@ -379,6 +475,27 @@ export function MonxChatPanel({
   // Paperclip = the computer's files, microphone = dictation; both live in Theia's chat input.
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => (body.current ? enhanceChatInput(body.current, widgets, context, messages) : undefined), [widgets, context, messages]);
+  // The model menu lives in Theia's chat input (left of its options); Theia re-renders it, so it is put back.
+  const [modelHost] = useState(() => {
+    const el = document.createElement("span");
+    el.className = "monx-model-host";
+    return el;
+  });
+  useEffect(() => {
+    const host = body.current;
+    if (!host) return;
+    const place = () => {
+      const left = host.querySelector(".theia-ChatInputOptions-left");
+      if (left && modelHost.parentElement !== left) left.prepend(modelHost);
+    };
+    const observer = new MutationObserver(place);
+    observer.observe(host, { childList: true, subtree: true });
+    place();
+    return () => {
+      observer.disconnect();
+      modelHost.remove();
+    };
+  }, [modelHost]);
   const pickTheme = (id: CoderTheme) => {
     applyTheme(id, themes);
     setThemeChoice(id);
@@ -482,12 +599,13 @@ export function MonxChatPanel({
             </div>
           )}
         </div>
-        <span className="chat-model" title="Yanıtlar SAP üzerinden monX beyinden gelir; model beyin portalında seçilir">
+        <span className="chat-model" title="Yanıtlar SAP üzerinden monX beyinden gelir; model, giriş kutusundaki menüden ya da portaldan seçilir">
           monX beyin
         </span>
       </div>
       <div className="chat-body" ref={body}>
         <TheiaChatSlot manager={widgets} />
+        {createPortal(<ModelPicker messages={messages} />, modelHost)}
         {history && (
           <HistoryPanel chat={chat} context={context} messages={messages} onClose={() => setHistory(false)} />
         )}

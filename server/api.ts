@@ -397,6 +397,14 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if (route === "/minra/models" && req.method === "GET") {
+        try {
+          json(res, 200, await minra.models(AbortSignal.timeout(30000)));
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       if (route === "/minra/folders" && req.method === "GET") {
         try {
           json(res, 200, await minra.folders(AbortSignal.timeout(30000)));
@@ -492,6 +500,17 @@ export function createApi(env: ServerEnv, root: string) {
       const input = await body(req, route === "/minra/files" ? 15_000_000 : 2_500_000);
       // Only the user's explicit "SAP'ye kaydet" confirmation reaches this route;
       // the AI tools have no path to it.
+      // Model menu: the portal's active model (admins only; the brain decides)
+      if (route === "/minra/models" && req.method === "PUT") {
+        try {
+          const result = await minra.setModel(input, AbortSignal.timeout(30000));
+          console.log(`[monx] /minra/models active ${result.active}`);
+          json(res, 200, result);
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       if (route.startsWith("/minra/conversations/") && req.method === "PATCH") {
         try {
           const id = decodeURIComponent(route.slice("/minra/conversations/".length));

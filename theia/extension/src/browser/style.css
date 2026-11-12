@@ -569,3 +569,93 @@ button.chat-system:hover,
   background: var(--mx-bg-aa0808);
   color: var(--mx-fg-ffffff);
 }
+
+/* ---- Model menu in the chat input ---- */
+.monx-model-host {
+  display: inline-flex;
+  margin-right: 4px;
+}
+.monx-model-picker {
+  position: relative;
+}
+.monx-model-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 170px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--mx-bd-d9dfe4);
+  border-radius: 11px;
+  background: var(--mx-bg-f5f6f7);
+  color: var(--mx-fg-475e75);
+  font-size: 11px;
+  cursor: pointer;
+}
+.monx-model-button:hover {
+  border-color: var(--mx-bd-b8cde3);
+}
+.monx-model-button .codicon {
+  font-size: 11px;
+}
+.monx-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.monx-model-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: 250px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--mx-bd-d9dfe4);
+  border-radius: 8px;
+  background: var(--mx-bg-ffffff);
+  color: var(--mx-fg-1d2d3e);
+  box-shadow: 0 6px 18px var(--mx-bd-1d2d3e30);
+  font-size: 12px;
+}
+.monx-model-menu .chat-popover-label {
+  margin: 0 0 4px 4px;
+}
+.monx-model-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.monx-model-option:hover:not(:disabled) {
+  background: var(--mx-bg-f5f6f7);
+}
+.monx-model-option.selected {
+  background: var(--mx-bg-eef4fb);
+}
+.monx-model-option .codicon {
+  margin-left: auto;
+  color: var(--mx-fg-0070f2);
+}
+.monx-model-option-text {
+  display: grid;
+  min-width: 0;
+}
+.monx-model-option-text small {
+  overflow: hidden;
+  color: var(--mx-fg-556b82);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.monx-model-menu .chat-popover-hint {
+  margin: 6px 4px 0;
+  line-height: 1.4;
+}
