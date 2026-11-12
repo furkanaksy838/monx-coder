@@ -555,9 +555,14 @@ export function createApi(env: ServerEnv, root: string) {
         return;
       }
       if (route === "/sap/check" && req.method === "POST") {
+        const started = Date.now();
         try {
-          json(res, 200, await repository.syntaxCheck(input, AbortSignal.timeout(60000)));
+          const result = await repository.syntaxCheck(input, AbortSignal.timeout(60000));
+          // Outcome only: no source in the log
+          console.log(`[monx] /sap/check ok ${Array.isArray(result) ? result.length : "?"} mesaj ${Date.now() - started} ms`);
+          json(res, 200, result);
         } catch (e: any) {
+          console.log(`[monx] /sap/check failed: ${String(e?.message || e).slice(0, 200)} ${Date.now() - started} ms`);
           json(res, 502, { error: e?.message || "SAP sözdizimi kontrolü çalışmadı." });
         }
         return;
