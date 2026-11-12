@@ -232,6 +232,66 @@ const MAINTENANCE: Record<string, string> = { X: "Display/Maintenance Allowed", 
 const BUFFERING: Record<string, string> = { N: "Buffering not allowed", A: "Buffering allowed but switched off", X: "Buffering switched on" };
 const sortBy = <T>(rows: T[], key: (row: T) => string | number) =>
   [...rows].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+export type TransportInfo = {
+  /** Package of the object; a local package ($TMP ...) records nothing. */
+  package: string;
+  local: boolean;
+  /** The open request the object is already locked in: changes go there without asking (SE38 / ADT). */
+  locked?: { request: string; text: string; owner: string; tasks: { task: string; owner: string }[] };
+  /** The user's modifiable requests to choose from when the object is not locked yet. */
+  requests: { request: string; text: string; owner: string }[];
+  messages: string[];
+};
+
+/** ADT's transport check (what Eclipse asks before saving): package, recording, lock and the user's requests. */
+export function parseTransportCheck(xml: string): TransportInfo {
+  const parsed = new XMLParser({ ignoreAttributes: true, removeNSPrefix: true, parseTagValue: false }).parse(xml);
+  const data = parsed?.abap?.values?.DATA ?? {};
+  const list = (v: any): any[] => (v === undefined || v === "" ? [] : Array.isArray(v) ? v : [v]);
+  const text = (v: any) => (typeof v === "string" ? v : v === undefined || v === null ? "" : String(v));
+  const headers = (node: any): any[] => {
+    // REQ_HEADER nodes anywhere below node (the REQUESTS layout differs slightly between releases)
+    const out: any[] = [];
+    const walk = (n: any) => {
+      if (!n || typeof n !== "object") return;
+      for (const [k, v] of Object.entries(n)) {
+        if (k === "REQ_HEADER") out.push(...list(v));
+        else list(v).forEach(walk);
+      }
+    };
+    walk(node);
+    return out;
+  };
+  const pkg = text(data.DEVCLASS || data.TADIRDEVC);
+  const lock = list(data.LOCKS?.CTS_OBJECT_LOCK)[0];
+  const holder = lock?.LOCK_HOLDER;
+  const head = holder?.REQ_HEADER;
+  const seen = new Set<string>();
+  return {
+    package: pkg,
+    local: text(data.KORRFLAG) !== "X" || pkg.startsWith("$"),
+    ...(head?.TRKORR
+      ? {
+          locked: {
+            request: text(head.TRKORR),
+            text: text(head.AS4TEXT),
+            owner: text(head.AS4USER),
+            tasks: list(holder?.TASK_HEADERS?.CTS_TASK_HEADER).map((t: any) => ({
+              task: text(t.TRKORR),
+              owner: text(t.AS4USER),
+            })),
+          },
+        }
+      : {}),
+    requests: headers(data.REQUESTS)
+      .map((h: any) => ({ request: text(h.TRKORR), text: text(h.AS4TEXT), owner: text(h.AS4USER) }))
+      .filter((r) => /^[A-Z0-9]{3}K\d{6}$/.test(r.request) && !seen.has(r.request) && seen.add(r.request)),
+    messages: list(data.MESSAGES?.CTS_MESSAGE ?? data.MESSAGES?.item)
+      .map((m: any) => text(m.TEXT || m.text))
+      .filter(Boolean),
+  };
+}
+
 export function parseUsageReferences(xml: string): { name: string; type: string }[] {
   const seen = new Set<string>();
   const rows: { name: string; type: string }[] = [];
@@ -1029,9 +1089,80 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       return true;
     });
   }
+  /** POST to an ADT service in the request's SAP session (CSRF token first). */
+  async function adtPost(path: string, query: Record<string, string>, headers: Record<string, string>, body: string,
+    signal: AbortSignal) {
+    const configured = new URL(env.SAP_ODATA_METADATA_URL!);
+    const client = configured.searchParams.get("sap-client") || "100";
+    const auth: Record<string, string> =
+      env.SAP_USER && env.SAP_PASSWORD
+        ? { Authorization: `Basic ${Buffer.from(`${env.SAP_USER}:${env.SAP_PASSWORD}`).toString("base64")}` }
+        : {};
+    const discovery = sameSapTarget("/sap/bc/adt/discovery", configured);
+    discovery.searchParams.set("sap-client", client);
+    const head = await sapResponse(
+      { ...env, SAP_ODATA_METADATA_URL: discovery.href },
+      { Accept: "application/atomsvc+xml", "X-CSRF-Token": "Fetch", ...auth },
+      signal,
+    );
+    const token = head.headers["x-csrf-token"];
+    if (head.status !== 200 || !token) throw new Error("SAP ADT oturumu açılamadı.");
+    const target = sameSapTarget(path, configured);
+    target.searchParams.set("sap-client", client);
+    for (const [k, v] of Object.entries(query)) target.searchParams.set(k, v);
+    return sapResponse(
+      { ...env, SAP_ODATA_METADATA_URL: target.href },
+      { ...headers, "X-CSRF-Token": token, Cookie: head.cookies.map((c: string) => c.split(";")[0]).join("; "), ...auth },
+      signal,
+      { method: "POST", body },
+    );
+  }
+  /** Program source address (ADT) of a program: what the transport services are asked about. */
+  function programSource(uri: unknown) {
+    const path = sameSapTarget(String(uri || ""), new URL(env.SAP_ODATA_METADATA_URL!)).pathname;
+    if (!/^\/sap\/bc\/adt\/programs\/programs\/[a-z0-9_%]+\/source\/main$/i.test(path))
+      throw new Error("Request bilgisi yalnız programlar için alınır.");
+    return path;
+  }
+  const TRANSPORT_CHECK = "application/vnd.sap.as+xml; charset=UTF-8; dataname=com.sap.adt.transport.service.checkData";
+  const xmlText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  /** The request of a program as Eclipse ADT sees it: locked in one, local, or the user's requests to pick. */
+  async function transportInfo(uri: unknown, signal: AbortSignal): Promise<TransportInfo> {
+    const source = programSource(uri);
+    const body =
+      '<?xml version="1.0" encoding="UTF-8"?><asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values><DATA>' +
+      `<PGMID/><OBJECT/><OBJECTNAME/><DEVCLASS/><SUPER_PACKAGE/><OPERATION>I</OPERATION><URI>${xmlText(source)}</URI>` +
+      "</DATA></asx:values></asx:abap>";
+    const response = await adtPost("/sap/bc/adt/cts/transportchecks", {},
+      { Accept: TRANSPORT_CHECK, "Content-Type": TRANSPORT_CHECK }, body, signal);
+    if (response.status !== 200) throw new Error(`SAP request bilgisi okunamadı (HTTP ${response.status}).`);
+    return parseTransportCheck(response.text);
+  }
+  /** A new Workbench request for the object's package (ADT's "Create a new request"); returns its number. */
+  async function createTransport(input: { uri?: unknown; text?: unknown }, signal: AbortSignal) {
+    const source = programSource(input.uri);
+    const text = typeof input.text === "string" ? input.text.trim() : "";
+    if (!text || text.length > 60) throw new Error("Request açıklaması 1-60 karakter olmalı.");
+    const info = await transportInfo(source, signal);
+    if (info.local) throw new Error("Bu program yerel bir pakette; request gerekmez.");
+    if (info.locked) throw new Error(`Program zaten ${info.locked.request} request'inde kilitli.`);
+    const body =
+      '<?xml version="1.0" encoding="ASCII"?><asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values><DATA>' +
+      `<OPERATION>I</OPERATION><DEVCLASS>${xmlText(info.package)}</DEVCLASS><REQUEST_TEXT>${xmlText(text)}</REQUEST_TEXT>` +
+      `<REF>${xmlText(source)}</REF></DATA></asx:values></asx:abap>`;
+    const response = await adtPost("/sap/bc/adt/cts/transports", {},
+      { Accept: "text/plain", "Content-Type": "application/vnd.sap.as+xml; charset=UTF-8; dataname=com.sap.adt.CreateCorrectionRequest" },
+      body, signal);
+    const request = response.text.match(/([A-Z0-9]{3}K\d{6})/)?.[1];
+    if (response.status >= 300 || !request)
+      throw new Error(`SAP yeni request oluşturmadı (HTTP ${response.status}).`);
+    return { request };
+  }
   return {
     whereUsed,
     syntaxCheck,
+    transportInfo,
+    createTransport,
     async search(query: string, type: string, signal: AbortSignal) {
       // "DEVC:<package>" lists a package's contents, as SE80 does on a package.
       const inPackage = type.startsWith("DEVC:") ? type.slice(5).toUpperCase() : "";

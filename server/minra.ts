@@ -23,10 +23,10 @@ const SOURCE_ERRORS: Record<string, string> = {
   not_found: "Program SAP'de bulunamadı.",
   type_not_supported: "Bu program tipi henüz yazılamıyor (yalnız çalıştırılabilir program, modül havuzu, alt program havuzu).",
   system_program: "Sistem ya da üretilmiş programlar değiştirilmez.",
-  transport_required: "Paket transport istiyor; transport numarası girin.",
+  transport_required: "Paket transport istiyor; bir request seçin.",
   transport_not_modifiable: "Transport yok ya da serbest bırakılmış.",
   customizing_request: "Bu bir Customizing transportu; program için Workbench transportu gerekir.",
-  locked_in_other_request: "Program başka bir transportta kilitli.",
+  locked_in_other_request: "Program başka bir request'te kilitli; o request ile kaydedin.",
   locked_or_not_permitted: "Program kilitli (başka biri düzenliyor olabilir) ya da değiştirilemez.",
   statement_not_allowed: "Kodda izin verilmeyen bir komut var.",
   line_too_long: "Bir satır 255 karakteri aşıyor.",
@@ -305,11 +305,12 @@ export function createMinraClient(env: Record<string, string | undefined>) {
      * Only the user's "SAP'ye yaz" confirmation reaches this.
      */
     /** SE38's Save: the source goes to SAP as the inactive version, also with syntax errors. */
-    async saveSource(input: { name: unknown; source: unknown }, signal: AbortSignal) {
-      const body = sourceBody(input.name, input.source, "");
+    async saveSource(input: { name: unknown; source: unknown; transport?: unknown }, signal: AbortSignal) {
+      // The request records the change like SE38's Save (YCL_MONX_HTTP puts it in the user's task)
+      const body = sourceBody(input.name, input.source, input.transport ?? "");
       const saved = await step("/v1/dev/source/save", body, signal);
       if (!saved?.ok) throw refused(saved);
-      return { saved: true };
+      return { saved: true, transport: String(saved.transport || ""), task: String(saved.task || "") };
     },
     /**
      * SE38's Activate: YCL_MONX_DEV writes the active version after all its gates (syntax, transport,

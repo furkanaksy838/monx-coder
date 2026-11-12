@@ -116,6 +116,29 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       return result;
     },
     saveSapSource: (input, signal) => sourceCall("save", input, signal, "Kod SAP'ye kaydedilemedi."),
+    sapTransportInfo: async (uri, signal) => {
+      const response = await fetch(`${base}/sap/transport?${new URLSearchParams({ uri })}`, {
+        signal,
+        credentials: "same-origin",
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.local !== "boolean" || !Array.isArray(result.requests))
+        throw new Error(result.error || "Request bilgisi okunamadı.");
+      return result;
+    },
+    createSapTransport: async (input, signal) => {
+      const response = await fetch(`${base}/sap/transport`, {
+        method: "POST",
+        signal,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const result = await response.json();
+      if (!response.ok || !/^[A-Z0-9]{3}K\d{6}$/.test(String(result.request)))
+        throw new Error(result.error || "Request oluşturulamadı.");
+      return result;
+    },
     activateSapSource: (input, signal) => sourceCall("activate", input, signal, "Program aktive edilemedi."),
     approveSapProposal: async (input, signal) => {
       const response = await fetch(`${base}/minra/approve`, {

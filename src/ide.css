@@ -1117,3 +1117,64 @@ body.monx-resizing .monaco-editor {
     display: none;
   }
 }
+
+/* The program's request next to the save state, and the request choice */
+.object-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 320px;
+  margin-left: 8px;
+  padding: 1px 8px;
+  overflow: hidden;
+  border: 1px solid var(--mx-bd-d9dfe4);
+  border-radius: 10px;
+  color: var(--mx-fg-556b82);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.object-transport.locked {
+  border-color: var(--mx-bd-b8cde3);
+  background: var(--mx-bg-eef4fb);
+  color: var(--mx-fg-0070f2);
+}
+.object-transport ui5-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.transport-choices {
+  display: grid;
+  gap: 6px;
+  max-height: 280px;
+  overflow: auto;
+}
+.transport-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--mx-bd-d9dfe4);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.transport-choice.picked {
+  border-color: var(--mx-bd-0070f2);
+  background: var(--mx-bg-eef4fb);
+}
+.transport-choice span {
+  display: grid;
+}
+.transport-choice small {
+  color: var(--mx-fg-556b82);
+}
+.transport-new-text {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--mx-bd-d9dfe4);
+  border-radius: 6px;
+  background: var(--mx-bg-ffffff);
+  color: var(--mx-fg-1d2d3e);
+}

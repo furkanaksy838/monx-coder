@@ -136,8 +136,16 @@ export interface DeveloperServices {
     input: { token: string; sha256: string; transport: string },
     signal: AbortSignal,
   ) => Promise<{ answer: string }>;
-  /** SE38's Save: the user's source of an existing program goes to SAP as the inactive version. */
-  saveSapSource?: (input: { name: string; source: string }, signal: AbortSignal) => Promise<{ saved: boolean }>;
+  /** SE38's Save: the user's source of an existing program goes to SAP as the inactive version,
+   *  recorded in the request (empty for a local package). */
+  saveSapSource?: (
+    input: { name: string; source: string; transport?: string },
+    signal: AbortSignal,
+  ) => Promise<{ saved: boolean; transport?: string; task?: string }>;
+  /** The program's request as Eclipse ADT sees it (ADT transport check). */
+  sapTransportInfo?: (uri: string, signal: AbortSignal) => Promise<TransportInfo>;
+  /** A new Workbench request for the program's package. */
+  createSapTransport?: (input: { uri: string; text: string }, signal: AbortSignal) => Promise<{ request: string }>;
   /** SE38's Activate, through YCL_MONX_DEV's gates; the inactive version goes. User-confirmed only. */
   activateSapSource?: (
     input: { name: string; source: string; transport: string },
@@ -204,6 +212,14 @@ export interface DeveloperProps {
   onAskAssistant?: (text: string) => void;
   /** A monX brain deletion draft (no source to diff): goes straight to the approval dialog. */
   incomingDeletion?: SapApproval & { id: string };
+}
+/** Request (transport) of an object: local, locked in an open request, or to be chosen. */
+export interface TransportInfo {
+  package: string;
+  local: boolean;
+  locked?: { request: string; text: string; owner: string; tasks: { task: string; owner: string }[] };
+  requests: { request: string; text: string; owner: string }[];
+  messages: string[];
 }
 export interface EditorSlotProps {
   path: string;

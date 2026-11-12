@@ -345,6 +345,15 @@ export function createApi(env: ServerEnv, root: string) {
         json(res, 200, { user: currentUser(env), sso: false });
         return;
       }
+      // Request (transport) of a program, as Eclipse ADT shows it
+      if (route === "/sap/transport" && req.method === "GET") {
+        try {
+          json(res, 200, await repository.transportInfo(url.searchParams.get("uri") || "", AbortSignal.timeout(30000)));
+        } catch (e: any) {
+          json(res, 502, { error: e?.message || "Request bilgisi okunamadı." });
+        }
+        return;
+      }
       if (route === "/sap/where-used" && req.method === "GET") {
         try {
           json(
@@ -553,6 +562,16 @@ export function createApi(env: ServerEnv, root: string) {
           json(res, 200, await minra.pinConversation(id, input, AbortSignal.timeout(30000)));
         } catch (e: any) {
           json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
+      if (route === "/sap/transport" && req.method === "POST") {
+        try {
+          const result = await repository.createTransport(input, AbortSignal.timeout(60000));
+          console.log(`[monx] /sap/transport created ${result.request}`);
+          json(res, 200, result);
+        } catch (e: any) {
+          json(res, 502, { error: e?.message || "Request oluşturulamadı." });
         }
         return;
       }

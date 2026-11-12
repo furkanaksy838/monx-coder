@@ -3,6 +3,7 @@ import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
 import { scopedKey } from "./user-scope";
+import type { TransportInfo } from "./contracts";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import {
   applyProposal,
@@ -62,6 +63,7 @@ type Dialog =
   | "discard"
   | "sapApprove"
   | "syntaxWarning"
+  | "sapTransport"
   | null;
 type LogEntry = {
   id: string;
@@ -198,6 +200,11 @@ export function MonxDeveloper({
   const [notice, setNotice] = useState(initial.current.warning || "");
   const [search, setSearch] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
+  /** The open program's request, read from SAP (as Eclipse ADT shows it). */
+  const [trInfo, setTrInfo] = useState<{ uri: string; info?: TransportInfo; error?: string } | null>(null);
+  /** Request choice for a program that is not locked in a request yet. */
+  const [trChoice, setTrChoice] = useState<{ info: TransportInfo; action: string; picked: string; text: string } | null>(null);
+  const trThen = useRef<((transport: string) => void) | null>(null);
   const [dialogError, setDialogError] = useState("");
   const [dialogName, setDialogName] = useState("");
   const [releaseNote, setReleaseNote] = useState("");
@@ -390,23 +397,39 @@ export function MonxDeveloper({
       saveAndActivate();
     });
   }
-  /** The transport last used per package; asked once, then Kaydet reuses it. */
-  const TRANSPORTS_KEY = scopedKey("monx.transports");
-  const rememberedTransport = (pkg: string): string => {
-    try {
-      return JSON.parse(localStorage.getItem(TRANSPORTS_KEY) || "{}")[pkg] || "";
-    } catch {
-      return "";
-    }
-  };
-  const rememberTransport = (pkg: string, value: string) => {
-    try {
-      const all = JSON.parse(localStorage.getItem(TRANSPORTS_KEY) || "{}");
-      if (value) all[pkg] = value;
-      else delete all[pkg];
-      localStorage.setItem(TRANSPORTS_KEY, JSON.stringify(all));
-    } catch {}
-  };
+  /** The request of the open program, as Eclipse ADT shows it; refreshed after every write. */
+  const trUri = isProgram ? String(sapMeta?.sourceUri || "") : "";
+  function loadTransport(signal?: AbortSignal) {
+    if (!trUri || !services.sapTransportInfo) return void setTrInfo(null);
+    const uri = trUri;
+    services
+      .sapTransportInfo(uri, signal ?? AbortSignal.timeout(30000))
+      .then((info) => setTrInfo({ uri, info }))
+      .catch((e) => !signal?.aborted && setTrInfo({ uri, error: errorText(e) }));
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    loadTransport(controller.signal);
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trUri]);
+  /**
+   * The request a write goes to, decided as in SE38 / Eclipse ADT: a local package takes none, an object
+   * locked in an open request keeps that request (no question), otherwise the user picks one of his
+   * requests or creates a new one, once; from then on the object is locked in it.
+   */
+  function withTransport(action: string, then: (transport: string) => void) {
+    if (!trUri || !services.sapTransportInfo) return then("");
+    void run("Request kontrolü", (signal) => services.sapTransportInfo!(trUri, signal), (info) => {
+      setTrInfo({ uri: trUri, info });
+      if (info.local) return then("");
+      if (info.locked) return then(info.locked.request);
+      trThen.current = then;
+      setTrChoice({ info, action, picked: info.requests[0]?.request || "NEW", text: "" });
+      setDialogError("");
+      setDialog("sapTransport");
+    });
+  }
   /** Kaydet without syntax errors: saved and activated in one step (SE38's Activate). */
   function saveAndActivate() {
     const draft = {
@@ -414,12 +437,7 @@ export function MonxDeveloper({
       package: String(sapMeta.packageName || ""),
       path: source.path,
     };
-    const known = draft.package.startsWith("$") ? "" : rememberedTransport(draft.package);
-    if (known || draft.package.startsWith("$")) return void activate(draft, known);
-    setApproving({ token: "", sha256: "", kind: "source", title: String(sapMeta.description || ""), ...draft });
-    setTransport("");
-    setDialogError("");
-    setDialog("sapApprove");
+    withTransport("Kaydet ve aktive et", (target) => activate(draft, target));
   }
   function activate(draft: { name: string; package: string; path: string }, target: string) {
     const file = wsRef.current.files.find((f) => f.path === draft.path);
@@ -427,14 +445,10 @@ export function MonxDeveloper({
     void run(
       "Kaydet ve aktive et",
       (signal) =>
-        services.activateSapSource!({ name: draft.name, source: file.content, transport: target }, signal).catch((e) => {
-          // A released or wrong transport is asked again next time.
-          if (/transport|görev/i.test(String(e?.message))) rememberTransport(draft.package, "");
-          throw e;
-        }),
+        services.activateSapSource!({ name: draft.name, source: file.content, transport: target }, signal),
       (result) => {
         setDialog(null);
-        if (target) rememberTransport(draft.package, target);
+        loadTransport();
         log(`SAP: ${draft.name} kaydedildi ve aktive edildi${result.task ? ` · görev ${result.task}` : ""}.`, "success");
         // The editor now matches SAP's active version; the working copy is saved once this has finished.
         setDirty(false);
@@ -472,16 +486,19 @@ export function MonxDeveloper({
     if (services.activateSapSource && isProgram && dirty && !withErrors && !inactive) return void saveAndActivate();
     if (services.saveSapSource && isProgram && dirty) {
       const file = current.files.find((f) => f.path === source.path) ?? source;
-      void run(
+      withTransport("Kaydet", (target) => void run(
         "SAP'ye kaydetme",
-        (signal) => services.saveSapSource!({ name: String(meta.name || current.name), source: file.content }, signal),
-        () => {
+        (signal) =>
+          services.saveSapSource!({ name: String(meta.name || current.name), source: file.content, transport: target }, signal),
+        (result) => {
           setDirty(false);
-          setPublished(withErrors ? "SAP'ye kaydedildi · inaktif · sözdizimi hatalı" : "SAP'ye kaydedildi · inaktif");
-          log(`SAP: ${current.name} inaktif kaydedildi; aktive etmek için Aktive et (Ctrl+F3).`, "success");
+          loadTransport();
+          const tr = result.transport ? ` · ${result.transport}` : "";
+          setPublished(withErrors ? `SAP'ye kaydedildi · inaktif · sözdizimi hatalı${tr}` : `SAP'ye kaydedildi · inaktif${tr}`);
+          log(`SAP: ${current.name} inaktif kaydedildi${result.transport ? ` (request ${result.transport})` : ""}; aktive etmek için Aktive et (Ctrl+F3).`, "success");
           window.setTimeout(save, 0);
         },
-      );
+      ));
       return;
     }
     if (services.saveSapSource && current.mode === "sap" && dirty && /\/programs\/includes\//.test(String(meta?.uri || "")))
@@ -1111,6 +1128,27 @@ export function MonxDeveloper({
   }
   function submitDialog() {
     try {
+      if (dialog === "sapTransport" && trChoice) {
+        const then = trThen.current;
+        if (!then) throw new Error("İşlem bulunamadı; yeniden deneyin.");
+        if (trChoice.picked !== "NEW") {
+          setDialog(null);
+          trThen.current = null;
+          then(trChoice.picked);
+          return;
+        }
+        const text = trChoice.text.trim();
+        if (!text) throw new Error("Yeni request için kısa bir açıklama yazın.");
+        if (!services.createSapTransport) throw new Error("Request oluşturma servisi bağlı değil.");
+        setDialogError("");
+        void run("Request oluşturma", (signal) => services.createSapTransport!({ uri: trUri, text }, signal), (created) => {
+          setDialog(null);
+          trThen.current = null;
+          log(`SAP: yeni request ${created.request} oluşturuldu.`, "success");
+          then(created.request);
+        });
+        return;
+      }
       if (dialog === "sapApprove" && approving?.kind === "source") {
         const target = transport.trim().toUpperCase();
         if (!/^[A-Z0-9]{3}K\d{6}$/.test(target))
@@ -1532,6 +1570,33 @@ export function MonxDeveloper({
                     ? "Kaydedildi"
                     : "Yeni taslak"}
           </span>
+          {isProgram && trInfo?.uri === trUri && (
+            <span
+              className={`object-transport${trInfo.info?.locked ? " locked" : ""}`}
+              title={
+                trInfo.error
+                  ? trInfo.error
+                  : trInfo.info?.locked
+                    ? `${trInfo.info.locked.request} · ${trInfo.info.locked.text} · sahibi ${trInfo.info.locked.owner}${
+                        trInfo.info.locked.tasks.length ? ` · görev ${trInfo.info.locked.tasks.map((t) => `${t.task} (${t.owner})`).join(", ")}` : ""
+                      }`
+                    : trInfo.info?.local
+                      ? "Yerel paket: değişiklikler transport edilmez"
+                      : "İlk Kaydet ya da Aktive et'te request seçilir"
+              }
+            >
+              <Icon name="shipping-status" />
+              {trInfo.error
+                ? "Request okunamadı"
+                : !trInfo.info
+                  ? "Request…"
+                  : trInfo.info.local
+                    ? `Yerel · ${trInfo.info.package}`
+                    : trInfo.info.locked
+                      ? `${trInfo.info.locked.request} · ${trInfo.info.locked.text}`
+                      : "Request seçilmedi"}
+            </span>
+          )}
             <div className="object-actions">
               {(ddic || shlp || info) && (
                 <Button
@@ -2175,6 +2240,7 @@ export function MonxDeveloper({
                           ? "Transport seçin"
                           : "SAP'ye yaz",
                     syntaxWarning: "Sözdizimi hatası",
+                    sapTransport: "Request seçin",
                   } as Record<string, string>
                 )[dialog || "help"]
               }
@@ -2224,6 +2290,58 @@ export function MonxDeveloper({
                   maxLength={200}
                 />
               </label>
+            )}
+            {dialog === "sapTransport" && trChoice && (
+              <>
+                <p>
+                  Program: <strong>{String(sapMeta?.name || workspace.name)}</strong>
+                  {" · Paket: "}
+                  {trChoice.info.package || "—"}
+                </p>
+                <p className="muted">
+                  Program henüz bir request'te değil. Değişiklik seçtiğiniz request'e kaydedilir ve program o
+                  request'te kilitlenir; request serbest bırakılana kadar sonraki Kaydet ve Aktive et'lerde
+                  yeniden sorulmaz (SE38 ve Eclipse ADT'deki gibi).
+                </p>
+                <div className="transport-choices" role="radiogroup" aria-label="Request">
+                  {trChoice.info.requests.map((r) => (
+                    <label key={r.request} className={`transport-choice${trChoice.picked === r.request ? " picked" : ""}`}>
+                      <input
+                        type="radio"
+                        name="transport"
+                        checked={trChoice.picked === r.request}
+                        onChange={() => setTrChoice({ ...trChoice, picked: r.request })}
+                      />
+                      <span>
+                        <strong>{r.request}</strong> · {r.text || "açıklama yok"}
+                        <small>{r.owner}</small>
+                      </span>
+                    </label>
+                  ))}
+                  <label className={`transport-choice${trChoice.picked === "NEW" ? " picked" : ""}`}>
+                    <input
+                      type="radio"
+                      name="transport"
+                      checked={trChoice.picked === "NEW"}
+                      onChange={() => setTrChoice({ ...trChoice, picked: "NEW" })}
+                    />
+                    <span>
+                      <strong>Yeni request oluştur</strong>
+                      <small>Paket {trChoice.info.package} için Workbench request'i</small>
+                    </span>
+                  </label>
+                  {trChoice.picked === "NEW" && (
+                    <input
+                      className="transport-new-text"
+                      value={trChoice.text}
+                      maxLength={60}
+                      autoFocus
+                      placeholder="Request açıklaması (ör. ZSD rapor düzeltmesi)"
+                      onChange={(e) => setTrChoice({ ...trChoice, text: e.target.value })}
+                    />
+                  )}
+                </div>
+              </>
             )}
             {dialog === "syntaxWarning" && (
               <>
@@ -2407,7 +2525,11 @@ export function MonxDeveloper({
             </Button>
             {dialog !== "help" && (
               <Button design="Emphasized" type="Submit" disabled={!!busy}>
-                {dialog === "syntaxWarning"
+                {dialog === "sapTransport"
+                  ? trChoice?.picked === "NEW"
+                    ? `Oluştur ve ${trChoice.action.toLocaleLowerCase("tr-TR")}`
+                    : trChoice?.action || "Devam"
+                  : dialog === "syntaxWarning"
                   ? "Yine de kaydet"
                   : dialog === "file"
                       ? "Dosya oluştur"
