@@ -341,8 +341,11 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     if (!PROGRAM.test(name)) throw new MinraError("Yalnız Z/Y programları yazılabilir.", 400);
     if (transport && !TRANSPORT.test(transport))
       throw new MinraError("Transport numarası geçersiz (ör. MBPK900123).", 400);
-    if (typeof source !== "string" || !source.trim() || source.length > 200_000)
-      throw new MinraError("Kaynak 1-200000 karakter olmalı.", 400);
+    // The source travels base64 encoded (+1/3); SAP takes source writes up to 6 MB (YCL_MONX_HTTP)
+    if (typeof source !== "string" || !source.trim())
+      throw new MinraError("Kaynak boş olamaz.", 400);
+    if (Buffer.byteLength(source, "utf8") > 4_400_000)
+      throw new MinraError("Kaynak SAP'ye en fazla 4,4 MB yazılabilir.", 400);
     return {
       name,
       transport,
