@@ -733,9 +733,12 @@ export function MonxDeveloper({
     setNotice("");
     log(`${label} başlatıldı.`);
     const timer = window.setTimeout(() => controller.abort(), 190000);
+    // done runs after this operation is closed, so it may start the next one (Kaydet: check, then save and
+    // activate); started while this one still counted as running, that one was silently skipped.
+    let finished: { result: T } | undefined;
     try {
       const result = await task(controller.signal);
-      if (!controller.signal.aborted) done(result);
+      if (!controller.signal.aborted) finished = { result };
     } catch (e) {
       if (!controller.signal.aborted) {
         setNotice(errorText(e));
@@ -752,6 +755,13 @@ export function MonxDeveloper({
         setBusy(null);
       }
     }
+    if (finished)
+      try {
+        done(finished.result);
+      } catch (e) {
+        setNotice(errorText(e));
+        log(errorText(e), "error");
+      }
   }
   function save() {
     if (busy) return;
