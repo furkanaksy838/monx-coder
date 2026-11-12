@@ -210,7 +210,10 @@ export interface EditorSlotProps {
   value: string;
   language: Language;
   onChange: (value: string) => void;
+  /** Ctrl+S: save (a program is saved inactive, as in SE38). */
   onSave: () => void;
+  /** Ctrl+F3: check and activate (SE38's Activate). */
+  onActivate?: () => void;
   /** Cursor position for the status bar. */
   onCursor?: (line: number, column: number) => void;
   /** Problems of this file, shown as squiggles in the editor. */

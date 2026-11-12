@@ -171,7 +171,27 @@ function HistoryPanel({
   const [confirm, setConfirm] = useState("");
   const [moving, setMoving] = useState("");
   const [busy, setBusy] = useState("");
+  // Drag a chat onto a project (or, inside a project, onto the back arrow to take it out)
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  const DRAG_TYPE = "application/x-monx-chat";
+  const dropProps = (target: string | null, key: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      if (dropTarget !== key) setDropTarget(key);
+    },
+    onDragLeave: () => setDropTarget((t) => (t === key ? null : t)),
+    onDrop: (e: React.DragEvent) => {
+      const id = e.dataTransfer.getData(DRAG_TYPE);
+      setDropTarget(null);
+      const c = (items || []).find((x) => x.id === id);
+      if (!c) return;
+      e.preventDefault();
+      void move(c, target);
+    },
+  });
   const loadFolders = () =>
     brain<Folder[]>("folders")
       .then(setFolders)
@@ -303,7 +323,12 @@ function HistoryPanel({
       <header className="chat-history-head">
         {open ? (
           <div className="chat-project-title">
-            <button className="chat-history-close" title="Bütün sohbetler" onClick={() => { setProject(null); setNaming(""); setConfirm(""); }}>
+            <button
+              className={`chat-history-close${dropTarget === "out" ? " drop-target" : ""}`}
+              title="Bütün sohbetler (sohbeti buraya bırakırsanız projeden çıkar)"
+              onClick={() => { setProject(null); setNaming(""); setConfirm(""); }}
+              {...dropProps(null, "out")}
+            >
               <span className="codicon codicon-arrow-left" aria-hidden="true" />
             </button>
             <span className="codicon codicon-folder-opened" aria-hidden="true" />
@@ -384,11 +409,13 @@ function HistoryPanel({
               {folders.map((f) => (
                 <div
                   key={f.id}
-                  className="chat-project-row"
+                  className={`chat-project-row${dropTarget === f.id ? " drop-target" : ""}`}
                   role="button"
                   tabIndex={0}
+                  title="Açmak için tıklayın · sohbeti taşımak için üzerine bırakın"
                   onClick={() => setProject(f.id)}
                   onKeyDown={(e) => e.key === "Enter" && setProject(f.id)}
+                  {...dropProps(f.id, f.id)}
                 >
                   <span className="codicon codicon-folder" aria-hidden="true" />
                   <span className="chat-project-name">{f.name}</span>
@@ -421,6 +448,13 @@ function HistoryPanel({
                 className={`chat-history-item${c.id === active ? " active" : ""}`}
                 role="button"
                 tabIndex={0}
+                draggable={folders.length > 0}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(DRAG_TYPE, c.id);
+                  e.dataTransfer.setData("text/plain", c.title || "Sohbet");
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragEnd={() => setDropTarget(null)}
                 onClick={() => void openChat(c)}
                 onKeyDown={(e) => e.key === "Enter" && void openChat(c)}
               >

@@ -834,3 +834,14 @@ html.monx-theme-fade *::after {
     transition: none !important;
   }
 }
+
+/* Drag a chat onto a project */
+.chat-history-item[draggable="true"] {
+  cursor: grab;
+}
+.chat-project-row.drop-target,
+.chat-history-close.drop-target {
+  outline: 2px dashed var(--mx-bd-0070f2);
+  outline-offset: -2px;
+  background: var(--mx-bg-eef4fb);
+}

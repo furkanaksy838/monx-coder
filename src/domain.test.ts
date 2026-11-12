@@ -203,3 +203,12 @@ describe("forward navigation from ABAP source", async () => {
     expect(navigationTarget("lv_matnr", "DATA lv_matnr TYPE matnr.")).toBeUndefined();
   });
 });
+describe("large sources", () => {
+  it("keeps a program larger than 1 MB, up to 5 MB, in the working copy", () => {
+    const ws = createWorkspace("Büyük program", "sap");
+    ws.files[0].content = "* satır\n".repeat(250_000);          // about 2 MB
+    expect(() => parseWorkspace(ws)).not.toThrow();
+    ws.files[0].content = "x".repeat(5_000_001);
+    expect(() => parseWorkspace(ws)).toThrow();
+  });
+});

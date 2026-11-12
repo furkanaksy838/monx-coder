@@ -101,7 +101,13 @@ class MinraAgent implements ChatAgent {
         .replace(/^@[^\s]+\s*/, "")
         .replace(/#(?:imageContext|monxFile)\S*/g, "")
         .trim();
-      const attachments = await this.attachments(request);
+      const { ids: attachments, names } = await this.attachments(request);
+      // The files go with this message: shown in its answer, no longer waiting in the input for the next one
+      (request.session as any).context?.clear?.();
+      if (names.length)
+        request.response.response.addContent(
+          new MarkdownChatResponseContentImpl(`📎 **Ekler:** ${names.map((n) => `\`${n}\``).join(", ")}\n\n`),
+        );
       const response = await fetch("/api/monx/minra/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -158,7 +164,7 @@ class MinraAgent implements ChatAgent {
     }
   }
   /** Pasted or attached images and files go to the monX brain first (POST /v1/files); the message names their ids. */
-  private async attachments(request: MutableChatRequestModel): Promise<string[]> {
+  private async attachments(request: MutableChatRequestModel): Promise<{ ids: string[]; names: string[] }> {
     const items: { name: string; data: string; image: boolean }[] = [];
     const seen = new Set<string>();
     const images = [
@@ -199,7 +205,7 @@ class MinraAgent implements ChatAgent {
       ids.push(String(body.id));
       if (!item.image) this.context.files.delete(item.name);
     }
-    return ids;
+    return { ids, names: items.map((i) => i.name) };
   }
   /** The monX brain reads the program from SAP itself; it only needs to know which one is open. */
   private withObject(text: string): string {

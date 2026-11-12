@@ -164,6 +164,12 @@ export function TheiaCodeSlot(props: EditorSlotProps & Host) {
           event.stopPropagation();
           current.current.onSave();
         }
+        // Ctrl+F3 activates, as in SE38 (Monaco would otherwise take it as "find next selection")
+        if ((event.ctrlKey || event.metaKey) && event.key === "F3" && current.current.onActivate) {
+          event.preventDefault();
+          event.stopPropagation();
+          current.current.onActivate();
+        }
       }}
     >
       {error && <p role="alert">Theia editörü açılamadı: {error}</p>}

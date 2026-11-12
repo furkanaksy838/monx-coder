@@ -8,6 +8,9 @@ import type {
   WorkflowDefinition,
 } from "./contracts";
 
+/** Largest file of a working copy (large ABAP programs and includes go beyond 1 MB). */
+export const MAX_FILE_CHARS = 5_000_000;
+
 export function safePath(path: string): boolean {
   return (
     path.length > 0 &&
@@ -213,7 +216,7 @@ export function parseWorkspace(input: unknown): Workspace {
       !safePath(file.path) ||
       paths.has(file.path) ||
       typeof file.content !== "string" ||
-      file.content.length > 1000000
+      file.content.length > MAX_FILE_CHARS
     )
       throw new Error("Geçersiz veya tekrarlanan dosya yolu/içeriği.");
     file.language = languageFor(file.path);
@@ -254,7 +257,7 @@ export function applyProposal(
       !safePath(change.path) ||
       changes.has(change.path) ||
       typeof change.after !== "string" ||
-      change.after.length > 1000000
+      change.after.length > MAX_FILE_CHARS
     )
       throw new Error("Öneride geçersiz veya tekrarlanan dosya var.");
     const current = workspace.files.find((f) => f.path === change.path);

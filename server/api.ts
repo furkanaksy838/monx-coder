@@ -511,7 +511,9 @@ export function createApi(env: ServerEnv, root: string) {
         return;
       }
       // A 10 MB attachment arrives as base64.
-      const input = await body(req, route === "/minra/files" ? 15_000_000 : 2_500_000);
+      // A 10 MB attachment arrives as base64; working copies and source writes carry up to 5 MB of source
+      const input = await body(req, route === "/minra/files" ? 15_000_000
+        : /^\/(?:workspaces\/|publish|validate|sap\/check|sap\/source\/)/.test(route) ? 12_000_000 : 2_500_000);
       // Only the user's explicit "SAP'ye kaydet" confirmation reaches this route;
       // the AI tools have no path to it.
       // Model menu: the user's own model; null goes back to the portal's active model
@@ -580,7 +582,8 @@ export function createApi(env: ServerEnv, root: string) {
         const trace = (outcome: string) =>
           console.log(`[monx] ${route} ${outcome} ${Date.now() - started} ms`);
         try {
-          const signal = AbortSignal.timeout(180000);
+          // Writing a program can take the model several minutes
+          const signal = AbortSignal.timeout(route === "/minra/chat" ? 600_000 : 180_000);
           const result =
             route === "/minra/chat"
               ? await minra.chat(input, signal, chosenModels.get(currentUser(env)))

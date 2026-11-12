@@ -364,6 +364,8 @@ export function MonxDeveloper({
   /** Kaydet: like SE38, the source is checked first; with errors the user is told and may save anyway. */
   function saveOrApprove() {
     if (busy) return;
+    // A program is saved inactive, like SE38's Save; Aktive et (Ctrl+F3) checks and activates it
+    if (isProgram) return void proceedSave(false, true);
     const checkable =
       wsRef.current.mode === "sap" && sapMeta?.uri && sapMeta?.sourceUri && services.syntaxCheck && source.language === "abap";
     if (!checkable) return void proceedSave();
@@ -375,6 +377,19 @@ export function MonxDeveloper({
     });
   }
   const isProgram = workspace.mode === "sap" && /\/programs\/programs\//.test(String(sapMeta?.uri || ""));
+  /** Aktive et (Ctrl+F3): SAP syntax check first; with errors nothing is activated, as in SE38. */
+  function activateProgram() {
+    if (busy || !isProgram || !services.activateSapSource) return;
+    if (!services.syntaxCheck || !sapMeta?.sourceUri) return void saveAndActivate();
+    sapSyntaxCheck((errors) => {
+      if (errors.length) {
+        setNotice(`Sözdizimi hatası var (${errors.length}); düzeltmeden aktive edilemez. Hatalar Sorunlar sekmesinde.`);
+        log(`SAP: ${String(sapMeta.name || workspace.name)} aktive edilmedi; ${errors.length} sözdizimi hatası.`, "error");
+        return;
+      }
+      saveAndActivate();
+    });
+  }
   /** The transport last used per package; asked once, then Kaydet reuses it. */
   const TRANSPORTS_KEY = scopedKey("monx.transports");
   const rememberedTransport = (pkg: string): string => {
@@ -428,7 +443,7 @@ export function MonxDeveloper({
       },
     );
   }
-  async function proceedSave(withErrors = false) {
+  async function proceedSave(withErrors = false, inactive = false) {
     if (busy) return;
     const current = wsRef.current;
     // SAP's write service refuses source with syntax errors, so a monX brain draft is not sent then.
@@ -454,7 +469,7 @@ export function MonxDeveloper({
     // The user's own change of an existing program: without syntax errors it is saved and activated;
     // with errors (the user chose "Yine de kaydet") it is saved inactive, as SE38 does.
     const meta = sapMeta;
-    if (services.activateSapSource && isProgram && dirty && !withErrors) return void saveAndActivate();
+    if (services.activateSapSource && isProgram && dirty && !withErrors && !inactive) return void saveAndActivate();
     if (services.saveSapSource && isProgram && dirty) {
       const file = current.files.find((f) => f.path === source.path) ?? source;
       void run(
@@ -463,7 +478,7 @@ export function MonxDeveloper({
         () => {
           setDirty(false);
           setPublished(withErrors ? "SAP'ye kaydedildi · inaktif · sözdizimi hatalı" : "SAP'ye kaydedildi · inaktif");
-          log(`SAP: ${current.name} inaktif kaydedildi; hatalar düzelip yeniden kaydedilince aktive edilir.`, "success");
+          log(`SAP: ${current.name} inaktif kaydedildi; aktive etmek için Aktive et (Ctrl+F3).`, "success");
           window.setTimeout(save, 0);
         },
       );
@@ -1251,6 +1266,18 @@ export function MonxDeveloper({
       ref={rootRef}
       className={`monx-app monx-ide ui5-content-density-compact ${externalChat && !renderAssistant ? "no-chat" : ""} ${sideOpen ? "" : "side-collapsed"}`}
       style={{ "--monx-chat-width": `${chatWidth}px` } as React.CSSProperties}
+      onKeyDownCapture={(e) => {
+        // Outside the editor (toolbar, problems ...); the editor handles its own keys, SE11 screens theirs
+        if (!(e.ctrlKey || e.metaKey) || !isProgram) return;
+        if ((e.target as Element | null)?.closest?.(".monx-native-editor, .monaco-editor")) return;
+        if (e.key === "F3") {
+          e.preventDefault();
+          activateProgram();
+        } else if (e.key.toLowerCase() === "s" && !(e.target as Element | null)?.closest?.(".monx-native-chat")) {
+          e.preventDefault();
+          saveOrApprove();
+        }
+      }}
     >
       <nav className="activity-bar" aria-label="Görünümler">
         {modes.map((mode) => (
@@ -1545,11 +1572,24 @@ export function MonxDeveloper({
                   tooltip={
                     Object.keys(approvals).length
                       ? "monX beyin taslağını onayınızla SAP'ye yazar"
-                      : undefined
+                      : isProgram
+                        ? "Kaydet (Ctrl+S) · SAP'ye inaktif kaydeder"
+                        : "Kaydet (Ctrl+S)"
                   }
                 >
                   Kaydet
                 </Button>
+                {isProgram && services.activateSapSource && (
+                  <Button
+                    design="Transparent"
+                    icon="activate"
+                    onClick={activateProgram}
+                    disabled={!!busy}
+                    tooltip="Aktive et (Ctrl+F3) · sözdizimi kontrolünden sonra aktive eder"
+                  >
+                    Aktive et
+                  </Button>
+                )}
               {workspace.mode === "agent" && (
                 <>
               <span
@@ -1637,6 +1677,7 @@ export function MonxDeveloper({
                         language: source.language,
                         onChange: updateFile,
                         onSave: () => saveOrApprove(),
+                        onActivate: activateProgram,
                         onNavigate: navigate,
                         onCursor: (line, column) => setSelection({ line, column }),
                         markers: diagnostics

@@ -971,8 +971,8 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     const xmlAttr = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
     const objects: string[] = [];
     for (const item of list) {
-      if (typeof item.source !== "string" || item.source.length > 1_000_000)
-        throw new Error("Kontrol edilecek kaynak 1 MB sınırını aşamaz.");
+      if (typeof item.source !== "string" || item.source.length > 5_000_000)
+        throw new Error("Kontrol edilecek kaynak 5 MB sınırını aşamaz.");
       const objectUri = sameSapTarget(String(item.uri || ""), configured).pathname;
       const sourceUri = sameSapTarget(String(item.sourceUri || ""), configured).pathname;
       if (!sourceUri.startsWith(objectUri)) throw new Error("Kaynak, kontrol edilen nesneye ait değil.");
@@ -1197,9 +1197,9 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       if (!/\/source\/main$/.test(target.pathname))
         throw new Error("Yalnız nesnenin ana kaynak kodu okunabilir.");
       const content = await read(target, signal, "text/plain");
-      if (content.length > 1_000_000)
+      if (content.length > 5_000_000)
         throw new Error(
-          "SAP kaynak kodu çalışma kopyasının 1 MB dosya sınırını aşıyor.",
+          "SAP kaynak kodu çalışma kopyasının 5 MB dosya sınırını aşıyor.",
         );
       if (/^\s*<(?:!doctype\s+html|html|\?xml)/i.test(content))
         throw new Error("SAP kaynak kodu yerine farklı bir yanıt döndürdü.");
