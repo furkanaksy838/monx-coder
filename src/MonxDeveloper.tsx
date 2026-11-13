@@ -4,6 +4,7 @@ import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
 import { scopedKey } from "./user-scope";
 import type { TransportInfo } from "./contracts";
+import { TransportDialog } from "./TransportDialog";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import {
   applyProposal,
@@ -203,7 +204,7 @@ export function MonxDeveloper({
   /** The open program's request, read from SAP (as Eclipse ADT shows it). */
   const [trInfo, setTrInfo] = useState<{ uri: string; info?: TransportInfo; error?: string } | null>(null);
   /** Request choice for a program that is not locked in a request yet. */
-  const [trChoice, setTrChoice] = useState<{ info: TransportInfo; action: string; picked: string; text: string } | null>(null);
+  const [trChoice, setTrChoice] = useState<{ info: TransportInfo; action: string } | null>(null);
   const trThen = useRef<((transport: string) => void) | null>(null);
   const [dialogError, setDialogError] = useState("");
   const [dialogName, setDialogName] = useState("");
@@ -338,8 +339,9 @@ export function MonxDeveloper({
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
   useEffect(() => {
-    if (dialog && !formRef.current?.open) formRef.current?.showModal();
-    if (!dialog && formRef.current?.open) formRef.current.close();
+    const generic = !!dialog && dialog !== "sapTransport"; // the request choice is its own Fiori dialog
+    if (generic && !formRef.current?.open) formRef.current?.showModal();
+    if (!generic && formRef.current?.open) formRef.current.close();
   }, [dialog]);
 
   function log(message: string, kind: LogEntry["kind"] = "info") {
@@ -439,7 +441,7 @@ export function MonxDeveloper({
       if (info.local) return then("");
       if (info.locked) return then(info.locked.request);
       trThen.current = then;
-      setTrChoice({ info, action, picked: info.requests[0]?.request || "NEW", text: "" });
+      setTrChoice({ info, action });
       setDialogError("");
       setDialog("sapTransport");
     });
@@ -1138,29 +1140,26 @@ export function MonxDeveloper({
         : null,
     );
   }
+  /** The request picked (or a new one created) in the request dialog; the waiting save goes on with it. */
+  function chooseTransport(choice: { request: string } | { text: string }) {
+    const then = trThen.current;
+    if (!then) return setDialogError("İşlem bulunamadı; yeniden deneyin.");
+    const done = (request: string) => {
+      setDialog(null);
+      setTrChoice(null);
+      trThen.current = null;
+      then(request);
+    };
+    if ("request" in choice) return done(choice.request);
+    if (!services.createSapTransport) return setDialogError("Request oluşturma servisi bağlı değil.");
+    setDialogError("");
+    void run("Request oluşturma", (signal) => services.createSapTransport!({ uri: trUri, text: choice.text }, signal), (created) => {
+      log(`SAP: yeni request ${created.request} oluşturuldu.`, "success");
+      done(created.request);
+    });
+  }
   function submitDialog() {
     try {
-      if (dialog === "sapTransport" && trChoice) {
-        const then = trThen.current;
-        if (!then) throw new Error("İşlem bulunamadı; yeniden deneyin.");
-        if (trChoice.picked !== "NEW") {
-          setDialog(null);
-          trThen.current = null;
-          then(trChoice.picked);
-          return;
-        }
-        const text = trChoice.text.trim();
-        if (!text) throw new Error("Yeni request için kısa bir açıklama yazın.");
-        if (!services.createSapTransport) throw new Error("Request oluşturma servisi bağlı değil.");
-        setDialogError("");
-        void run("Request oluşturma", (signal) => services.createSapTransport!({ uri: trUri, text }, signal), (created) => {
-          setDialog(null);
-          trThen.current = null;
-          log(`SAP: yeni request ${created.request} oluşturuldu.`, "success");
-          then(created.request);
-        });
-        return;
-      }
       if (dialog === "sapApprove" && approving?.kind === "source") {
         const target = transport.trim().toUpperCase();
         if (!/^[A-Z0-9]{3}K\d{6}$/.test(target))
@@ -2220,6 +2219,23 @@ export function MonxDeveloper({
           onCreate={(next) => replaceWorkspace(next)}
         />
       )}
+      {dialog === "sapTransport" && trChoice && (
+        <TransportDialog
+          info={trChoice.info}
+          objectName={String(sapMeta?.name || workspace.name)}
+          action={trChoice.action}
+          busy={busy}
+          error={dialogError}
+          onCancel={() => {
+            if (busy) return;
+            setDialog(null);
+            setTrChoice(null);
+            trThen.current = null;
+          }}
+          onPick={(request) => chooseTransport({ request })}
+          onCreate={(text) => chooseTransport({ text })}
+        />
+      )}
       <dialog
         ref={formRef}
         className="monx-dialog"
@@ -2252,7 +2268,6 @@ export function MonxDeveloper({
                           ? "Transport seçin"
                           : "SAP'ye yaz",
                     syntaxWarning: "Sözdizimi hatası",
-                    sapTransport: "Request seçin",
                   } as Record<string, string>
                 )[dialog || "help"]
               }
@@ -2302,58 +2317,6 @@ export function MonxDeveloper({
                   maxLength={200}
                 />
               </label>
-            )}
-            {dialog === "sapTransport" && trChoice && (
-              <>
-                <p>
-                  Program: <strong>{String(sapMeta?.name || workspace.name)}</strong>
-                  {" · Paket: "}
-                  {trChoice.info.package || "—"}
-                </p>
-                <p className="muted">
-                  Program henüz bir request'te değil. Değişiklik seçtiğiniz request'e kaydedilir ve program o
-                  request'te kilitlenir; request serbest bırakılana kadar sonraki Kaydet ve Aktive et'lerde
-                  yeniden sorulmaz (SE38 ve Eclipse ADT'deki gibi).
-                </p>
-                <div className="transport-choices" role="radiogroup" aria-label="Request">
-                  {trChoice.info.requests.map((r) => (
-                    <label key={r.request} className={`transport-choice${trChoice.picked === r.request ? " picked" : ""}`}>
-                      <input
-                        type="radio"
-                        name="transport"
-                        checked={trChoice.picked === r.request}
-                        onChange={() => setTrChoice({ ...trChoice, picked: r.request })}
-                      />
-                      <span>
-                        <strong>{r.request}</strong> · {r.text || "açıklama yok"}
-                        <small>{r.owner}</small>
-                      </span>
-                    </label>
-                  ))}
-                  <label className={`transport-choice${trChoice.picked === "NEW" ? " picked" : ""}`}>
-                    <input
-                      type="radio"
-                      name="transport"
-                      checked={trChoice.picked === "NEW"}
-                      onChange={() => setTrChoice({ ...trChoice, picked: "NEW" })}
-                    />
-                    <span>
-                      <strong>Yeni request oluştur</strong>
-                      <small>Paket {trChoice.info.package} için Workbench request'i</small>
-                    </span>
-                  </label>
-                  {trChoice.picked === "NEW" && (
-                    <input
-                      className="transport-new-text"
-                      value={trChoice.text}
-                      maxLength={60}
-                      autoFocus
-                      placeholder="Request açıklaması (ör. ZSD rapor düzeltmesi)"
-                      onChange={(e) => setTrChoice({ ...trChoice, text: e.target.value })}
-                    />
-                  )}
-                </div>
-              </>
             )}
             {dialog === "syntaxWarning" && (
               <>
@@ -2537,11 +2500,7 @@ export function MonxDeveloper({
             </Button>
             {dialog !== "help" && (
               <Button design="Emphasized" type="Submit" disabled={!!busy}>
-                {dialog === "sapTransport"
-                  ? trChoice?.picked === "NEW"
-                    ? `Oluştur ve ${trChoice.action.toLocaleLowerCase("tr-TR")}`
-                    : trChoice?.action || "Devam"
-                  : dialog === "syntaxWarning"
+                {dialog === "syntaxWarning"
                   ? "Yine de kaydet"
                   : dialog === "file"
                       ? "Dosya oluştur"

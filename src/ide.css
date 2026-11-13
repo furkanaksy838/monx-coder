@@ -1144,37 +1144,59 @@ body.monx-resizing .monaco-editor {
   width: 14px;
   height: 14px;
 }
-.transport-choices {
+/* Request choice: Fiori Select Dialog; colors come from the UI5 theme (follows the Coder theme). */
+.transport-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+.transport-dialog::part(content) {
+  padding: 0;
+}
+.transport-dialog-head {
+  display: grid;
+  gap: 2px;
+  padding: 6px 0;
+  min-width: 0;
+}
+.transport-dialog-object {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.transport-dialog-object ui5-text {
+  color: var(--sapContent_LabelColor);
+  font-family: var(--sapFontMonoFamily, monospace);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.transport-dialog-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+.transport-dialog-body > ui5-segmented-button {
+  width: 100%;
+}
+.transport-dialog-list {
+  max-height: min(320px, 45vh);
+  overflow: auto;
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: var(--sapElement_BorderCornerRadius, 8px);
+}
+.transport-dialog-form {
   display: grid;
   gap: 6px;
-  max-height: 280px;
-  overflow: auto;
 }
-.transport-choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 7px 9px;
-  border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.transport-choice.picked {
-  border-color: var(--mx-bd-0070f2);
-  background: var(--mx-bg-eef4fb);
-}
-.transport-choice span {
-  display: grid;
-}
-.transport-choice small {
-  color: var(--mx-fg-556b82);
-}
-.transport-new-text {
+.transport-dialog-form ui5-input {
   width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 6px;
-  background: var(--mx-bg-ffffff);
-  color: var(--mx-fg-1d2d3e);
+}
+.transport-dialog-hint {
+  color: var(--sapContent_LabelColor);
+  font-size: var(--sapFontSmallSize);
+}
+.transport-dialog-busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
