@@ -1151,29 +1151,42 @@ body.monx-resizing .monaco-editor {
 .transport-dialog::part(content) {
   padding: 0;
 }
+.transport-dialog::part(header) {
+  padding: 0;
+  height: auto;
+  min-height: 0;
+}
 .transport-dialog-head {
   display: grid;
-  gap: 2px;
-  padding: 6px 0;
-  min-width: 0;
+  gap: 10px;
+  width: 100%;
+  padding: 18px 20px 14px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--sapGroup_TitleBorderColor, var(--sapList_BorderColor));
 }
 .transport-dialog-object {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 10px;
   min-width: 0;
+  line-height: 1.4;
 }
-.transport-dialog-object ui5-text {
+.transport-dialog-label {
   color: var(--sapContent_LabelColor);
+  font-size: var(--sapFontSmallSize);
+}
+.transport-dialog-object code {
+  margin-right: 8px;
   font-family: var(--sapFontMonoFamily, monospace);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--sapFontSize);
+  color: var(--sapTextColor);
+  overflow-wrap: anywhere;
 }
 .transport-dialog-body {
   display: grid;
-  gap: 12px;
-  padding: 16px;
+  gap: 14px;
+  padding: 16px 20px 20px;
 }
 .transport-dialog-body > ui5-segmented-button {
   width: 100%;

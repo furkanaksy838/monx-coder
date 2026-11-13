@@ -77,20 +77,17 @@ export function TransportDialog({
       onBeforeClose={(e) => busy && e.preventDefault()}
       onClose={onCancel}
       header={
-        <Bar
-          design="Header"
-          startContent={
-            <div className="transport-dialog-head">
-              <Title level="H5">Transport request seçin</Title>
-              <div className="transport-dialog-object">
-                <Text>{objectName}</Text>
-                <Tag design="Information" hideStateIcon>
-                  {info.package || "—"}
-                </Tag>
-              </div>
-            </div>
-          }
-        />
+        <div className="transport-dialog-head">
+          <Title level="H4">Transport request seçin</Title>
+          <div className="transport-dialog-object">
+            <span className="transport-dialog-label">Nesne</span>
+            <code>{objectName}</code>
+            <span className="transport-dialog-label">Paket</span>
+            <Tag design="Information" hideStateIcon>
+              {info.package || "—"}
+            </Tag>
+          </div>
+        </div>
       }
       footer={
         <Bar
