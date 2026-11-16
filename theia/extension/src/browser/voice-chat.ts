@@ -39,6 +39,15 @@ export class VoiceChat {
   private micLevel = 0;
   /** The user muted the microphone (nothing is sent to Gemini). */
   muted = false;
+  /** monx_sor questions the monX brain is still answering. */
+  private asking = 0;
+  private askingText = "";
+  /** Between turns: still "asking" while the monX brain works, else listening. */
+  private idle() {
+    if (this.closed) return;
+    if (this.asking) this.onState("asking", this.askingText);
+    else this.onState("listening");
+  }
 
   constructor(
     private readonly chat: ChatService,
@@ -58,7 +67,8 @@ export class VoiceChat {
       const grant = await response.json();
       if (!response.ok) throw new Error(grant.error || "Sesli asistan açılamadı.");
       this.mic = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+        // the browser's noise suppression smears consonants; Gemini copes with room noise itself
+        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 },
       });
       this.capture = new AudioContext({ sampleRate: 16000 });
       this.play = new AudioContext({ sampleRate: 24000 });
@@ -187,7 +197,7 @@ export class VoiceChat {
     if (content.turnComplete) {
       this.turnDone = true;
       this.heard = this.said = "";
-      if (!this.playing()) this.onState("listening");
+      if (!this.playing()) this.idle();
     }
   }
 
@@ -209,7 +219,7 @@ export class VoiceChat {
     this.sources.add(source);
     source.onended = () => {
       this.sources.delete(source);
-      if (!this.sources.size && this.turnDone && !this.closed) this.onState("listening");
+      if (!this.sources.size && this.turnDone) this.idle();
     };
     if (!this.closed) this.onState("speaking", this.said.trim() || undefined);
   }
@@ -227,11 +237,15 @@ export class VoiceChat {
   /** monx_sor: the question goes to the open chat (the monX brain answers it); the text goes back to Gemini. */
   private async answer(call: { id?: string; name?: string; args?: { soru?: string } }) {
     let result: string;
+    let counted = false;
     try {
       if (call.name !== "monx_sor") throw new Error(`Bilinmeyen araç: ${call.name}`);
       const question = String(call.args?.soru || "").trim();
       if (!question) throw new Error("Soru anlaşılamadı.");
-      this.onState("asking", `monX'e soruluyor: ${question}`);
+      this.asking++;
+      counted = true;
+      this.askingText = `Soru: ${question}`;
+      this.onState("asking", this.askingText);
       const session = this.chat.getActiveSession() ?? this.chat.createSession(ChatAgentLocation.Panel, { focus: true });
       const invocation = await this.chat.sendRequest(session.id, { text: question });
       if (!invocation) throw new Error("Soru sohbete gönderilemedi.");
@@ -240,7 +254,9 @@ export class VoiceChat {
     } catch (e: any) {
       result = `Hata: ${e?.message || e}`;
     }
+    if (counted) this.asking--;
     if (this.closed) return;
+    if (!this.asking && !this.playing()) this.onState("listening");
     this.send({ toolResponse: { functionResponses: [{ id: call.id, name: call.name, response: { cevap: result } }] } });
   }
 }

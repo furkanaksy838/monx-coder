@@ -18,6 +18,16 @@ const PROMPT = [
   "Araç çalışırken tek cümleyle 'bakıyorum' gibi bir şey söyleyebilirsin; cevap uydurma.",
   "Araç cevabını iki üç cümlede sesli özetle. Kod, uzun liste ya da tablo okuma; 'ayrıntılar sohbet ekranında' de.",
   "Selamlaşma ve SAP dışı küçük konuşmaları kendin cevapla.",
+  // What a SAP developer says, so the words are heard right instead of a similar everyday word
+  "Kullanıcı Türkçe konuşurken SAP terimleri kullanır; duyduğunu bu sözcüklere göre yorumla:",
+  "tablo, alan (field), yapı (structure), veri elemanı, domain, görünüm, CDS, BAPI, RFC, fonksiyon modülü,",
+  "fonksiyon grubu, sınıf, metot, include, program, rapor, işlem kodu (T-kodu), paket, transport, request,",
+  "görev (task), aktivasyon, SE11, SE16, SE37, SE38, SE80, SE24, SM30, ST22, sipariş, teslimat, fatura, malzeme,",
+  "müşteri, satıcı, şirket kodu, muhasebe belgesi, satış belgesi, kalem, başlık. Tablo adları genelde VBAK, VBAP,",
+  "VBRK, LIKP, MARA, MARC, KNA1, LFA1, BKPF, BSEG, EKKO, EKPO gibi harf ve rakamlardır; Z ya da Y ile başlayan",
+  "adlar müşteri nesneleridir ve harf harf söylenebilir (ör. 'ze se de sipariş' = ZSD_SIPARIS).",
+  "Bir sözcüğü ya da nesne adını tam anlamadıysan uydurma; monx_sor'u çağırmadan önce kısaca sor:",
+  "'Şunu mu dediniz: …?'. Kullanıcı cümlesini bitirmeden cevap verme.",
 ].join(" ");
 
 export function voiceSetup(model: string) {
@@ -41,6 +51,14 @@ export function voiceSetup(model: string) {
         ],
       },
     ],
+    // A pause to think is not the end of the question: wait a second of silence, keep the first syllable.
+    realtimeInputConfig: {
+      automaticActivityDetection: {
+        endOfSpeechSensitivity: "END_SENSITIVITY_LOW",
+        prefixPaddingMs: 300,
+        silenceDurationMs: 1000,
+      },
+    },
     inputAudioTranscription: {},
     outputAudioTranscription: {},
   };
