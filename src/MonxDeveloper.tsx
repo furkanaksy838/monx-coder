@@ -198,6 +198,50 @@ export function MonxDeveloper({
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [bottomTab, setBottomTab] = useState<"problems" | "log">("log");
   const [bottomOpen, setBottomOpen] = useState(false);
+  // Height of the Problems / log panel, dragged upwards from its top edge; kept per SAP user in this browser.
+  const BOTTOM_HEIGHT_KEY = scopedKey("monx.bottomHeight");
+  const BOTTOM_DEFAULT = 177;
+  const bottomRef = useRef<HTMLElement>(null);
+  const clampBottom = (h: number) => {
+    const room = bottomRef.current?.parentElement?.getBoundingClientRect().height || window.innerHeight;
+    return Math.round(Math.max(120, Math.min(h, Math.max(160, room - 160))));
+  };
+  const [bottomHeight, setBottomHeight] = useState(() => {
+    try {
+      return Number(localStorage.getItem(BOTTOM_HEIGHT_KEY)) || BOTTOM_DEFAULT;
+    } catch {
+      return BOTTOM_DEFAULT;
+    }
+  });
+  const keepBottomHeight = (h: number) => {
+    try {
+      localStorage.setItem(BOTTOM_HEIGHT_KEY, String(h));
+    } catch {}
+    window.dispatchEvent(new Event("resize")); // editors measure their container on window resize
+  };
+  function startBottomResize(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const bottom = bottomRef.current?.getBoundingClientRect().bottom ?? window.innerHeight;
+    document.body.classList.add("monx-resizing", "monx-resizing-rows");
+    let last = bottomHeight;
+    const move = (ev: PointerEvent) => {
+      last = clampBottom(bottom - ev.clientY);
+      setBottomHeight(last);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      document.body.classList.remove("monx-resizing", "monx-resizing-rows");
+      keepBottomHeight(last);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
   const [notice, setNotice] = useState(initial.current.warning || "");
   const [search, setSearch] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -1938,9 +1982,34 @@ export function MonxDeveloper({
                 ))}
         </div>
           <section
+            ref={bottomRef}
             className={`bottom-panel ${bottomOpen ? "" : "collapsed"}`}
+            style={bottomOpen ? { height: bottomHeight, minHeight: bottomHeight } : undefined}
             aria-label="Sorunlar ve işlem günlüğü"
           >
+            {bottomOpen && (
+              <div
+                className="bottom-resizer"
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Sorunlar panelinin yüksekliği"
+                aria-valuenow={bottomHeight}
+                tabIndex={0}
+                title="Yukarı sürükleyerek büyütün · çift tık: varsayılan"
+                onPointerDown={startBottomResize}
+                onDoubleClick={() => {
+                  setBottomHeight(BOTTOM_DEFAULT);
+                  keepBottomHeight(BOTTOM_DEFAULT);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                  e.preventDefault();
+                  const next = clampBottom(bottomHeight + (e.key === "ArrowUp" ? 24 : -24));
+                  setBottomHeight(next);
+                  keepBottomHeight(next);
+                }}
+              />
+            )}
             <div className="bottom-title">
               <button
                 onClick={() => setBottomOpen((v) => !v)}

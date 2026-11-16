@@ -1112,6 +1112,30 @@ body.monx-resizing iframe,
 body.monx-resizing .monaco-editor {
   pointer-events: none;
 }
+/* Problems / log panel: its top edge is dragged upwards to make it taller */
+.monx-ide .bottom-panel {
+  position: relative;
+}
+.bottom-resizer {
+  position: absolute;
+  top: -5px;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: 7px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.bottom-resizer:hover,
+.bottom-resizer:focus-visible,
+body.monx-resizing-rows .bottom-resizer {
+  background: var(--mx-bg-0070f2);
+  outline: 0;
+  opacity: 0.6;
+}
+body.monx-resizing-rows {
+  cursor: row-resize;
+}
 @media (max-width: 900px) {
   .ai-pane-resizer {
     display: none;
