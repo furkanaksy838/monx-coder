@@ -1126,7 +1126,38 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       const key = `${m.uri}:${m.line}:${m.column}:${m.message}`;
       if (seen.has(key)) return false;
       seen.add(key);
+      // an include SAP reports an error in may be opened from the Problems panel
+      if (m.uri) issueFound(m.uri.replace(/\/source\/main$/, ""));
       return true;
+    });
+  }
+  /**
+   * An object SAP itself pointed this user to (a definition, an include with an error) may be opened
+   * like one found in the search. Only source objects of the configured system; the type comes from the
+   * ADT address.
+   */
+  function issueFound(uri: string, name?: string) {
+    const path = sameSapTarget(uri, new URL(env.SAP_ODATA_METADATA_URL!)).pathname;
+    if (!supportsSource(path) || TYPE_GROUP.test(path) || !/^\/sap\/bc\/adt\/(?:programs|oo|functions)\//.test(path)) return;
+    const type = /\/programs\/programs\//.test(path)
+      ? "PROG/P"
+      : /\/programs\/includes\//.test(path)
+        ? "PROG/I"
+        : /\/oo\/classes\//.test(path)
+          ? "CLAS/OC"
+          : /\/oo\/interfaces\//.test(path)
+            ? "INTF/OI"
+            : "FUGR/FF";
+    const key = issuedKey(path);
+    if (issued.has(key)) return;
+    if (issued.size >= 500) issued.delete(issued.keys().next().value!);
+    issued.set(key, {
+      name: (name || path.split("/").pop() || "").toUpperCase(),
+      type,
+      uri: path,
+      description: "",
+      packageName: "",
+      sourceAvailable: true,
     });
   }
   /** POST to an ADT service in the request's SAP session (CSRF token first). */
@@ -1280,7 +1311,10 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     );
     if (response.status === 404) return null;
     if (response.status !== 200) throw new Error(adtMessage(response.text) || `SAP tanımı bulamadı (HTTP ${response.status}).`);
-    return parseNavigationTarget(response.text) ?? null;
+    const target = parseNavigationTarget(response.text);
+    if (!target) return null;
+    issueFound(target.uri, target.name);
+    return target;
   }
   async function transportInfo(uri: unknown, signal: AbortSignal): Promise<TransportInfo> {
     const source = programSource(uri);

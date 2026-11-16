@@ -150,6 +150,12 @@ describe("Kaydet / Aktive et for every source object (Eclipse ADT's way)", () =>
     expect(query.get("uri")).toBe(`${program}#start=14,11;end=14,15`);   // ADT columns start at 0
     expect(query.get("filter")).toBe("implementation");
     expect(ask.body).toBe("REPORT x.\ngo_main->init( ).");
+    // the include SAP pointed to opens without a search first (the server remembers SAP named it)
+    const open = await new Promise<string>((done) =>
+      request(`${base}/api/monx/sap/source?uri=${encodeURIComponent("/sap/bc/adt/programs/includes/ymono_akt_p023_cls")}`,
+        { headers: { Cookie: `${SESSION_COOKIE}=${sid}` } }, (res) => { let t = ""; res.on("data", (c) => (t += c)); res.on("end", () => done(`${res.statusCode} ${t}` as any)); }).end());
+    expect(open).not.toContain("SAP aramas");
+    expect(calls.some((c) => c.path.startsWith("/sap/bc/adt/programs/includes/ymono_akt_p023_cls") && c.method === "GET"), open).toBe(true);
     // only source objects; a bad position is refused before SAP is asked
     calls.length = 0;
     expect((await post("/sap/navigation", { sourceUri: "/sap/bc/adt/ddic/tables/zt/source/main", source: "x", line: 1, start: 1, end: 2 })).status).toBe(502);

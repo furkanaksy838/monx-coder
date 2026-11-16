@@ -630,8 +630,11 @@ export function createApi(env: ServerEnv, root: string) {
       // Eclipse F3 / SE38 double-click: where the name under the cursor is defined (no source in the log)
       if (route === "/sap/navigation" && req.method === "POST") {
         try {
-          json(res, 200, { target: await repository.navigationTarget(input, AbortSignal.timeout(30000)) });
+          const target = await repository.navigationTarget(input, AbortSignal.timeout(30000));
+          console.log(`[monx] /sap/navigation ${target ? `${target.name}:${target.line ?? "-"}` : "tanım yok"}`);
+          json(res, 200, { target });
         } catch (e: any) {
+          console.log(`[monx] /sap/navigation hata: ${e?.message || e}`);
           json(res, 502, { error: e?.message || "Tanım bulunamadı." });
         }
         return;
