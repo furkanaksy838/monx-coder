@@ -728,7 +728,7 @@ export function MonxChatPanel({
   const others = (me?.admin_scope?.systems || []).filter((id) => id !== me?.system?.id);
   // Paperclip = the computer's files, microphone = dictation; both live in Theia's chat input.
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => (body.current ? enhanceChatInput(body.current, widgets, context, messages) : undefined), [widgets, context, messages]);
+  useEffect(() => (body.current ? enhanceChatInput(body.current, widgets, context, messages, chat) : undefined), [widgets, context, messages, chat]);
   // The model menu lives in Theia's chat input (left of its options); Theia re-renders it, so it is put back.
   const [modelHost] = useState(() => {
     const el = document.createElement("span");

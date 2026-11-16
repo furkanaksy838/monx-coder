@@ -3,6 +3,8 @@ import { MessageService } from "@theia/core/lib/common/message-service";
 import { ChatViewWidget } from "@theia/ai-chat-ui/lib/browser/chat-view-widget";
 import { ImageContextVariable } from "@theia/ai-chat/lib/common/image-context-variable";
 import { MONX_FILE_VARIABLE, type MonxCodeContext } from "monx-ai/lib/browser/bridge";
+import type { ChatService } from "@theia/ai-chat";
+import { VoiceChat, type VoiceState } from "./voice-chat";
 
 /** What the monX brain accepts (GET /v1/me limits.files); images go as Theia image chips, the rest as file chips. */
 const ACCEPT = ".png,.jpg,.jpeg,.pdf,.docx,.xlsx,.csv,.txt,.abap";
@@ -28,6 +30,7 @@ export function enhanceChatInput(
   widgets: WidgetManager,
   context: MonxCodeContext,
   messages: MessageService,
+  chatService?: ChatService,
 ): () => void {
   const chat = () => widgets.getOrCreateWidget<ChatViewWidget>(ChatViewWidget.ID);
 
@@ -165,10 +168,61 @@ export function enhanceChatInput(
   };
   mic.addEventListener("click", toggle);
   mic.addEventListener("keydown", toggle);
-  // Theia re-renders the input; the button is put back next to Send whenever it goes missing.
+  // ---------- voice chat (trial): Gemini Live speaks, the monX brain answers SAP questions
+  const voiceButton = document.createElement("span");
+  voiceButton.className = "option monx-voice";
+  voiceButton.setAttribute("role", "button");
+  voiceButton.tabIndex = 0;
+  voiceButton.title = "Sesli sohbet (deneme)";
+  voiceButton.setAttribute("aria-label", "Sesli sohbet");
+  voiceButton.innerHTML = '<span class="codicon codicon-radio-tower"></span>';
+  const bar = document.createElement("div");
+  bar.className = "monx-voice-bar";
+  bar.hidden = true;
+  bar.setAttribute("role", "status");
+  bar.innerHTML =
+    '<span class="monx-voice-dot"></span><span class="monx-voice-text"></span>' +
+    '<button type="button" class="monx-voice-stop" title="Sesli sohbeti bitir">Bitir</button>';
+  host.appendChild(bar);
+  const STATE_TEXT: Record<VoiceState, string> = {
+    off: "",
+    connecting: "Bağlanıyor…",
+    listening: "Dinliyorum, konuşabilirsiniz",
+    speaking: "Konuşuyor",
+    asking: "monX beyne soruluyor…",
+  };
+  let voice: VoiceChat | undefined;
+  const showVoice = (state: VoiceState, caption?: string) => {
+    bar.hidden = state === "off";
+    bar.dataset.state = state;
+    (bar.querySelector(".monx-voice-text") as HTMLElement).textContent = caption || STATE_TEXT[state];
+    voiceButton.classList.toggle("listening", state !== "off");
+    voiceButton.title = state === "off" ? "Sesli sohbet (deneme)" : "Sesli sohbeti bitir";
+    if (state === "off") voice = undefined;
+  };
+  const toggleVoice = (e: Event) => {
+    if (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (voice) return voice.stop();
+    if (!chatService) return void messages.warn("Sesli sohbet bu ekranda kullanılamıyor.");
+    if (recognition) stop();
+    const session = new VoiceChat(chatService, showVoice, (text) => void messages.warn(text));
+    voice = session;
+    session.start().catch((err) => {
+      voice = undefined;
+      void messages.warn(err?.message || String(err));
+    });
+  };
+  voiceButton.addEventListener("click", toggleVoice);
+  voiceButton.addEventListener("keydown", toggleVoice);
+  bar.querySelector(".monx-voice-stop")!.addEventListener("click", () => voice?.stop());
+
+  // Theia re-renders the input; the buttons are put back next to Send whenever they go missing.
   const place = () => {
     const right = host.querySelector(".theia-ChatInputOptions-right");
     if (right && mic.parentElement !== right) right.prepend(mic);
+    if (right && voiceButton.parentElement !== right) right.prepend(voiceButton);
   };
   const observer = new MutationObserver(place);
   observer.observe(host, { childList: true, subtree: true });
@@ -177,7 +231,10 @@ export function enhanceChatInput(
   return () => {
     observer.disconnect();
     stop();
+    voice?.stop();
     mic.remove();
+    voiceButton.remove();
+    bar.remove();
     picker.remove();
     host.removeEventListener("click", onClick, true);
     host.removeEventListener("keydown", onClick, true);
