@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { createApi, sourceGate } from "./api.ts";
-import { activationErrors, adtMessage, parseNavigationTarget, WRITABLE_SOURCE } from "./sap-repository.ts";
-import { establish, SESSION_COOKIE } from "./sap-session.ts";
+import { activationErrors, adtMessage, createSapRepository, parseNavigationTarget, WRITABLE_SOURCE } from "./sap-repository.ts";
+import { establish, SESSION_COOKIE, withRequestSession } from "./sap-session.ts";
 
 /**
  * The user's own change of any source object goes to SAP as in Eclipse ADT (lock, save with the request,
@@ -156,6 +156,12 @@ describe("Kaydet / Aktive et for every source object (Eclipse ADT's way)", () =>
         { headers: { Cookie: `${SESSION_COOKIE}=${sid}` } }, (res) => { let t = ""; res.on("data", (c) => (t += c)); res.on("end", () => done(`${res.statusCode} ${t}` as any)); }).end());
     expect(open).not.toContain("SAP aramas");
     expect(calls.some((c) => c.path.startsWith("/sap/bc/adt/programs/includes/ymono_akt_p023_cls") && c.method === "GET"), open).toBe(true);
+    // Theia's SAP service has its own repository: it opens what the HTTP API's navigation found
+    calls.length = 0;
+    const theia = createSapRepository(env);
+    const opened = await withRequestSession(env, `${SESSION_COOKIE}=${sid}`, () =>
+      theia.open("/sap/bc/adt/programs/includes/ymono_akt_p023_cls", AbortSignal.timeout(1000)).then(() => "ok", (e) => String(e?.message)));
+    expect(opened).not.toContain("SAP aramas");
     // only source objects; a bad position is refused before SAP is asked
     calls.length = 0;
     expect((await post("/sap/navigation", { sourceUri: "/sap/bc/adt/ddic/tables/zt/source/main", source: "x", line: 1, start: 1, end: 2 })).status).toBe(502);

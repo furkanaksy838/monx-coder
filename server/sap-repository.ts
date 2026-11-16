@@ -131,7 +131,7 @@ export function parseNavigationTarget(xml: string) {
     uri: path.replace(/\/source\/main$/, ""),
     sourceUri: path,
     type: attr("type"),
-    name: attr("name").toUpperCase(),
+    name: (attr("name") || path.replace(/\/source\/main$/, "").split("/").pop() || "").toUpperCase(),
     line: position ? Number(position[1]) : undefined,
     column: position?.[2] !== undefined ? Number(position[2]) + 1 : undefined,
   };
@@ -554,8 +554,10 @@ export function sameSapTarget(
   return target;
 }
 export function createSapRepository(env: Record<string, string | undefined>) {
-  // Objects a user found in a search, per user: opening is allowed only for one's own search results.
-  const issued = new Map<string, SapObject>();
+  // Objects a user found in a search (or SAP pointed him to), per user: opening is allowed only for those.
+  // One table for the process: the HTTP API and Theia's SAP service each build a repository, and each
+  // esbuild bundle has its own copy of this module; a definition found through one opens through the other.
+  const issued: Map<string, SapObject> = ((globalThis as any)[Symbol.for("monx.sap-issued")] ??= new Map());
   const issuedKey = (uri: string) => `${currentSession()?.user ?? ""} ${uri}`;
   const odata = createODataClient(env);
   let searchPath: string | undefined;
