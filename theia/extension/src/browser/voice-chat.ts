@@ -35,6 +35,10 @@ export class VoiceChat {
   private turnDone = false;
   private heard = "";
   private said = "";
+  private analyser?: AnalyserNode;
+  private micLevel = 0;
+  /** The user muted the microphone (nothing is sent to Gemini). */
+  muted = false;
 
   constructor(
     private readonly chat: ChatService,
@@ -58,6 +62,10 @@ export class VoiceChat {
       });
       this.capture = new AudioContext({ sampleRate: 16000 });
       this.play = new AudioContext({ sampleRate: 24000 });
+      // Gemini's voice goes through an analyser, so the orb can move with it
+      this.analyser = this.play.createAnalyser();
+      this.analyser.fftSize = 512;
+      this.analyser.connect(this.play.destination);
       const module = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
       await this.capture.audioWorklet.addModule(module);
       URL.revokeObjectURL(module);
@@ -92,7 +100,8 @@ export class VoiceChat {
     this.flush();
     void this.capture?.close().catch(() => undefined);
     void this.play?.close().catch(() => undefined);
-    this.ws = this.mic = this.capture = this.play = undefined;
+    this.ws = this.mic = this.capture = this.play = this.analyser = undefined;
+    this.micLevel = 0;
     this.onState("off");
   }
 
@@ -109,8 +118,11 @@ export class VoiceChat {
 
   /** Microphone samples, 100 ms at a time. While Gemini speaks the microphone is not sent (no echo). */
   private frame(samples: Float32Array) {
+    let sum = 0;
+    for (const sample of samples) sum += sample * sample;
+    this.micLevel = this.muted ? 0 : Math.min(1, Math.sqrt(sum / (samples.length || 1)) * 5);
     if (this.closed || this.ws?.readyState !== WebSocket.OPEN) return;
-    if (this.playing()) {
+    if (this.playing() || this.muted) {
       this.filled = 0;
       return;
     }
@@ -126,6 +138,19 @@ export class VoiceChat {
         this.filled = 0;
       }
     }
+  }
+
+  /** How loud the user (mic) and Gemini (out) are right now, 0..1: what the orb moves with. */
+  levels() {
+    let out = 0;
+    if (this.analyser && this.playing()) {
+      const data = new Float32Array(this.analyser.fftSize);
+      this.analyser.getFloatTimeDomainData(data);
+      let sum = 0;
+      for (const v of data) sum += v * v;
+      out = Math.min(1, Math.sqrt(sum / data.length) * 4);
+    }
+    return { mic: this.micLevel, out };
   }
 
   private playing() {
@@ -177,7 +202,7 @@ export class VoiceChat {
     for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 0x8000;
     const source = play.createBufferSource();
     source.buffer = audio;
-    source.connect(play.destination);
+    source.connect(this.analyser ?? play.destination);
     const at = Math.max(this.nextAt, play.currentTime + 0.05);
     source.start(at);
     this.nextAt = at + audio.duration;

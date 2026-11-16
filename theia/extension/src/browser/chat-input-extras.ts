@@ -5,6 +5,7 @@ import { ImageContextVariable } from "@theia/ai-chat/lib/common/image-context-va
 import { MONX_FILE_VARIABLE, type MonxCodeContext } from "monx-ai/lib/browser/bridge";
 import type { ChatService } from "@theia/ai-chat";
 import { VoiceChat, type VoiceState } from "./voice-chat";
+import { startOrb } from "./voice-orb";
 
 /** What the monX brain accepts (GET /v1/me limits.files); images go as Theia image chips, the rest as file chips. */
 const ACCEPT = ".png,.jpg,.jpeg,.pdf,.docx,.xlsx,.csv,.txt,.abap";
@@ -176,30 +177,73 @@ export function enhanceChatInput(
   voiceButton.title = "Sesli sohbet (deneme)";
   voiceButton.setAttribute("aria-label", "Sesli sohbet");
   voiceButton.innerHTML = '<span class="codicon codicon-radio-tower"></span>';
+  // While on, the chat is covered by the orb, which moves with the voice; the caption shows what is said.
   const bar = document.createElement("div");
-  bar.className = "monx-voice-bar";
+  bar.className = "monx-voice-overlay";
   bar.hidden = true;
-  bar.setAttribute("role", "status");
+  bar.setAttribute("role", "dialog");
+  bar.setAttribute("aria-label", "Sesli sohbet");
   bar.innerHTML =
-    '<span class="monx-voice-dot"></span><span class="monx-voice-text"></span>' +
-    '<button type="button" class="monx-voice-stop" title="Sesli sohbeti bitir">Bitir</button>';
+    '<div class="monx-voice-stage"><canvas class="monx-voice-orb" aria-hidden="true"></canvas></div>' +
+    '<div class="monx-voice-status" role="status"></div>' +
+    '<div class="monx-voice-caption"></div>' +
+    '<div class="monx-voice-actions">' +
+    '<button type="button" class="monx-voice-mute" aria-pressed="false" title="Mikrofonu kapat">' +
+    '<span class="codicon codicon-mic"></span><span class="label">Sessize al</span></button>' +
+    '<button type="button" class="monx-voice-stop" title="Sesli sohbeti bitir">' +
+    '<span class="codicon codicon-close"></span><span class="label">Bitir</span></button>' +
+    "</div>";
   host.appendChild(bar);
+  const status = bar.querySelector(".monx-voice-status") as HTMLElement;
+  const caption = bar.querySelector(".monx-voice-caption") as HTMLElement;
+  const muteButton = bar.querySelector(".monx-voice-mute") as HTMLButtonElement;
   const STATE_TEXT: Record<VoiceState, string> = {
     off: "",
     connecting: "Bağlanıyor…",
-    listening: "Dinliyorum, konuşabilirsiniz",
+    listening: "Dinliyorum",
     speaking: "Konuşuyor",
     asking: "monX beyne soruluyor…",
   };
   let voice: VoiceChat | undefined;
-  const showVoice = (state: VoiceState, caption?: string) => {
+  let voiceState: VoiceState = "off";
+  let stopOrb: (() => void) | undefined;
+  const showVoice = (state: VoiceState, text?: string) => {
+    voiceState = state;
     bar.hidden = state === "off";
     bar.dataset.state = state;
-    (bar.querySelector(".monx-voice-text") as HTMLElement).textContent = caption || STATE_TEXT[state];
+    status.textContent = voice?.muted && state === "listening" ? "Mikrofon kapalı" : STATE_TEXT[state];
+    if (text !== undefined || state === "connecting") caption.textContent = text || "";
     voiceButton.classList.toggle("listening", state !== "off");
     voiceButton.title = state === "off" ? "Sesli sohbet (deneme)" : "Sesli sohbeti bitir";
-    if (state === "off") voice = undefined;
+    if (state === "off") {
+      voice = undefined;
+      stopOrb?.();
+      stopOrb = undefined;
+      caption.textContent = "";
+    } else if (!stopOrb) {
+      stopOrb = startOrb(
+        bar.querySelector(".monx-voice-orb") as HTMLCanvasElement,
+        () => voiceState,
+        () => voice?.levels() ?? { mic: 0, out: 0 },
+      );
+    }
   };
+  muteButton.addEventListener("click", () => {
+    if (!voice) return;
+    voice.muted = !voice.muted;
+    muteButton.setAttribute("aria-pressed", String(voice.muted));
+    muteButton.classList.toggle("on", voice.muted);
+    muteButton.querySelector(".codicon")!.className = `codicon codicon-${voice.muted ? "mute" : "mic"}`;
+    muteButton.querySelector(".label")!.textContent = voice.muted ? "Mikrofonu aç" : "Sessize al";
+    showVoice(voiceState);
+  });
+  const onEscape = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && voice && !bar.hidden) {
+      e.preventDefault();
+      voice.stop();
+    }
+  };
+  document.addEventListener("keydown", onEscape, true);
   const toggleVoice = (e: Event) => {
     if (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
@@ -232,6 +276,8 @@ export function enhanceChatInput(
     observer.disconnect();
     stop();
     voice?.stop();
+    stopOrb?.();
+    document.removeEventListener("keydown", onEscape, true);
     mic.remove();
     voiceButton.remove();
     bar.remove();

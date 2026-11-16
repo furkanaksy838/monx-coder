@@ -244,62 +244,100 @@
 .chat-body {
   position: relative;
 }
-.monx-voice-bar {
+.monx-voice-overlay {
   position: absolute;
-  top: 8px;
-  left: 10px;
-  right: 10px;
-  z-index: 30;
+  inset: 0;
+  z-index: 40;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px 8px 12px;
-  border: 1px solid var(--theia-focusBorder, var(--mx-bd-0070f2));
-  border-radius: 10px;
-  background: var(--theia-editorWidget-background, var(--mx-bg-ffffff));
+  justify-content: center;
+  gap: 14px;
+  padding: 24px 20px;
+  background: color-mix(in srgb, var(--theia-sideBar-background, var(--theia-editor-background)) 92%, transparent);
+  backdrop-filter: blur(6px);
   color: var(--theia-foreground);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
-  font-size: 12px;
+  text-align: center;
+  animation: monx-voice-in 0.25s ease-out;
 }
-.monx-voice-bar[hidden] {
+.monx-voice-overlay[hidden] {
   display: none;
 }
-.monx-voice-dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--theia-descriptionForeground);
+@keyframes monx-voice-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
-.monx-voice-bar[data-state="listening"] .monx-voice-dot {
-  background: var(--theia-testing-iconPassed, #2e9e5b);
-  animation: monx-mic-pulse 1.4s ease-in-out infinite;
+.monx-voice-stage {
+  width: min(240px, 70%);
+  aspect-ratio: 1;
 }
-.monx-voice-bar[data-state="speaking"] .monx-voice-dot {
-  background: var(--theia-focusBorder, #0a6ed1);
-  animation: monx-mic-pulse 0.6s ease-in-out infinite;
+.monx-voice-orb {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-.monx-voice-bar[data-state="asking"] .monx-voice-dot {
-  background: var(--theia-editorWarning-foreground, #e9730c);
-  animation: monx-mic-pulse 0.9s ease-in-out infinite;
+.monx-voice-status {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
-.monx-voice-text {
-  flex: 1;
-  min-width: 0;
+.monx-voice-caption {
+  max-width: 420px;
+  min-height: 3.2em;
+  color: var(--theia-descriptionForeground);
+  font-size: 13px;
+  line-height: 1.6;
   overflow: hidden;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
-  line-height: 1.4;
 }
-.monx-voice-stop {
-  flex: none;
-  padding: 3px 10px;
-  border: 1px solid var(--theia-button-border, transparent);
-  border-radius: 6px;
-  background: var(--theia-button-background);
-  color: var(--theia-button-foreground);
+.monx-voice-actions {
+  display: flex;
+  gap: 18px;
+  margin-top: 6px;
+}
+.monx-voice-actions button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--theia-foreground);
+  font-size: 11px;
   cursor: pointer;
+}
+.monx-voice-actions .codicon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  font-size: 20px;
+  background: var(--theia-button-secondaryBackground, var(--theia-input-background));
+  color: var(--theia-button-secondaryForeground, var(--theia-foreground));
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.monx-voice-actions button:hover .codicon,
+.monx-voice-actions button:focus-visible .codicon {
+  transform: scale(1.06);
+}
+.monx-voice-actions button:focus-visible {
+  outline: none;
+}
+.monx-voice-actions button:focus-visible .codicon {
+  outline: 2px solid var(--theia-focusBorder);
+  outline-offset: 2px;
+}
+.monx-voice-mute.on .codicon {
+  background: var(--theia-inputValidation-warningBackground, #5a4a12);
+  color: var(--theia-foreground);
+}
+.monx-voice-stop .codicon {
+  background: var(--theia-errorForeground, #d32030);
+  color: #fff;
 }
 
 /* Attachment chips stay compact: icon, name and size; no large image preview. */
