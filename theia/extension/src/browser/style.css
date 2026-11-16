@@ -237,9 +237,48 @@
 }
 
 /* Voice chat (trial): its button pulses while on; a strip at the top of the chat shows what it does. */
-.monx-chat-panel .monx-voice.listening .codicon {
-  color: var(--theia-focusBorder, var(--mx-fg-0a6ed1));
-  animation: monx-mic-pulse 1.2s ease-in-out infinite;
+.monx-chat-panel .monx-voice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.monx-voice-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+.monx-voice-disc {
+  fill: color-mix(in srgb, var(--theia-focusBorder, #0a6ed1) 55%, #ffffff);
+  transition: fill 0.15s;
+}
+.monx-chat-panel .monx-voice:hover .monx-voice-disc,
+.monx-chat-panel .monx-voice.listening .monx-voice-disc {
+  fill: var(--theia-focusBorder, #0a6ed1);
+}
+.monx-voice-bar {
+  fill: #ffffff;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.monx-chat-panel .monx-voice.listening .monx-voice-bar {
+  animation: monx-voice-bars 0.9s ease-in-out infinite;
+}
+.monx-chat-panel .monx-voice.listening .b1,
+.monx-chat-panel .monx-voice.listening .b3 {
+  animation-delay: -0.3s;
+}
+.monx-chat-panel .monx-voice.listening .b2 {
+  animation-delay: -0.6s;
+}
+@keyframes monx-voice-bars {
+  50% {
+    transform: scaleY(0.45);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .monx-chat-panel .monx-voice.listening .monx-voice-bar {
+    animation: none;
+  }
 }
 .chat-body {
   position: relative;

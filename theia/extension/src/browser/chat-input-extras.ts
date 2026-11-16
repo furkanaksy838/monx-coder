@@ -176,7 +176,14 @@ export function enhanceChatInput(
   voiceButton.tabIndex = 0;
   voiceButton.title = "Sesli sohbet (deneme)";
   voiceButton.setAttribute("aria-label", "Sesli sohbet");
-  voiceButton.innerHTML = '<span class="codicon codicon-radio-tower"></span>';
+  // A round button with sound bars (the bars move while the voice chat is on)
+  voiceButton.innerHTML =
+    '<svg class="monx-voice-icon" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="12" class="monx-voice-disc"/>' +
+    [[7, 3], [9.5, 6], [12, 8], [14.5, 6], [17, 3]]
+      .map(([x, h], i) => `<rect class="monx-voice-bar b${i}" x="${x - 0.8}" y="${12 - h / 2}" width="1.6" height="${h}" rx="0.8"/>`)
+      .join("") +
+    "</svg>";
   // While on, the chat is covered by the orb, which moves with the voice; the caption shows what is said.
   const bar = document.createElement("div");
   bar.className = "monx-voice-overlay";
