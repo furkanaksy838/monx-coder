@@ -68,7 +68,12 @@ export function TheiaCodeSlot(props: EditorSlotProps & Host) {
         const open = (position: monaco.IPosition | null | undefined) => {
           if (!position || !current.current.onNavigate) return;
           const word = text.getWordAtPosition(position);
-          if (word) current.current.onNavigate(word.word, text.getLineContent(position.lineNumber));
+          if (word)
+            current.current.onNavigate(word.word, text.getLineContent(position.lineNumber), {
+              line: position.lineNumber,
+              start: word.startColumn,
+              end: word.endColumn,
+            });
         };
         // Monaco listens to pointer events, which carry no click count and suppress the DOM
         // dblclick; a second press on the same spot within 500 ms is the double-click.

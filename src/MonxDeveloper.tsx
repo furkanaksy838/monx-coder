@@ -3,7 +3,7 @@ import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
 import { scopedKey } from "./user-scope";
-import type { TransportInfo } from "./contracts";
+import type { SapNavigationTarget, TransportInfo } from "./contracts";
 import { TransportDialog } from "./TransportDialog";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import {
@@ -719,8 +719,80 @@ export function MonxDeveloper({
     },
   };
   /** Opens the object a word in ABAP source names, like a double-click in SE80. */
-  function navigate(word: string, line: string) {
+  /**
+   * SE38's double-click / Eclipse's F3: SAP itself says where the name is defined (a variable's DATA, a
+   * method's implementation, a FORM, a function module, a class, an include), in the source as it is in
+   * the editor. Opens that object (or its tab) at that line; the name-based lookup is the fallback.
+   */
+  function navigate(word: string, line: string, at?: { line: number; start: number; end: number }) {
     if (wsRef.current.mode !== "sap") return;
+    const cur = wsRef.current;
+    const own = String(sapMeta?.sourceUri || "");
+    const file = cur.files.find((f) => f.path === source.path);
+    if (at && own && file && file.language === "abap" && services.sapNavigationTarget) {
+      // a call (method, FORM, function) goes to its implementation; anything else to its definition
+      const rest = line.slice(at.end - 1);
+      const before = line.slice(0, at.start - 1);
+      const implementation =
+        /^\s*\(/.test(rest) || /(?:->|=>)$/.test(before) || /\b(?:PERFORM|CALL\s+(?:METHOD|FUNCTION))\s+['"]?$/i.test(before);
+      void services
+        .sapNavigationTarget(
+          { sourceUri: own, source: file.content, line: at.line, start: at.start, end: at.end, implementation },
+          AbortSignal.timeout(30000),
+        )
+        .then((target) => {
+          if (target?.line) return goToDefinition(target);
+          if (target) return openDefinition(target);
+          nameNavigate(word, line);
+        })
+        .catch(() => nameNavigate(word, line));
+      return;
+    }
+    nameNavigate(word, line);
+  }
+  /** Moves to the definition SAP found: the same source, an open tab, or the object opened from SAP. */
+  function goToDefinition(target: SapNavigationTarget) {
+    const reveal = (workspaceId: string) =>
+      setReveal({ line: target.line!, column: target.column, at: Date.now(), workspaceId });
+    const sourceUriOf = (ws: Workspace) => {
+      try {
+        return String(JSON.parse(ws.files.find((f) => f.path === "sap-object.json")?.content || "{}").sourceUri || "");
+      } catch {
+        return "";
+      }
+    };
+    const abapOf = (ws: Workspace) => ws.files.find((f) => f.language === "abap")?.path;
+    const cur = wsRef.current;
+    if (sourceUriOf(cur) === target.sourceUri) {
+      const file = abapOf(cur);
+      if (file) setPath(file);
+      setView("code");
+      return reveal(cur.id);
+    }
+    const tab = tabsRef.current.find((row) => sourceUriOf(row.ws) === target.sourceUri);
+    if (tab) {
+      replaceWorkspace(tab.ws, abapOf(tab.ws));
+      return reveal(tab.ws.id);
+    }
+    openDefinition(target, reveal);
+  }
+  function openDefinition(target: SapNavigationTarget, then?: (workspaceId: string) => void) {
+    if (!services.openSapObject) return;
+    log(`${target.name || target.uri} açılıyor (ileri navigasyon)…`);
+    void services
+      .openSapObject(target.uri, AbortSignal.timeout(30000))
+      .then((opened) => {
+        const next = parseWorkspace(opened);
+        const open =
+          tabsRef.current.find((row) => row.ws.mode === "sap" && row.ws.name.toUpperCase() === next.name.toUpperCase())?.ws ?? next;
+        replaceWorkspace(next, open.files.find((f) => f.language === "abap")?.path);
+        then?.(open.id);
+        log(`${target.name || next.name} açıldı (ileri navigasyon).`);
+      })
+      .catch((e) => setNotice(errorText(e)));
+  }
+  /** Name-based lookup (INCLUDE, CALL FUNCTION, TYPE REF TO ...): when SAP's navigation has no answer. */
+  function nameNavigate(word: string, line: string) {
     const target = navigationTarget(word, line);
     if (!target || target.name === wsRef.current.name.toUpperCase()) return;
     log(`${target.name} aranıyor (ileri navigasyon)…`);
@@ -1873,7 +1945,12 @@ export function MonxDeveloper({
                             const model = editor.getModel();
                             if (!position || !model) return;
                             const word = model.getWordAtPosition(position);
-                            if (word) navigateRef.current(word.word, model.getLineContent(position.lineNumber));
+                            if (word)
+                              navigateRef.current(word.word, model.getLineContent(position.lineNumber), {
+                                line: position.lineNumber,
+                                start: word.startColumn,
+                                end: word.endColumn,
+                              });
                           };
                           // Pointer events carry no click count: a second press on the same spot within 500 ms is a double-click.
                           let last = { at: 0, line: 0, column: 0 };

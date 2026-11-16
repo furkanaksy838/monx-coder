@@ -49,6 +49,15 @@ export interface WorkflowDefinition {
   }[];
   edges: { source: string; target: string; label?: string }[];
 }
+/** A definition found by SAP: the object's ADT address, its source, and the line / column in it. */
+export interface SapNavigationTarget {
+  uri: string;
+  sourceUri: string;
+  type: string;
+  name: string;
+  line?: number;
+  column?: number;
+}
 export interface Diagnostic {
   severity: "error" | "warning" | "info";
   message: string;
@@ -144,6 +153,11 @@ export interface DeveloperServices {
   ) => Promise<{ saved: boolean; transport?: string; task?: string }>;
   /** The program's request as Eclipse ADT sees it (ADT transport check). */
   sapTransportInfo?: (uri: string, signal: AbortSignal) => Promise<TransportInfo>;
+  /** Eclipse F3 / SE38 double-click: where SAP says the name at this position is defined (null: nowhere). */
+  sapNavigationTarget?: (
+    input: { sourceUri: string; source: string; line: number; start: number; end: number; implementation?: boolean },
+    signal: AbortSignal,
+  ) => Promise<SapNavigationTarget | null>;
   /** A new Workbench request for the program's package. */
   createSapTransport?: (input: { uri: string; text: string }, signal: AbortSignal) => Promise<{ request: string }>;
   /** SE38's Activate, through YCL_MONX_DEV's gates; the inactive version goes. User-confirmed only. */
@@ -237,7 +251,8 @@ export interface EditorSlotProps {
   /** Moves the cursor to a line (a click in the Problems panel); `at` makes repeated clicks count. */
   reveal?: { line: number; column?: number; at: number };
   /** Double-click or Ctrl+click on a word: open the object it names (forward navigation). */
-  onNavigate?: (word: string, line: string) => void;
+  /** Double-click / Ctrl+click on a name; `at` is where it stands (1-based line, start and end column). */
+  onNavigate?: (word: string, line: string, at?: { line: number; start: number; end: number }) => void;
 }
 export interface DiffSlotProps {
   path: string;

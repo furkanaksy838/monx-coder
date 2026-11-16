@@ -126,6 +126,18 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         throw new Error(result.error || "Request bilgisi okunamadı.");
       return result;
     },
+    sapNavigationTarget: async (input, signal) => {
+      const response = await fetch(`${base}/sap/navigation`, {
+        method: "POST",
+        signal,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Tanım bulunamadı.");
+      return result.target ?? null;
+    },
     createSapTransport: async (input, signal) => {
       const response = await fetch(`${base}/sap/transport`, {
         method: "POST",

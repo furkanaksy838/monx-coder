@@ -114,6 +114,28 @@ export function parseCheckMessages(xml: string) {
     };
   });
 }
+/**
+ * ADT's navigation answer (Eclipse F3 / SE38 double-click): where a name in a source is defined or
+ * implemented, as the object's source address and the line and column in it.
+ */
+export function parseNavigationTarget(xml: string) {
+  const tag = xml.match(/<adtcore:objectReference\b[^>]*>/)?.[0];
+  if (!tag) return undefined;
+  const attr = (name: string) =>
+    (tag.match(new RegExp(`adtcore:${name}="([^"]*)"`))?.[1] || "").replace(/&(?:quot|amp|lt|gt|apos|#39);/g, (e) => XML_ENTITIES[e]);
+  const uri = attr("uri");
+  if (!uri.startsWith("/sap/bc/adt/")) return undefined;
+  const position = uri.match(/#start=(\d+)(?:,(\d+))?/);
+  const path = uri.replace(/[?#].*$/, "");
+  return {
+    uri: path.replace(/\/source\/main$/, ""),
+    sourceUri: path,
+    type: attr("type"),
+    name: attr("name").toUpperCase(),
+    line: position ? Number(position[1]) : undefined,
+    column: position?.[2] !== undefined ? Number(position[2]) + 1 : undefined,
+  };
+}
 /** Repository objects in an ADT usage-reference answer; packages and table fields are folded away. */
 /** Rows of an ADT data preview result (column-wise XML) as objects keyed by column name. */
 export function parsePreviewRows(xml: string): Record<string, string>[] {
@@ -1231,6 +1253,35 @@ export function createSapRepository(env: Record<string, string | undefined>) {
   const TRANSPORT_CHECK = "application/vnd.sap.as+xml; charset=UTF-8; dataname=com.sap.adt.transport.service.checkData";
   const xmlText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   /** The request of a program as Eclipse ADT sees it: locked in one, local, or the user's requests to pick. */
+  /**
+   * Where the name at a position of the editor's (unsaved) source is defined, asked of SAP itself as
+   * Eclipse ADT does on F3 and SE38 on a double-click: variables, methods, FORMs, function modules,
+   * classes, DDIC types. An include is resolved within its main program.
+   */
+  async function navigationTarget(
+    input: { sourceUri?: unknown; source?: unknown; line?: unknown; start?: unknown; end?: unknown; implementation?: unknown },
+    signal: AbortSignal,
+  ) {
+    const source = programSource(input.sourceUri);
+    if (typeof input.source !== "string" || input.source.length > 5_000_000) throw new Error("Kaynak 5 MB sınırını aşamaz.");
+    const line = Number(input.line), start = Number(input.start), end = Number(input.end);
+    if (![line, start, end].every((n) => Number.isInteger(n) && n > 0 && n < 1_000_000) || end < start)
+      throw new Error("Geçersiz konum.");
+    const object = source.slice(0, -"/source/main".length);
+    const main = /^\/sap\/bc\/adt\/programs\/includes\//.test(object) ? await mainProgramOf(object, signal) : "";
+    // ADT counts columns from 0; Monaco from 1.
+    const at = `${source}${main ? `?context=${encodeURIComponent(main)}` : ""}#start=${line},${start - 1};end=${line},${end - 1}`;
+    const response = await adtPost(
+      "/sap/bc/adt/navigation/target",
+      { uri: at, filter: input.implementation ? "implementation" : "definition" },
+      { Accept: "application/xml", "Content-Type": "text/plain; charset=utf-8" },
+      input.source.replace(/\r\n/g, "\n"),
+      signal,
+    );
+    if (response.status === 404) return null;
+    if (response.status !== 200) throw new Error(adtMessage(response.text) || `SAP tanımı bulamadı (HTTP ${response.status}).`);
+    return parseNavigationTarget(response.text) ?? null;
+  }
   async function transportInfo(uri: unknown, signal: AbortSignal): Promise<TransportInfo> {
     const source = programSource(uri);
     const body =
@@ -1266,6 +1317,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     whereUsed,
     syntaxCheck,
     transportInfo,
+    navigationTarget,
     createTransport,
     writeSource,
     async search(query: string, type: string, signal: AbortSignal) {

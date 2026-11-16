@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { createApi, sourceGate } from "./api.ts";
-import { activationErrors, adtMessage, WRITABLE_SOURCE } from "./sap-repository.ts";
+import { activationErrors, adtMessage, parseNavigationTarget, WRITABLE_SOURCE } from "./sap-repository.ts";
 import { establish, SESSION_COOKIE } from "./sap-session.ts";
 
 /**
@@ -39,6 +39,8 @@ function fakeSap() {
     if (path === `${FM}/source/main` && method === "PUT") return new Response("", { status: 200 });
     if (path === FM && url.searchParams.get("_action") === "UNLOCK") return new Response("", { status: 200 });
     if (path === "/sap/bc/adt/activation") return new Response("<chkl:messages/>", { status: 200 });
+    if (path === "/sap/bc/adt/navigation/target")
+      return new Response('<adtcore:objectReference xmlns:adtcore="http://www.sap.com/adt/core" adtcore:uri="/sap/bc/adt/programs/includes/ymono_akt_p023_cls/source/main#start=120,4" adtcore:type="PROG/I" adtcore:name="YMONO_AKT_P023_CLS"/>', { status: 200 });
     return new Response("not found", { status: 404 });
   });
 }
@@ -134,6 +136,27 @@ describe("Kaydet / Aktive et for every source object (Eclipse ADT's way)", () =>
     expect(r.status).toBe(501);
     expect(r.data.error).toContain("ycl_monx_http.abap");
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("double-click: SAP says where the name is defined, from the unsaved source (Eclipse F3)", async () => {
+    vi.stubGlobal("fetch", fakeSap());
+    const program = "/sap/bc/adt/programs/programs/ymono_akt_p023/source/main";
+    const r = await post("/sap/navigation", { sourceUri: program, source: "REPORT x.\r\ngo_main->init( ).", line: 14, start: 12, end: 16, implementation: true });
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    expect(r.data.target).toEqual({ uri: "/sap/bc/adt/programs/includes/ymono_akt_p023_cls", sourceUri: "/sap/bc/adt/programs/includes/ymono_akt_p023_cls/source/main",
+      type: "PROG/I", name: "YMONO_AKT_P023_CLS", line: 120, column: 5 });
+    const ask = calls.find((c) => c.path === "/sap/bc/adt/navigation/target")!;
+    const query = new URLSearchParams(ask.query);
+    expect(query.get("uri")).toBe(`${program}#start=14,11;end=14,15`);   // ADT columns start at 0
+    expect(query.get("filter")).toBe("implementation");
+    expect(ask.body).toBe("REPORT x.\ngo_main->init( ).");
+    // only source objects; a bad position is refused before SAP is asked
+    calls.length = 0;
+    expect((await post("/sap/navigation", { sourceUri: "/sap/bc/adt/ddic/tables/zt/source/main", source: "x", line: 1, start: 1, end: 2 })).status).toBe(502);
+    expect((await post("/sap/navigation", { sourceUri: program, source: "x", line: 0, start: 1, end: 2 })).status).toBe(502);
+    expect(calls).toEqual([]);
+    expect(parseNavigationTarget("<nothing/>")).toBeUndefined();
+    expect(parseNavigationTarget('<adtcore:objectReference adtcore:uri="https://evil/x"/>')).toBeUndefined();
   });
 
   it("knows the writable objects and reads ADT's messages", () => {
