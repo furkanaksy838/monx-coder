@@ -946,33 +946,58 @@ export function MonxDeveloper({
   }, [reveal]);
   /** A problem in another include: switch to (or open) its tab, then go to the line. */
   function openProblem(d: Diagnostic) {
-    const go = (workspaceId: string) =>
-      d.line && setReveal({ line: d.line, column: d.column, at: Date.now(), workspaceId });
-    if (!d.workspaceId || d.workspaceId === wsRef.current.id) {
-      if (d.path && wsRef.current.files.some((f) => f.path === d.path)) {
-        setPath(d.path);
-        setView("code");
-        go(wsRef.current.id);
+    if (!d.line) return;
+    const sourceUriOf = (ws: Workspace) => {
+      try {
+        return String(JSON.parse(ws.files.find((f) => f.path === "sap-object.json")?.content || "{}").sourceUri || "");
+      } catch {
+        return "";
       }
+    };
+    const abapOf = (ws: Workspace) => ws.files.find((f) => f.language === "abap")?.path;
+    const fileIn = (ws: Workspace) =>
+      d.path && ws.files.some((f) => f.path === d.path) ? d.path : ws.mode === "sap" ? abapOf(ws) : undefined;
+    const go = (workspaceId: string) =>
+      setReveal({ line: d.line!, column: d.column, at: Date.now(), workspaceId });
+    const cur = wsRef.current;
+    // 1. The problem is in the source on screen.
+    if (d.workspaceId === cur.id || (!d.workspaceId && (!d.uri || d.uri === sourceUriOf(cur)))) {
+      const file = fileIn(cur);
+      if (!file) return;
+      setPath(file);
+      setView("code");
+      go(cur.id);
       return;
     }
-    const tab = tabsRef.current.find((row) => row.ws.id === d.workspaceId);
+    // 2. In an open tab (found by its id, or by the SAP source it shows).
+    const tab =
+      tabsRef.current.find((row) => row.ws.id === d.workspaceId) ??
+      (d.uri ? tabsRef.current.find((row) => sourceUriOf(row.ws) === d.uri) : undefined);
     if (tab) {
-      replaceWorkspace(tab.ws);
+      replaceWorkspace(tab.ws, fileIn(tab.ws));
       go(tab.ws.id);
       return;
     }
-    const name = d.uri?.split("/").slice(-3, -2)[0]?.toUpperCase();
-    if (!name) return;
-    void findExact(name, "PROG/I")
-      .then(async (hit) => {
-        if (!hit || !services.openSapObject) throw new Error(`${name} SAP'de bulunamadı.`);
-        const next = parseWorkspace(await services.openSapObject(hit.uri, AbortSignal.timeout(30000)));
-        setDiagnostics((rows) => rows.map((row) => (row.uri === d.uri ? { ...row, workspaceId: next.id } : row)));
-        replaceWorkspace(next);
-        go(next.id);
+    // 3. In an include / class / function module not open yet: open it from SAP, then go to the line.
+    const objectUri = d.uri?.replace(/\/source\/main$/, "");
+    if (!objectUri || !services.openSapObject) return;
+    const name = objectUri.split("/").pop()?.toUpperCase() || objectUri;
+    log(`${name} SAP'den açılıyor (satır ${d.line})…`);
+    void services
+      .openSapObject(objectUri, AbortSignal.timeout(30000))
+      .then((opened) => {
+        const next = parseWorkspace(opened);
+        // the tab replaceWorkspace focuses: an already open one with the same name, or the new one
+        const target =
+          tabsRef.current.find((row) => row.ws.mode === "sap" && row.ws.name.toUpperCase() === next.name.toUpperCase())?.ws ??
+          next;
+        setDiagnostics((rows) =>
+          rows.map((row) => (row.uri === d.uri ? { ...row, workspaceId: target.id, path: abapOf(target) ?? row.path } : row)),
+        );
+        replaceWorkspace(next, abapOf(target));
+        go(target.id);
       })
-      .catch((e) => setNotice(errorText(e)));
+      .catch((e) => setNotice(`${name} açılamadı: ${errorText(e)}`));
   }
   /** SE38's Ctrl+F2: SAP checks the source as it is in the editor; nothing is saved. */
   function sapSyntaxCheck(then?: (errors: Diagnostic[]) => void) {
