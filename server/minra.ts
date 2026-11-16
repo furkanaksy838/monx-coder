@@ -57,6 +57,9 @@ const REASONS: Record<string, string> = {
   folder_limit: "En fazla 50 proje oluşturabilirsiniz.",
   folder_name_invalid: "Proje adı geçersiz (1-60 karakter).",
   folder_not_found: "Proje bulunamadı; listeyi yenileyin.",
+  voice_not_configured: "Sesli asistan için monX beyin portalında bir ses modeli (Google Gemini Live) tanımlı değil.",
+  voice_too_often: "Biraz bekleyip yeniden deneyin.",
+  voice_token_failed: "Ses modeline bağlanılamadı; portaldaki Gemini Live anahtarını ve model adını kontrol edin.",
 };
 
 export class MinraError extends Error {
@@ -232,6 +235,23 @@ export function createMinraClient(env: Record<string, string | undefined>) {
           model: String(m.model || ""),
         })),
       };
+    },
+    /**
+     * A one-use Gemini Live token for the user's voice session. The voice model and its key are the brain
+     * portal's; the key stays in the brain, the browser connects to Google with this token only.
+     */
+    async voiceToken(signal: AbortSignal): Promise<{ token: string; socket: string; setup: Record<string, unknown>; model: string }> {
+      const result = await call("/v1/voice/token", signal, {});
+      const token = String(result?.token || "");
+      const socket = String(result?.socket || "");
+      if (
+        !token.startsWith("auth_tokens/") ||
+        !socket.startsWith("wss://generativelanguage.googleapis.com/") ||
+        typeof result?.setup !== "object" ||
+        !result.setup
+      )
+        throw new MinraError("monX beyin geçersiz bir ses jetonu döndürdü.", 502);
+      return { token, socket, setup: result.setup, model: String(result.model || "") };
     },
     /** monX Coder's writes in SAP's log (YMONX_T_DEVLOG); "precheck" only proves YMONX DEV. */
     devLog: (entry: Record<string, unknown>, signal: AbortSignal) => call("/v1/dev/log", signal, entry),

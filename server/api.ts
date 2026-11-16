@@ -11,7 +11,6 @@ import {
   ENHO_URI,
 } from "./sap-enhancement.ts";
 import { createMinraClient, MinraError } from "./minra.ts";
-import { mintVoiceToken } from "./voice.ts";
 import { WRITABLE_SOURCE } from "./sap-repository.ts";
 import {
   currentUser,
@@ -192,8 +191,6 @@ export function createApi(env: ServerEnv, root: string) {
   // Model menu: each SAP user's own model for their chats (catalog id). Only that user's requests carry it;
   // the portal's active model stays what it is for everyone else.
   const chosenModels = new Map<string, string>();
-  /** When each user last took a voice token (one per few seconds). */
-  const voiceTokens = new Map<string, number>();
   const fileFor = (store: Store, id: string) => {
     if (!validId(id)) throw new Error("Geçersiz çalışma alanı kimliği.");
     return resolve(store.dataDir, `${id}.json`);
@@ -630,19 +627,17 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
-      // Voice assistant (trial): a one-use Gemini Live token for the signed-in user; the key stays here
+      // Voice assistant: a one-use Gemini Live token from the monX brain (its portal holds the voice model
+      // and the key), asked in the user's own SAP session; Coder keeps no key
       if (route === "/voice/token" && req.method === "POST") {
         const user = currentUser(env);
-        const last = voiceTokens.get(user) || 0;
-        if (Date.now() - last < 3000) return json(res, 429, { error: "Biraz bekleyip yeniden deneyin." });
-        voiceTokens.set(user, Date.now());
         try {
-          const result = await mintVoiceToken(env, AbortSignal.timeout(15000));
-          console.log(`[monx] /voice/token ${user} ok`);
+          const result = await minra.voiceToken(AbortSignal.timeout(20000));
+          console.log(`[monx] /voice/token ${user} ok (${result.model || "?"})`);
           json(res, 200, result);
         } catch (e: any) {
           console.log(`[monx] /voice/token ${user} hata: ${e?.message || e}`);
-          json(res, e?.status || 502, { error: e?.message || "Ses jetonu alınamadı." });
+          json(res, e instanceof MinraError ? e.status : 502, { error: e?.message || "Ses jetonu alınamadı." });
         }
         return;
       }

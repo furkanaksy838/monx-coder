@@ -7,25 +7,34 @@ import type { AddressInfo } from "node:net";
 import { createApi } from "./api.ts";
 import { establish, SESSION_COOKIE } from "./sap-session.ts";
 
-/** Voice assistant trial: the Google key never leaves the server; a signed-in user gets a locked one-use token. */
-const KEY = "test-google-key-123";
-const base = {
+/**
+ * Voice assistant: Coder keeps no Google key. The token comes from the monX brain (its portal's voice model),
+ * asked through SAP in the user's own session; without a session nothing is asked.
+ */
+const env = {
   MONX_SSO: "1",
   SAP_ODATA_METADATA_URL: "https://sap.example:44302/sap/opu/odata/sap/YMINRA_DATA_HANDLER_SRV/$metadata?sap-client=100",
 };
+const SETUP = { model: "models/gemini-3.8-live", tools: [{ functionDeclarations: [{ name: "monx_sor" }] }] };
+let brain: { status: number; body: unknown } = { status: 200, body: {} };
+const asked: { path: string; method: string; cookie: string | null }[] = [];
+function fakeSap() {
+  return vi.fn(async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const headers = new Headers(init?.headers);
+    asked.push({ path: url.pathname, method: init?.method || "GET", cookie: headers.get("cookie") });
+    if (url.pathname.endsWith("/v1/me")) return new Response("{}", { status: 200, headers: { "x-csrf-token": "t1" } });
+    if (url.pathname.endsWith("/v1/voice/token")) return new Response(JSON.stringify(brain.body), { status: brain.status });
+    return new Response("not found", { status: 404 });
+  });
+}
 let root = "";
 let sid = "";
-const servers: Server[] = [];
-async function serve(env: Record<string, string>) {
-  const api = createApi(env, root);
-  const server = createServer((req, res) => void api(req, res, () => { res.statusCode = 404; res.end(); }));
-  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
-  servers.push(server);
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-}
-function post(url: string, cookie = true) {
+let server: Server;
+let base = "";
+function post(cookie = true) {
   return new Promise<{ status: number; text: string }>((done, fail) => {
-    const req = request(`${url}/api/monx/voice/token`, {
+    const req = request(`${base}/api/monx/voice/token`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: `${SESSION_COOKIE}=${sid}` } : {}) },
     }, (res) => {
@@ -37,62 +46,55 @@ function post(url: string, cookie = true) {
     req.end("{}");
   });
 }
-const google: { url: string; key: string | null; body: any }[] = [];
-function fakeGoogle() {
-  return vi.fn(async (input: string | URL, init?: RequestInit) => {
-    const headers = new Headers(init?.headers);
-    google.push({ url: String(input), key: headers.get("x-goog-api-key"), body: JSON.parse(String(init?.body || "{}")) });
-    return new Response(JSON.stringify({ name: "auth_tokens/abc123" }), { status: 200 });
-  });
-}
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "monx-voice-"));
-  sid = (await establish(base, "AjQxMDMBABhYAEkATQBQAFIATwBWAEEANgA2ACAgAQAH", false, async () => ({
+  sid = (await establish(env, "AjQxMDMBABhYAEkATQBQAFIATwBWAEEANgA2ACAgAQAH", false, async () => ({
     status: 200, text: '{"user":"FA-0021"}', cookies: ["SAP_SESSIONID_MBP_100=s1; path=/"],
   }), AbortSignal.timeout(1000))).id;
+  const api = createApi(env, root);
+  server = createServer((req, res) => void api(req, res, () => { res.statusCode = 404; res.end(); }));
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(async () => {
-  await Promise.all(servers.map((s) => new Promise((ok) => s.close(ok))));
+  await new Promise((ok) => server.close(ok));
   await rm(root, { recursive: true, force: true });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  google.length = 0;
+  asked.length = 0;
 });
 
 describe("voice token", () => {
-  it("a signed-in user gets a one-use token locked to the model; the key stays on the server", async () => {
-    const url = await serve({ ...base, MONX_VOICE_GOOGLE_KEY: KEY });
-    vi.stubGlobal("fetch", fakeGoogle());
-    const r = await post(url);
+  it("comes from the monX brain, through SAP, in the user's own session", async () => {
+    brain = {
+      status: 200,
+      body: { token: "auth_tokens/abc123", socket: "wss://generativelanguage.googleapis.com/ws/x.BidiGenerateContentConstrained", setup: SETUP, model: "gemini-3.8-live" },
+    };
+    vi.stubGlobal("fetch", fakeSap());
+    const r = await post();
     expect(r.status, r.text).toBe(200);
-    expect(r.text).not.toContain(KEY);
-    const body = JSON.parse(r.text);
-    expect(body.token).toBe("auth_tokens/abc123");
-    expect(body.socket).toMatch(/^wss:\/\/generativelanguage\.googleapis\.com\/.*BidiGenerateContentConstrained$/);
-    expect(body.setup.tools[0].functionDeclarations[0].name).toBe("monx_sor");
-    expect(google).toHaveLength(1);
-    expect(google[0].key).toBe(KEY);
-    expect(google[0].body.uses).toBe(1);
-    const locked = google[0].body.bidiGenerateContentSetup;
-    expect(locked.model).toBe("models/gemini-3.8-live");
-    expect(locked.generationConfig).toEqual({ responseModalities: ["AUDIO"], speechConfig: { languageCode: "tr-TR" } });
-    expect(locked.systemInstruction.parts[0].text).toContain("monx_sor");
-    expect(locked.tools[0].functionDeclarations[0].name).toBe("monx_sor");
-    expect(locked).toEqual(body.setup);
-    const life = Date.parse(google[0].body.expireTime) - Date.now();
-    expect(life).toBeGreaterThan(25 * 60_000);
-    expect(life).toBeLessThanOrEqual(30 * 60_000);
-    // one token per few seconds per user
-    expect((await post(url)).status).toBe(429);
+    expect(JSON.parse(r.text)).toEqual(brain.body);
+    const call = asked.find((a) => a.path.endsWith("/v1/voice/token"))!;
+    expect(call.path).toBe("/sap/bc/ymonx/v1/voice/token");
+    expect(call.method).toBe("POST");
+    expect(call.cookie).toContain("SAP_SESSIONID_MBP_100=s1");      // the user's SAP session, not a shared one
   });
 
-  it("no session, no token; without the key the feature is off", async () => {
-    const on = await serve({ ...base, MONX_VOICE_GOOGLE_KEY: KEY });
-    vi.stubGlobal("fetch", fakeGoogle());
-    expect((await post(on, false)).status).toBe(401);
-    const off = await serve(base);
-    expect((await post(off)).status).toBe(501);
-    expect(google).toEqual([]);
+  it("the portal without a voice model, or a strange answer, is told plainly", async () => {
+    vi.stubGlobal("fetch", fakeSap());
+    brain = { status: 501, body: { error: { code: "voice_not_configured" } } };
+    let r = await post();
+    expect(r.status).toBe(501);
+    expect(JSON.parse(r.text).error).toContain("portal");
+    brain = { status: 200, body: { token: "x", socket: "wss://evil.example/ws", setup: {} } };
+    r = await post();
+    expect(r.status).toBe(502);
+  });
+
+  it("no session, no token: SAP is not asked", async () => {
+    vi.stubGlobal("fetch", fakeSap());
+    expect((await post(false)).status).toBe(401);
+    expect(asked).toEqual([]);
   });
 });
