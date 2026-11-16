@@ -49,14 +49,18 @@ export function startOrb(
   const draw = (now: number) => {
     frame = requestAnimationFrame(draw);
     const t = (now - started) / 1000;
-    const size = canvas.clientWidth || 220;
+    // The drawing buffer follows the element's real box (the panel may squeeze it); the orb is drawn in
+    // the middle at the smaller side, so it stays round whatever the box.
+    const w = canvas.clientWidth || 220;
+    const h = canvas.clientHeight || w;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (canvas.width !== Math.round(size * dpr)) {
-      canvas.width = Math.round(size * dpr);
-      canvas.height = Math.round(size * dpr);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size, size);
+    ctx.setTransform(dpr, 0, 0, dpr, (w - Math.min(w, h)) * dpr / 2, (h - Math.min(w, h)) * dpr / 2);
+    const size = Math.min(w, h);
+    ctx.clearRect(-w, -h, w * 3, h * 3);
 
     const s = state();
     const { mic, out } = levels();

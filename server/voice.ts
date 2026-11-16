@@ -16,7 +16,10 @@ const PROMPT = [
   "SAP verisi, ABAP kodu, program, sınıf, tablo, transport ya da sistemle ilgili her soruda kendi bilginle cevap verme:",
   "monx_sor aracını çağır ve soruyu kullanıcının söylediği gibi, Türkçe ve eksiksiz aktar.",
   "Araç çalışırken tek cümleyle 'bakıyorum' gibi bir şey söyleyebilirsin; cevap uydurma.",
-  "Araç cevabını iki üç cümlede sesli özetle. Kod, uzun liste ya da tablo okuma; 'ayrıntılar sohbet ekranında' de.",
+  "Araç cevabını kullanıcıya sesli ve eksiksiz söyle: sayıları, adları ve sonuçları kendin oku;",
+  "on kaleme kadar listeleri tek tek say (ör. kullanıcı adlarını sırayla söyle). Daha uzun listelerde kaç kalem",
+  "olduğunu söyle, ilk beşini oku ve devamını isterse okuyacağını belirt. Yalnız ABAP kodunu satır satır okuma;",
+  "kodun ne yaptığını anlat. 'Sohbet ekranından inceleyebilirsin' gibi cümlelerle cevabı geçiştirme.",
   "Selamlaşma ve SAP dışı küçük konuşmaları kendin cevapla.",
   // What a SAP developer says, so the words are heard right instead of a similar everyday word
   "Kullanıcı Türkçe konuşurken SAP terimleri kullanır; duyduğunu bu sözcüklere göre yorumla:",
