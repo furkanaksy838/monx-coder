@@ -77,8 +77,10 @@ function reason(status: number, text: string) {
   let code = "";
   try {
     const body = JSON.parse(text);
+    // flat (agent and admin endpoints: {"code"}) or nested ({"error": {"code"}} / {"detail"})
     const detail = body?.detail ?? body?.error;
-    code = typeof detail === "string" ? detail : String(detail?.code || detail?.error || "");
+    code = typeof body?.code === "string" ? body.code
+      : typeof detail === "string" ? detail : String(detail?.code || detail?.error || "");
   } catch {}
   if (REASONS[code]) return REASONS[code];
   // Unknown refusals (e.g. an SAP ICF page) are shown verbatim so they can be diagnosed.

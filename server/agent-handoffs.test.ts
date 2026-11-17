@@ -85,7 +85,7 @@ describe("agent templates", () => {
     const call = asked.find((a) => a.path.endsWith(`/v1/agent-handoffs/${ID}/take`))!;
     expect(call.method).toBe("POST");
     expect(call.cookie).toContain("SAP_SESSIONID_MBP_100=s1");
-    brain = { status: 409, body: { error: { code: "already_taken", takenBy: "X" } } };
+    brain = { status: 409, body: { code: "already_taken", takenBy: "X", correlationId: "c" } };
     r = await send(`/minra/agent-handoffs/${ID}/take`, "POST");
     expect(r.status).toBe(409);
     expect(JSON.parse(r.text).error).toContain("başka bir geliştirici");
