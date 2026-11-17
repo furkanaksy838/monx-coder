@@ -80,13 +80,13 @@ describe("agent from a Fiori template", () => {
     schedule: "0 8 * * 1-5",
     event: "",
     note: "Satınalma grubu bazında e-posta",
-    source_id: "demo-17",
+    sourceId: "demo-17",
     status: "new" as const,
-    sent_by: "DANISMAN1",
-    sent_at: "2026-11-17T08:00:00Z",
-    taken_by: null,
-    taken_at: null,
-    returned_note: null,
+    sentBy: "DANISMAN1",
+    sentAt: "2026-11-17T08:00:00Z",
+    takenBy: null,
+    takenAt: null,
+    returnedNote: null,
     spec: { blocks: [{ type: "query", source: "EKPO/EKET" }] },
   };
   it("takes the name, owner and schedule, and keeps the design as sent", async () => {
@@ -97,7 +97,7 @@ describe("agent from a Fiori template", () => {
     expect(manifest.name).toBe("mal-girisi-geciken-siparisler");
     expect(manifest.owner).toBe("DANISMAN1");
     expect(manifest.trigger).toEqual({ type: "cron", schedule: "0 8 * * 1-5" });
-    expect(manifest.template.id).toBe(template.id);
+    expect(manifest.handoff.id).toBe(template.id);
     const design = JSON.parse(ws.files.find((f) => f.path === "design.json")!.content);
     expect(design.spec).toEqual(template.spec);
     expect(ws.files.find((f) => f.path === "README.md")!.content).toContain("Satınalma grubu bazında e-posta");

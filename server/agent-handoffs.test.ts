@@ -24,7 +24,7 @@ function fakeSap() {
     const headers = new Headers(init?.headers);
     asked.push({ path: url.pathname, method: init?.method || "GET", cookie: headers.get("cookie") });
     if (url.pathname.endsWith("/v1/me")) return new Response("{}", { status: 200, headers: { "x-csrf-token": "t1" } });
-    if (url.pathname.includes("/v1/agent-templates")) return new Response(JSON.stringify(brain.body), { status: brain.status });
+    if (url.pathname.includes("/v1/agent-handoffs")) return new Response(JSON.stringify(brain.body), { status: brain.status });
     return new Response("not found", { status: 404 });
   });
 }
@@ -67,34 +67,34 @@ afterEach(() => {
 
 describe("agent templates", () => {
   it("are listed from the monX brain, through SAP, in the user's own session", async () => {
-    brain = { status: 200, body: { templates: [{ id: ID, title: "Mal girişi geciken siparişler", status: "new" }] } };
+    brain = { status: 200, body: { handoffs: [{ id: ID, title: "Mal girişi geciken siparişler", status: "new" }] } };
     vi.stubGlobal("fetch", fakeSap());
-    const r = await send("/minra/agent-templates");
+    const r = await send("/minra/agent-handoffs");
     expect(r.status, r.text).toBe(200);
-    expect(JSON.parse(r.text).templates[0].id).toBe(ID);
-    const call = asked.find((a) => a.path.endsWith("/v1/agent-templates"))!;
-    expect(call.path).toBe("/sap/bc/ymonx/v1/agent-templates");
+    expect(JSON.parse(r.text).handoffs[0].id).toBe(ID);
+    const call = asked.find((a) => a.path.endsWith("/v1/agent-handoffs"))!;
+    expect(call.path).toBe("/sap/bc/ymonx/v1/agent-handoffs");
     expect(call.cookie ?? "").not.toContain("SAP_SESSIONID_OTHER");
   });
 
   it("take goes to the brain as a POST; someone else's template is told plainly", async () => {
     vi.stubGlobal("fetch", fakeSap());
-    brain = { status: 200, body: { id: ID, status: "taken", taken_by: "FA-0021" } };
-    let r = await send(`/minra/agent-templates/${ID}/take`, "POST");
+    brain = { status: 200, body: { id: ID, status: "taken", takenBy: "FA-0021" } };
+    let r = await send(`/minra/agent-handoffs/${ID}/take`, "POST");
     expect(r.status, r.text).toBe(200);
-    const call = asked.find((a) => a.path.endsWith(`/v1/agent-templates/${ID}/take`))!;
+    const call = asked.find((a) => a.path.endsWith(`/v1/agent-handoffs/${ID}/take`))!;
     expect(call.method).toBe("POST");
     expect(call.cookie).toContain("SAP_SESSIONID_MBP_100=s1");
-    brain = { status: 409, body: { error: { code: "already_taken", taken_by: "X" } } };
-    r = await send(`/minra/agent-templates/${ID}/take`, "POST");
+    brain = { status: 409, body: { error: { code: "already_taken", takenBy: "X" } } };
+    r = await send(`/minra/agent-handoffs/${ID}/take`, "POST");
     expect(r.status).toBe(409);
     expect(JSON.parse(r.text).error).toContain("başka bir geliştirici");
   });
 
   it("a strange id never reaches SAP; no session, no list", async () => {
     vi.stubGlobal("fetch", fakeSap());
-    expect((await send("/minra/agent-templates/..%2Fx")).status).toBe(400);
-    expect((await send("/minra/agent-templates", "GET", false)).status).toBe(401);
-    expect(asked.filter((a) => a.path.includes("agent-templates"))).toEqual([]);
+    expect((await send("/minra/agent-handoffs/..%2Fx")).status).toBe(400);
+    expect((await send("/minra/agent-handoffs", "GET", false)).status).toBe(401);
+    expect(asked.filter((a) => a.path.includes("agent-handoffs"))).toEqual([]);
   });
 });

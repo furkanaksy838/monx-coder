@@ -50,7 +50,7 @@ export interface WorkflowDefinition {
   edges: { source: string; target: string; label?: string }[];
 }
 /** A definition found by SAP: the object's ADT address, its source, and the line / column in it. */
-/** An agent designed in the Fiori agent screen and sent to the developers (monX brain /v1/agent-templates). */
+/** An agent designed in the Fiori agent screen and sent to the developers (monX brain /v1/agent-handoffs). */
 export interface AgentTemplate {
   id: string;
   title: string;
@@ -59,13 +59,16 @@ export interface AgentTemplate {
   schedule: string;
   event: string;
   note: string;
-  source_id: string;
+  sourceId: string;
   status: "new" | "taken" | "returned";
-  sent_by: string;
-  sent_at: string;
-  taken_by: string | null;
-  taken_at: string | null;
-  returned_note: string | null;
+  sentBy: string;
+  sentAt: string;
+  takenBy: string | null;
+  takenAt: string | null;
+  returnedNote: string | null;
+  /** Which format spec is in (e.g. "demo-flow/1"); the earlier handoff of the same Fiori agent. */
+  specFormat?: string;
+  previousId?: string | null;
   /** The designer's JSON as sent (only when one template is read). */
   spec?: Record<string, unknown>;
 }

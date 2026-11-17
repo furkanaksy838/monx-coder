@@ -57,7 +57,7 @@ const REASONS: Record<string, string> = {
   folder_limit: "En fazla 50 proje oluşturabilirsiniz.",
   folder_name_invalid: "Proje adı geçersiz (1-60 karakter).",
   folder_not_found: "Proje bulunamadı; listeyi yenileyin.",
-  template_not_found: "Şablon bulunamadı; listeyi yenileyin.",
+  handoff_not_found: "Şablon bulunamadı; listeyi yenileyin.",
   already_taken: "Bu şablonu başka bir geliştirici üstlendi.",
   voice_not_configured: "Sesli asistan için monX beyin portalında bir ses modeli (Google Gemini Live) tanımlı değil.",
   voice_too_often: "Biraz bekleyip yeniden deneyin.",
@@ -259,20 +259,20 @@ export function createMinraClient(env: Record<string, string | undefined>) {
      * Agent templates: designs a consultant sent from the Fiori agent screen ("Geliştiriciye gönder"), listed in
      * Otonom ajanlar > Şablonlar. take = this developer starts on it (one developer per template).
      */
-    agentTemplates: (signal: AbortSignal) => call("/v1/agent-templates", signal),
+    agentTemplates: (signal: AbortSignal) => call("/v1/agent-handoffs", signal),
     async agentTemplate(id: unknown, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
-      return call(`/v1/agent-templates/${id}`, signal);
+      return call(`/v1/agent-handoffs/${id}`, signal);
     },
     async takeAgentTemplate(id: unknown, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
-      return call(`/v1/agent-templates/${id}/take`, signal, {});
+      return call(`/v1/agent-handoffs/${id}/take`, signal, {});
     },
     async returnAgentTemplate(id: unknown, input: { note?: unknown }, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
       const note = typeof input?.note === "string" ? input.note.trim() : "";
       if (!note || note.length > 2000) throw new MinraError("Geri gönderme notu 1-2000 karakter olmalı.", 400);
-      return call(`/v1/agent-templates/${id}/return`, signal, { note });
+      return call(`/v1/agent-handoffs/${id}/return`, signal, { note });
     },
     /** monX Coder's writes in SAP's log (YMONX_T_DEVLOG); "precheck" only proves YMONX DEV. */
     devLog: (entry: Record<string, unknown>, signal: AbortSignal) => call("/v1/dev/log", signal, entry),

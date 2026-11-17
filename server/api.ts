@@ -482,7 +482,7 @@ export function createApi(env: ServerEnv, root: string) {
         return;
       }
       // Otonom ajanlar > Şablonlar: designs sent from the Fiori agent screen ("Geliştiriciye gönder")
-      if (route === "/minra/agent-templates" && req.method === "GET") {
+      if (route === "/minra/agent-handoffs" && req.method === "GET") {
         try {
           json(res, 200, await minra.agentTemplates(AbortSignal.timeout(30000)));
         } catch (e: any) {
@@ -490,9 +490,9 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
-      if (route.startsWith("/minra/agent-templates/") && req.method === "GET") {
+      if (route.startsWith("/minra/agent-handoffs/") && req.method === "GET") {
         try {
-          const id = decodeURIComponent(route.slice("/minra/agent-templates/".length));
+          const id = decodeURIComponent(route.slice("/minra/agent-handoffs/".length));
           json(res, 200, await minra.agentTemplate(id, AbortSignal.timeout(30000)));
         } catch (e: any) {
           json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
@@ -607,14 +607,14 @@ export function createApi(env: ServerEnv, root: string) {
       // the AI tools have no path to it.
       // Model menu: the user's own model; null goes back to the portal's active model
       // A developer takes a template (one developer each) or sends it back to the consultant with a note
-      const templateAction = /^\/minra\/agent-templates\/([0-9a-f]{32})\/(take|return)$/.exec(route);
+      const templateAction = /^\/minra\/agent-handoffs\/([0-9a-f]{32})\/(take|return)$/.exec(route);
       if (templateAction && req.method === "POST") {
         const [, id, action] = templateAction;
         try {
           const result = action === "take"
             ? await minra.takeAgentTemplate(id, AbortSignal.timeout(30000))
             : await minra.returnAgentTemplate(id, input, AbortSignal.timeout(30000));
-          console.log(`[monx] /agent-templates ${id.slice(0, 8)} ${action} ${currentUser(env)}`);
+          console.log(`[monx] /agent-handoffs ${id.slice(0, 8)} ${action} ${currentUser(env)}`);
           json(res, 200, result);
         } catch (e: any) {
           json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });

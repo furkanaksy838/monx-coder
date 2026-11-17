@@ -261,7 +261,7 @@ function TemplateList({
   }
   const q = search.trim().toLocaleLowerCase("tr");
   const rows = (items || []).filter(
-    (t) => !q || `${t.title} ${t.description} ${t.sent_by}`.toLocaleLowerCase("tr").includes(q),
+    (t) => !q || `${t.title} ${t.description} ${t.sentBy}`.toLocaleLowerCase("tr").includes(q),
   );
   return (
     <>
@@ -293,15 +293,15 @@ function TemplateList({
               <span className="card-chips">
                 <span className="chip">{templateTrigger(t)}</span>
                 <span className="chip">{TEMPLATE_STATUS[t.status]}</span>
-                <span className="chip">{t.sent_by}</span>
+                <span className="chip">{t.sentBy}</span>
               </span>
               <small className="card-meta">
-                {new Date(t.sent_at).toLocaleString("tr-TR")}
-                {t.taken_by ? ` · ${t.taken_by} üstlendi` : ""}
+                {new Date(t.sentAt).toLocaleString("tr-TR")}
+                {t.takenBy ? ` · ${t.takenBy} üstlendi` : ""}
               </small>
               {t.note && <small className="card-meta">Not: {t.note}</small>}
               <div className="card-links">
-                <button disabled={!!busy || (t.status === "taken" && !mine && !!t.taken_by)} onClick={() => void adopt(t)}>
+                <button disabled={!!busy || (t.status === "taken" && !mine && !!t.takenBy)} onClick={() => void adopt(t)}>
                   <Icon name={mine ? "folder-blank" : "add-document"} />
                   {busy === t.id ? "Açılıyor…" : mine ? "Ajanı aç" : "Ajan olarak aç"}
                 </button>

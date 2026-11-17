@@ -42,29 +42,30 @@ export function createAgentFromTemplate(t: AgentTemplate): Workspace {
     ...empty,
     name: t.title,
     description: t.description,
-    owner: t.sent_by,
+    owner: t.sentBy,
     trigger: cron ? "cron" : "manual",
     schedule: cron ? t.schedule : "",
   });
   const manifest = ws.files.find((file) => file.path === "monx.agent.yaml")!;
   const data = parse(manifest.content);
   if (t.trigger === "event" && t.event.trim()) data.trigger = { type: "event", event: t.event.trim() };
-  data.template = { id: t.id, sent_by: t.sent_by, sent_at: t.sent_at, ...(t.source_id ? { fiori_id: t.source_id } : {}) };
+  data.handoff = { id: t.id, sentBy: t.sentBy, sentAt: t.sentAt, ...(t.sourceId ? { fioriId: t.sourceId } : {}) };
   manifest.content = stringify(data);
   const readme = ws.files.find((file) => file.path === "README.md")!;
   readme.content =
     `# ${t.title}\n\n## Amaç\n${t.description || "-"}\n\n` +
-    `## Tasarım\nmonX Fiori ajan ekranında ${t.sent_by} tarafından tasarlandı (${t.sent_at.slice(0, 10)}); ` +
+    `## Tasarım\nmonX Fiori ajan ekranında ${t.sentBy} tarafından tasarlandı (${t.sentAt.slice(0, 10)}); ` +
     `ayrıntılar design.json dosyasında.\n\n` +
     (t.note ? `## Danışmanın notu\n${t.note}\n\n` : "") +
-    `## Sahibi\n${t.sent_by}\n\n## Sınırlar\n`;
+    `## Sahibi\n${t.sentBy}\n\n## Sınırlar\n`;
   ws.files.push({
     path: "design.json",
     language: "json",
     content: JSON.stringify(
       {
-        template: t.id,
+        handoff: t.id,
         title: t.title,
+        specFormat: t.specFormat || undefined,
         trigger: { type: t.trigger, schedule: t.schedule || undefined, event: t.event || undefined },
         spec: t.spec ?? {},
       },
