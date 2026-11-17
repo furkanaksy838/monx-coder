@@ -138,6 +138,43 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       if (!response.ok) throw new Error(result.error || "Tanım bulunamadı.");
       return result.target ?? null;
     },
+    agentTemplates: async (signal) => {
+      const response = await fetch(`${base}/minra/agent-templates`, { signal, credentials: "same-origin" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Şablonlar alınamadı.");
+      return result.templates ?? [];
+    },
+    agentTemplate: async (id, signal) => {
+      const response = await fetch(`${base}/minra/agent-templates/${encodeURIComponent(id)}`, {
+        signal,
+        credentials: "same-origin",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Şablon alınamadı.");
+      return result;
+    },
+    takeAgentTemplate: async (id) => {
+      const response = await fetch(`${base}/minra/agent-templates/${encodeURIComponent(id)}/take`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Şablon üstlenilemedi.");
+      return result;
+    },
+    returnAgentTemplate: async (id, note) => {
+      const response = await fetch(`${base}/minra/agent-templates/${encodeURIComponent(id)}/return`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Şablon geri gönderilemedi.");
+      return result;
+    },
     createSapTransport: async (input, signal) => {
       const response = await fetch(`${base}/sap/transport`, {
         method: "POST",

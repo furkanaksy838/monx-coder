@@ -50,6 +50,26 @@ export interface WorkflowDefinition {
   edges: { source: string; target: string; label?: string }[];
 }
 /** A definition found by SAP: the object's ADT address, its source, and the line / column in it. */
+/** An agent designed in the Fiori agent screen and sent to the developers (monX brain /v1/agent-templates). */
+export interface AgentTemplate {
+  id: string;
+  title: string;
+  description: string;
+  trigger: "manual" | "cron" | "event";
+  schedule: string;
+  event: string;
+  note: string;
+  source_id: string;
+  status: "new" | "taken" | "returned";
+  sent_by: string;
+  sent_at: string;
+  taken_by: string | null;
+  taken_at: string | null;
+  returned_note: string | null;
+  /** The designer's JSON as sent (only when one template is read). */
+  spec?: Record<string, unknown>;
+}
+
 export interface SapNavigationTarget {
   uri: string;
   sourceUri: string;
@@ -158,6 +178,11 @@ export interface DeveloperServices {
     input: { sourceUri: string; source: string; line: number; start: number; end: number; implementation?: boolean },
     signal: AbortSignal,
   ) => Promise<SapNavigationTarget | null>;
+  /** Otonom ajanlar > Şablonlar: designs sent from the Fiori agent screen; take = start on it (one developer). */
+  agentTemplates?: (signal?: AbortSignal) => Promise<AgentTemplate[]>;
+  agentTemplate?: (id: string, signal?: AbortSignal) => Promise<AgentTemplate>;
+  takeAgentTemplate?: (id: string) => Promise<AgentTemplate>;
+  returnAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;
   /** A new Workbench request for the program's package. */
   createSapTransport?: (input: { uri: string; text: string }, signal: AbortSignal) => Promise<{ request: string }>;
   /** SE38's Activate, through YCL_MONX_DEV's gates; the inactive version goes. User-confirmed only. */

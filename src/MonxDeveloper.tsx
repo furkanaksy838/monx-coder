@@ -1593,6 +1593,7 @@ export function MonxDeveloper({
               onOpen={openFrom}
               onCreate={() => setCreating("agent")}
               onExport={(ws) => void exportWorkspace(ws)}
+              onAdopt={(next) => replaceWorkspace(next)}
             />
           )}
           {activeMode === "project" && (

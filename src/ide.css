@@ -232,6 +232,18 @@
 .card-title:hover strong {
   color: var(--mx-fg-0070f2);
 }
+.panel-card .card-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mx-fg-475e75);
+  overflow-wrap: anywhere;
+}
+.panel-card .card-meta {
+  font-size: 11px;
+  color: var(--mx-fg-556b82);
+  overflow-wrap: anywhere;
+}
 .card-chips {
   display: flex;
   flex-wrap: wrap;

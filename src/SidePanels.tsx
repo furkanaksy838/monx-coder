@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { parse } from "yaml";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
-import { createModuleWorkspace, empty } from "./module-domain";
+import { createAgentFromTemplate, createModuleWorkspace, empty } from "./module-domain";
 import type { ModuleFields } from "./module-domain";
 import { SapRepositorySearch } from "./SapRepositorySearch";
-import type { DeveloperServices, SourceFile, Workspace, WorkspaceMode } from "./contracts";
+import type { AgentTemplate, DeveloperServices, SourceFile, Workspace, WorkspaceMode } from "./contracts";
 
 type OpenWorkspace = (workspace: Workspace, path?: string) => void;
 
@@ -202,6 +202,124 @@ export function CapabilityPanel({
   );
 }
 
+const TEMPLATE_STATUS: Record<AgentTemplate["status"], string> = {
+  new: "yeni",
+  taken: "üstlenildi",
+  returned: "geri gönderildi",
+};
+
+function templateTrigger(t: AgentTemplate) {
+  return t.trigger === "cron" ? `cron · ${t.schedule}` : t.trigger === "event" ? `olay · ${t.event || "?"}` : "manuel";
+}
+
+/** Designs a consultant sent from the Fiori agent screen ("Geliştiriciye gönder"), newest first. */
+function TemplateList({
+  services,
+  workspaces,
+  onOpen,
+  onAdopt,
+}: {
+  services: DeveloperServices;
+  workspaces: Workspace[];
+  onOpen: OpenWorkspace;
+  onAdopt: (ws: Workspace) => void;
+}) {
+  const [items, setItems] = useState<AgentTemplate[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [search, setSearch] = useState("");
+  async function load() {
+    if (!services.agentTemplates) return setError("Şablon servisi bu kurulumda yok.");
+    setError("");
+    try {
+      setItems(await services.agentTemplates());
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  // a template already opened here: its workspace carries the template id in the manifest
+  const opened = (id: string) =>
+    workspaces.find((ws) => ws.mode === "agent" && fileContent(ws, "monx.agent.yaml").includes(`id: ${id}`));
+  async function adopt(t: AgentTemplate) {
+    const existing = opened(t.id);
+    if (existing) return onOpen(existing, "design.json");
+    setBusy(t.id);
+    setError("");
+    try {
+      const full = await services.agentTemplate!(t.id);
+      await services.takeAgentTemplate!(t.id);
+      onAdopt(createAgentFromTemplate(full));
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+  const q = search.trim().toLocaleLowerCase("tr");
+  const rows = (items || []).filter(
+    (t) => !q || `${t.title} ${t.description} ${t.sent_by}`.toLocaleLowerCase("tr").includes(q),
+  );
+  return (
+    <>
+      <div className="panel-toolbar">
+        <label className="panel-search">
+          <Icon name="search" />
+          <input aria-label="Şablon ara" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Şablon ara" />
+        </label>
+        <Button design="Transparent" icon="refresh" accessibleName="Yenile" tooltip="Yenile" onClick={() => void load()} />
+      </div>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {items === null && !error ? (
+        <div className="panel-empty">
+          <p>Şablonlar yükleniyor…</p>
+        </div>
+      ) : rows.length ? (
+        rows.map((t) => {
+          const mine = opened(t.id);
+          return (
+            <article key={t.id} className="panel-card">
+              <div className="card-title-row">
+                <strong>{t.title}</strong>
+              </div>
+              {t.description && <p className="card-text">{t.description}</p>}
+              <span className="card-chips">
+                <span className="chip">{templateTrigger(t)}</span>
+                <span className="chip">{TEMPLATE_STATUS[t.status]}</span>
+                <span className="chip">{t.sent_by}</span>
+              </span>
+              <small className="card-meta">
+                {new Date(t.sent_at).toLocaleString("tr-TR")}
+                {t.taken_by ? ` · ${t.taken_by} üstlendi` : ""}
+              </small>
+              {t.note && <small className="card-meta">Not: {t.note}</small>}
+              <div className="card-links">
+                <button disabled={!!busy || (t.status === "taken" && !mine && !!t.taken_by)} onClick={() => void adopt(t)}>
+                  <Icon name={mine ? "folder-blank" : "add-document"} />
+                  {busy === t.id ? "Açılıyor…" : mine ? "Ajanı aç" : "Ajan olarak aç"}
+                </button>
+              </div>
+            </article>
+          );
+        })
+      ) : (
+        <div className="panel-empty">
+          <Icon name="inbox" />
+          <p>{search ? "Eşleşen şablon yok." : "Henüz gönderilmiş şablon yok."}</p>
+          <small>Danışman Fiori'deki Ajanlar ekranında "Geliştiriciye gönder" dediğinde burada görünür.</small>
+        </div>
+      )}
+    </>
+  );
+}
+
 function agentMeta(ws: Workspace) {
   try {
     const data = parse(fileContent(ws, "monx.agent.yaml")) || {};
@@ -221,6 +339,7 @@ export function AgentPanel({
   onOpen,
   onCreate,
   onExport,
+  onAdopt,
 }: {
   workspaces: Workspace[];
   currentId: string;
@@ -228,6 +347,8 @@ export function AgentPanel({
   onOpen: OpenWorkspace;
   onCreate: () => void;
   onExport: (ws: Workspace) => void;
+  /** A workspace made from a template: added to the catalog and opened. */
+  onAdopt: (ws: Workspace) => void;
 }) {
   const [tab, setTab] = useState<"agents" | "templates">("agents");
   const [search, setSearch] = useState("");
@@ -304,14 +425,7 @@ export function AgentPanel({
           )}
         </>
       ) : (
-        <div className="panel-empty">
-          <Icon name="inbox" />
-          <p>
-            Danışmanın monX AI tasarlayıcısından gönderdiği şablonlar burada
-            listelenecek.
-          </p>
-          <small>Şablon servisi henüz bağlı değil.</small>
-        </div>
+        <TemplateList services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt} />
       )}
       {versionsOf && (
         <VersionsDialog

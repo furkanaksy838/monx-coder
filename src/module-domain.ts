@@ -1,6 +1,6 @@
 import { parse, stringify } from "yaml";
 import { createWorkspace } from "./domain";
-import type { Workspace, WorkspaceMode } from "./contracts";
+import type { AgentTemplate, Workspace, WorkspaceMode } from "./contracts";
 export type ModuleFields = {
   name: string;
   description: string;
@@ -31,6 +31,50 @@ export const empty: ModuleFields = {
   provider: "",
   method: "",
 };
+/**
+ * An agent workspace from a design sent from the Fiori agent screen: the manifest takes its name, owner and
+ * trigger; design.json keeps the designer's JSON as sent (the developer builds agent.py from it); README.md
+ * carries the purpose and the consultant's note.
+ */
+export function createAgentFromTemplate(t: AgentTemplate): Workspace {
+  const cron = t.trigger === "cron" && t.schedule.trim();
+  const ws = createModuleWorkspace("agent", {
+    ...empty,
+    name: t.title,
+    description: t.description,
+    owner: t.sent_by,
+    trigger: cron ? "cron" : "manual",
+    schedule: cron ? t.schedule : "",
+  });
+  const manifest = ws.files.find((file) => file.path === "monx.agent.yaml")!;
+  const data = parse(manifest.content);
+  if (t.trigger === "event" && t.event.trim()) data.trigger = { type: "event", event: t.event.trim() };
+  data.template = { id: t.id, sent_by: t.sent_by, sent_at: t.sent_at, ...(t.source_id ? { fiori_id: t.source_id } : {}) };
+  manifest.content = stringify(data);
+  const readme = ws.files.find((file) => file.path === "README.md")!;
+  readme.content =
+    `# ${t.title}\n\n## Amaç\n${t.description || "-"}\n\n` +
+    `## Tasarım\nmonX Fiori ajan ekranında ${t.sent_by} tarafından tasarlandı (${t.sent_at.slice(0, 10)}); ` +
+    `ayrıntılar design.json dosyasında.\n\n` +
+    (t.note ? `## Danışmanın notu\n${t.note}\n\n` : "") +
+    `## Sahibi\n${t.sent_by}\n\n## Sınırlar\n`;
+  ws.files.push({
+    path: "design.json",
+    language: "json",
+    content: JSON.stringify(
+      {
+        template: t.id,
+        title: t.title,
+        trigger: { type: t.trigger, schedule: t.schedule || undefined, event: t.event || undefined },
+        spec: t.spec ?? {},
+      },
+      null,
+      2,
+    ),
+  });
+  return ws;
+}
+
 export function createModuleWorkspace(
   mode: WorkspaceMode,
   f: ModuleFields,

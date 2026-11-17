@@ -70,3 +70,44 @@ describe("independent modules", () => {
     expect(manifest.permissions.sap_actions).toEqual([]);
   });
 });
+
+describe("agent from a Fiori template", () => {
+  const template = {
+    id: "a".repeat(32),
+    title: "Mal girişi geciken siparişler",
+    description: "Teslim tarihi geçmiş, mal girişi olmayan kalemler",
+    trigger: "cron" as const,
+    schedule: "0 8 * * 1-5",
+    event: "",
+    note: "Satınalma grubu bazında e-posta",
+    source_id: "demo-17",
+    status: "new" as const,
+    sent_by: "DANISMAN1",
+    sent_at: "2026-11-17T08:00:00Z",
+    taken_by: null,
+    taken_at: null,
+    returned_note: null,
+    spec: { blocks: [{ type: "query", source: "EKPO/EKET" }] },
+  };
+  it("takes the name, owner and schedule, and keeps the design as sent", async () => {
+    const { createAgentFromTemplate } = await import("./module-domain");
+    const ws = createAgentFromTemplate(template);
+    expect(ws.mode).toBe("agent");
+    const manifest = parse(ws.files.find((f) => f.path === "monx.agent.yaml")!.content);
+    expect(manifest.name).toBe("mal-girisi-geciken-siparisler");
+    expect(manifest.owner).toBe("DANISMAN1");
+    expect(manifest.trigger).toEqual({ type: "cron", schedule: "0 8 * * 1-5" });
+    expect(manifest.template.id).toBe(template.id);
+    const design = JSON.parse(ws.files.find((f) => f.path === "design.json")!.content);
+    expect(design.spec).toEqual(template.spec);
+    expect(ws.files.find((f) => f.path === "README.md")!.content).toContain("Satınalma grubu bazında e-posta");
+  });
+  it("an event trigger goes to the manifest", async () => {
+    const { createAgentFromTemplate } = await import("./module-domain");
+    const ws = createAgentFromTemplate({ ...template, trigger: "event", schedule: "", event: "sap.po.late" });
+    expect(parse(ws.files.find((f) => f.path === "monx.agent.yaml")!.content).trigger).toEqual({
+      type: "event",
+      event: "sap.po.late",
+    });
+  });
+});
