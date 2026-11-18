@@ -321,6 +321,8 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         throw new MinraError("Bir mesaja en fazla 5 geçerli dosya eklenebilir.", 400);
       return call("/v1/chat", signal, {
         message: input.message,
+        // code is written in monX Coder only: the brain offers its development tools to this app, not to Fiori
+        app: "coder",
         conversation_id: conversation,
         // a new chat started inside a project
         ...(!conversation && typeof input.folderId === "string" && CONVERSATION.test(input.folderId)

@@ -220,8 +220,8 @@ describe("each SAP user has their own monX Coder data", () => {
     expect(brainWrites.map((w) => [w.method, w.path, w.body])).toEqual([
       ["POST", "/v1/folders", { name: "ZSD raporları" }],
       ["PATCH", `/v1/folders/${FOLDER}`, { name: "SD" }],
-      ["POST", "/v1/chat", { message: "yeni", folder_id: FOLDER }],
-      ["POST", "/v1/chat", { message: "devam", conversation_id: chat }],
+      ["POST", "/v1/chat", { message: "yeni", app: "coder", folder_id: FOLDER }],
+      ["POST", "/v1/chat", { message: "devam", app: "coder", conversation_id: chat }],
       ["DELETE", `/v1/folders/${FOLDER}`, null],
     ]);
     expect(brainWrites.every((w) => w.user === "FA-0021")).toBe(true);
