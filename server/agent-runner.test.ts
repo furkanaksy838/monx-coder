@@ -1,0 +1,90 @@
+import { describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
+import { stringify } from "yaml";
+import { agentSettings, dockerArgs, guard, runAgent } from "./agent-runner.ts";
+import { runDiagnostics } from "./agent-routes.ts";
+import type { Workspace } from "../src/contracts.ts";
+
+/** Code agents run in a container without network; their SDK requests are checked against monx.agent.yaml. */
+function ws(code: string, perms = { sap_read: ["EKKO"], sap_actions: ["olur-talebi"], egress: [] }): Workspace {
+  return { schemaVersion: 1, id: "a1", name: "Deneme", mode: "agent", files: [
+    { path: "agent.py", content: code, language: "python" },
+    { path: "monx.agent.yaml", language: "yaml", content: stringify({ name: "deneme", trigger: { type: "manual" },
+      budget: { tokens_per_run: 1000, timeout_s: 60 }, permissions: perms, secrets: ["API_KEY"] }) },
+  ] } as Workspace;
+}
+
+let docker = false;
+try {
+  execFileSync("docker", ["version", "--format", "{{.Server.Version}}"], { stdio: "pipe", timeout: 15000 });
+  docker = true;
+} catch {}
+
+describe("code agent runner", () => {
+  it("allows only what monx.agent.yaml lists, within the budget", () => {
+    const s = agentSettings(ws(""));
+    const spent = { tokens: 0, calls: 0 };
+    expect(() => guard(s, "sap.read", { table: "ekko" }, spent)).not.toThrow();
+    expect(() => guard(s, "sap.read", { table: "LFA1" }, spent)).toThrow(/sap_read/);
+    expect(() => guard(s, "agent.call", { id: "izin-talebi" }, spent)).toThrow(/sap_actions/);
+    expect(() => guard(s, "shell", {}, spent)).toThrow(/Bilinmeyen/);
+    expect(() => guard(s, "ai.ask", {}, { tokens: 1000, calls: 0 })).toThrow(/bütçe/);
+  });
+
+  it("isolates the container: no network, read-only, no capabilities, limits", () => {
+    const a = dockerArgs("/tmp/x").join(" ");
+    for (const flag of ["--network none", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges",
+      "--user 65534:65534", "--memory 512m", "--pids-limit 128", "readonly"]) expect(a).toContain(flag);
+  });
+
+  it.skipIf(!docker)("runs agent.py: SAP reads through monX, refusals, no network, the result and a traceback line", async () => {
+    const code = [
+      "import monx, socket",
+      "def main():",
+      "    rows = monx.sap.read('EKKO', ['EBELN'], [('BSART', '=', 'NB')], max_rows=2)",
+      "    try:",
+      "        monx.sap.read('LFA1', ['LIFNR'])",
+      "        denied = False",
+      "    except monx.MonxError:",
+      "        denied = True",
+      "    try:",
+      "        socket.create_connection(('1.1.1.1', 443), timeout=3)",
+      "        net = True",
+      "    except OSError:",
+      "        net = False",
+      "    try:",
+      "        open('/agent/x.txt', 'w')",
+      "        writable = True",
+      "    except OSError:",
+      "        writable = False",
+      "    card = monx.agents.call('olur-talebi', IV_TEXT='Merhaba')",
+      "    monx.log('satır', len(rows))",
+      "    return {'rows': rows, 'denied': denied, 'net': net, 'writable': writable, 'card': card['status'],",
+      "            'secret': monx.secret('API_KEY')}",
+    ].join("\n");
+    const asked: any[] = [];
+    const out = await runAgent(ws(code), {
+      settings: agentSettings(ws(code)), secrets: { API_KEY: "s3cr3t" }, run: { n: 1 },
+      call: async (op, args) => {
+        asked.push([op, args]);
+        if (op === "sap.read") return { rows: [{ EBELN: "4500000001" }], truncated: false };
+        return { status: "approval", card: { title: "Olur" }, proposalToken: "t", sha256: "0".repeat(64) };
+      },
+    });
+    expect(out.error, out.logs.join("\n")).toBeNull();
+    expect(out.status).toBe("passed");
+    expect(out.result).toEqual({ rows: [{ EBELN: "4500000001" }], denied: true, net: false, writable: false,
+      card: "approval", secret: "s3cr3t" });
+    expect(asked.map((a) => a[0])).toEqual(["sap.read", "agent.call"]);       // LFA1 never left the runner
+    expect(out.cards).toHaveLength(1);
+    expect(out.logs).toContain("[monx] satır 1");
+
+    const broken = await runAgent(ws("def main():\n    x = 1\n    return 1 / 0\n"), {
+      settings: agentSettings(ws("")), secrets: {}, run: {}, call: async () => null,
+    });
+    expect(broken.status).toBe("failed");
+    const diag = runDiagnostics({ ...broken, cards: [] });
+    expect(diag[0]).toMatchObject({ severity: "error", path: "agent.py", line: 3 });
+    expect(diag[0].message).toMatch(/ZeroDivisionError/);
+  }, 180000);
+});

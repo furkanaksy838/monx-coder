@@ -1,0 +1,296 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, normalize, sep } from "node:path";
+import { parse } from "yaml";
+import type { Workspace } from "../src/contracts.ts";
+
+/**
+ * Code agents (Otonom ajanlar, agent.py): one throw-away container per run. No network, read-only file system,
+ * no Linux capabilities, an unprivileged user, memory / CPU / process and time limits. The code reaches monX only
+ * through the `monx` module, which writes a request line to stdout and reads the answer from stdin; the server
+ * checks every request against monx.agent.yaml (permissions) before it goes to the brain, in the developer's own
+ * SAP session. SAP writes go only through SAP içi ajanlar; one that needs approval comes back as a card.
+ */
+
+export const IMAGE = process.env.MONX_AGENT_IMAGE || "python:3.12-slim";
+const MARK = "\u001emonx ";
+const MAX_LOG_LINES = 400;
+const MAX_FILES_BYTES = 2_000_000;
+const MAX_CALLS = 200;
+
+export type AgentCall = (op: string, args: any) => Promise<any>;
+export interface AgentSettings {
+  timeoutS: number;
+  tokens: number;
+  sapRead: string[];
+  sapActions: string[];
+  secrets: string[];
+  trigger: { type: string; schedule?: string; event?: string };
+}
+export interface RunRecord {
+  n: number;
+  mode: "test" | "run";
+  revision: string;
+  status: "passed" | "failed" | "timeout";
+  startedAt: string;
+  startedBy: string;
+  durationMs: number;
+  logs: string[];
+  result: unknown;
+  error: string | null;
+  cards: unknown[];
+  calls: { op: string; ok: boolean; ms: number; detail?: string }[];
+}
+
+/** monx.agent.yaml as the runner reads it (permissions are lists; empty = nothing allowed). */
+export function agentSettings(ws: Workspace): AgentSettings {
+  const file = ws.files.find((f) => f.path === "monx.agent.yaml");
+  let data: any = {};
+  try {
+    data = parse(file?.content || "") || {};
+  } catch {
+    throw new Error("monx.agent.yaml okunamadı.");
+  }
+  const list = (v: any) => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : []);
+  const budget = data.budget || {};
+  const perms = data.permissions || {};
+  return {
+    timeoutS: Math.min(600, Math.max(10, Number(budget.timeout_s) || 240)),
+    tokens: Math.max(0, Number(budget.tokens_per_run) || 100000),
+    sapRead: list(perms.sap_read).map((t) => t.toUpperCase()),
+    sapActions: list(perms.sap_actions).map((a) => a.toLowerCase()),
+    secrets: list(data.secrets).map((s) => (typeof s === "string" ? s : String((s as any)?.name || ""))),
+    trigger: typeof data.trigger === "object" && data.trigger ? data.trigger : { type: "manual" },
+  };
+}
+
+/** The checks between the code and the brain: what monx.agent.yaml allows, and the budget of the run. */
+export function guard(settings: AgentSettings, op: string, args: any, spent: { tokens: number; calls: number }) {
+  if (++spent.calls > MAX_CALLS) throw new Error(`Bir koşuda en fazla ${MAX_CALLS} monX çağrısı yapılabilir.`);
+  if (op === "sap.read") {
+    const table = String(args?.table || "").toUpperCase();
+    if (!settings.sapRead.includes(table) && !settings.sapRead.includes("*"))
+      throw new Error(`${table} tablosu monx.agent.yaml permissions.sap_read listesinde yok.`);
+  } else if (op === "agent.call") {
+    const id = String(args?.id || "").toLowerCase();
+    if (!settings.sapActions.includes(id))
+      throw new Error(`"${id}" SAP içi ajanı monx.agent.yaml permissions.sap_actions listesinde yok.`);
+  } else if (op === "ai.ask") {
+    if (settings.tokens && spent.tokens >= settings.tokens)
+      throw new Error(`Bu koşunun token bütçesi (${settings.tokens}) doldu.`);
+  } else if (op !== "log" && op !== "result") {
+    throw new Error(`Bilinmeyen monX işlemi: ${op}`);
+  }
+}
+
+/** The `monx` module the agent imports (and the entry that runs main()). */
+export const SDK = String.raw`"""monX ajan kütüphanesi: SAP okuma, yapay zekâ, SAP içi ajanlar. Ajan dış dünyaya yalnız bunun üzerinden ulaşır."""
+import itertools, json, sys
+
+_ids = itertools.count(1)
+_out = sys.__stdout__
+_secrets = {}
+run = {}
+
+
+class MonxError(Exception):
+    """monX bir isteği reddetti ya da çalıştıramadı (izin, yetki, SAP ya da model hatası)."""
+
+
+def _rpc(op, **args):
+    i = next(_ids)
+    _out.write("\x1emonx " + json.dumps({"id": i, "op": op, "args": args}, ensure_ascii=False, default=str) + "\n")
+    _out.flush()
+    line = sys.stdin.readline()
+    if not line:
+        raise MonxError("monX bağlantısı kapandı")
+    msg = json.loads(line)
+    if not msg.get("ok"):
+        raise MonxError(msg.get("error") or "monX hatası")
+    return msg.get("result")
+
+
+def _filters(filters):
+    out = []
+    for f in filters or []:
+        if isinstance(f, (list, tuple)):
+            field, op, value = (list(f) + [None, None, None])[:3]
+            f = {"field": field, "op": op or "=", "value": value}
+        if isinstance(f.get("value"), (list, tuple)):
+            f = {"field": f["field"], "op": "in", "values": list(f["value"])}
+        out.append(f)
+    return out
+
+
+class _Sap:
+    def read(self, table, fields, filters=None, max_rows=100):
+        """SAP'den okur (geliştiricinin oturumu, veri kuralları). filters: [("BSART", "=", "NB"), ("EKORG", "in", ["1010"])]"""
+        return _rpc("sap.read", table=table, fields=list(fields), filters=_filters(filters), maxRows=int(max_rows))["rows"]
+
+
+class _Ai:
+    def ask(self, instruction, data=None, schema=None):
+        """Modele sorar; cevap JSON. schema yoksa {"answer": "..."} döner."""
+        return _rpc("ai.ask", instruction=instruction, data=data, schema=schema)["output"]
+
+
+class _Agents:
+    def call(self, agent_id, **params):
+        """Bir SAP içi ajanı çalıştırır. Onay isteyen ajan çalışmaz: {"status": "approval", "card": ...} döner,
+        kullanıcı kartı Coder'da onaylar. Onay istemeyen: {"status": "done", "outputs": {...}}."""
+        return _rpc("agent.call", id=agent_id, params=params)
+
+
+sap, ai, agents = _Sap(), _Ai(), _Agents()
+
+
+def log(*parts):
+    """Koşu günlüğüne bir satır yazar (print de yazar)."""
+    _rpc("log", text=" ".join(str(p) for p in parts))
+
+
+def secret(name):
+    """Coder > Secrets'ta bu ajan için girilen değer; yoksa None."""
+    return _secrets.get(name)
+
+
+def result(value):
+    """Koşunun sonucunu bildirir (Test ekranında görünür)."""
+    _rpc("result", value=value)
+`;
+
+export const MAIN = String.raw`import importlib.util, json, sys, traceback
+sys.path.insert(0, "/agent")
+import monx
+
+init = json.loads(sys.stdin.readline() or "{}")
+monx._secrets.update(init.get("secrets") or {})
+monx.run.update(init.get("run") or {})
+try:
+    spec = importlib.util.spec_from_file_location("agent", "/agent/agent.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    value = module.main()
+    if value is not None:
+        monx.result(value)
+except SystemExit as e:
+    sys.exit(e.code)
+except BaseException:
+    traceback.print_exc()
+    sys.exit(1)
+`;
+
+/** Writes the workspace files (and the SDK) where the container mounts them read-only. */
+async function stage(ws: Workspace): Promise<string> {
+  const total = ws.files.reduce((n, f) => n + Buffer.byteLength(f.content), 0);
+  if (total > MAX_FILES_BYTES) throw new Error("Ajan dosyaları 2 MB sınırını aşıyor.");
+  if (!ws.files.some((f) => f.path === "agent.py")) throw new Error("agent.py yok.");
+  const dir = await mkdtemp(join(tmpdir(), "monx-agent-"));
+  for (const f of ws.files) {
+    const target = normalize(join(dir, f.path));
+    if (!target.startsWith(dir + sep) || f.path.startsWith("_monx")) throw new Error(`Geçersiz dosya yolu: ${f.path}`);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, f.content);
+  }
+  await mkdir(join(dir, "_monx"), { recursive: true });
+  await writeFile(join(dir, "_monx", "monx.py"), SDK);
+  await writeFile(join(dir, "_monx", "main.py"), MAIN);
+  return dir;
+}
+
+export function dockerArgs(dir: string, image = IMAGE): string[] {
+  return ["run", "--rm", "-i", "--network", "none", "--read-only", "--tmpfs", "/tmp:rw,size=64m",
+    "--memory", "512m", "--cpus", "1", "--pids-limit", "128", "--cap-drop", "ALL",
+    "--security-opt", "no-new-privileges", "--user", "65534:65534",
+    "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "PYTHONIOENCODING=utf-8", "-e", "PYTHONPATH=/agent/_monx",
+    "--mount", `type=bind,source=${dir},target=/agent,readonly`, "-w", "/agent", image,
+    "python", "-u", "/agent/_monx/main.py"];
+}
+
+/** Runs agent.py once. call(op, args) answers the SDK's requests after guard() allowed them. */
+export async function runAgent(ws: Workspace, opts: {
+  settings: AgentSettings; secrets: Record<string, string>; call: AgentCall; run: Record<string, unknown>;
+}): Promise<Omit<RunRecord, "n" | "mode" | "revision" | "startedAt" | "startedBy">> {
+  const started = Date.now();
+  const logs: string[] = [];
+  const cards: unknown[] = [];
+  const calls: RunRecord["calls"] = [];
+  const spent = { tokens: 0, calls: 0 };
+  let result: unknown = null;
+  let error: string | null = null;
+  const note = (line: string) => {
+    if (logs.length < MAX_LOG_LINES) logs.push(line.slice(0, 2000));
+    else if (logs.length === MAX_LOG_LINES) logs.push("… günlük kısaltıldı");
+  };
+  const dir = await stage(ws);
+  try {
+    return await new Promise((done) => {
+      const child = spawn("docker", dockerArgs(dir), { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        child.kill("SIGKILL");
+      }, opts.settings.timeoutS * 1000);
+      const reply = (id: number, body: object) => child.stdin.write(JSON.stringify({ id, ...body }) + "\n");
+      child.stdin.write(JSON.stringify({ secrets: opts.secrets, run: opts.run }) + "\n");
+      let buffer = "";
+      let queue = Promise.resolve();
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk: string) => {
+        buffer += chunk;
+        let at: number;
+        while ((at = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, at).replace(/\r$/, "");
+          buffer = buffer.slice(at + 1);
+          if (!line.startsWith(MARK)) {
+            note(line);
+            continue;
+          }
+          // one request at a time, in order (the SDK waits for each answer)
+          queue = queue.then(async () => {
+            let msg: any;
+            try {
+              msg = JSON.parse(line.slice(MARK.length));
+            } catch {
+              return;
+            }
+            const t = Date.now();
+            try {
+              guard(opts.settings, msg.op, msg.args, spent);
+              let out: any = null;
+              if (msg.op === "log") note(`[monx] ${String(msg.args?.text ?? "")}`);
+              else if (msg.op === "result") result = msg.args?.value ?? null;
+              else {
+                out = await opts.call(msg.op, msg.args);
+                if (msg.op === "ai.ask") spent.tokens += Number(out?.tokens) || 0;
+                if (msg.op === "agent.call" && out?.status === "approval") cards.push(out);
+              }
+              calls.push({ op: msg.op, ok: true, ms: Date.now() - t });
+              reply(msg.id, { ok: true, result: out });
+            } catch (e: any) {
+              const text = String(e?.message || e);
+              calls.push({ op: msg.op, ok: false, ms: Date.now() - t, detail: text.slice(0, 300) });
+              reply(msg.id, { ok: false, error: text });
+            }
+          });
+        }
+      });
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (chunk: string) => chunk.split(/\r?\n/).filter(Boolean).forEach((l) => note(l)));
+      child.on("error", (e) => {
+        error = `Kapsayıcı başlatılamadı: ${e.message}`;
+      });
+      child.on("close", async (code) => {
+        clearTimeout(timer);
+        await queue.catch(() => undefined);
+        if (timedOut) error = `Süre doldu (${opts.settings.timeoutS} sn).`;
+        else if (code !== 0 && !error) error = logs.filter((l) => !l.startsWith("[monx]")).slice(-6).join("\n") || `Çıkış kodu ${code}`;
+        done({ status: timedOut ? "timeout" : code === 0 && !error ? "passed" : "failed", durationMs: Date.now() - started,
+          logs, result, error, cards, calls });
+      });
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}

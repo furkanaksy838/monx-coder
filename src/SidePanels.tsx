@@ -6,6 +6,7 @@ import { createAgentFromTemplate, createModuleWorkspace, empty } from "./module-
 import type { ModuleFields } from "./module-domain";
 import { SapRepositorySearch } from "./SapRepositorySearch";
 import { AgentList } from "./AgentDesigner";
+import { AgentOpsDialog, runChip, type OpsTab } from "./AgentOps";
 import type { AgentTemplate, DeveloperServices, SourceFile, Workspace, WorkspaceMode } from "./contracts";
 
 type OpenWorkspace = (workspace: Workspace, path?: string) => void;
@@ -395,6 +396,12 @@ export function AgentPanel({
   const [tab, setTab] = useState<"agents" | "sap" | "templates">("agents");
   const [search, setSearch] = useState("");
   const [versionsOf, setVersionsOf] = useState<Workspace | null>(null);
+  const [ops, setOps] = useState<{ ws: Workspace; tab: OpsTab } | null>(null);
+  const [lastRuns, setLastRuns] = useState<Record<string, { n: number; mode: string; status: string }>>({});
+  useEffect(() => {
+    if (!services.agentApi || tab !== "agents") return;
+    services.agentApi("GET", "/agents/runs-summary").then(setLastRuns).catch(() => undefined);
+  }, [tab, ops, workspaces.length]);
   const rows = workspaces.filter((ws) => ws.mode === "agent" && matches(ws, search));
   return (
     <div className="side-section">
@@ -434,7 +441,19 @@ export function AgentPanel({
                     <span className="chip">{meta.trigger}</span>
                     <span className="chip">{ws.serverRevision ? "kayıtlı" : "taslak"}</span>
                     {meta.owner && <span className="chip">{meta.owner}</span>}
+                    {lastRuns[ws.id] && (
+                      <button className={`chip run-chip ${lastRuns[ws.id].status}`} onClick={() => setOps({ ws, tab: "runs" })}>
+                        {runChip(lastRuns[ws.id])}</button>
+                    )}
                   </span>
+                  {services.agentApi && (
+                    <div className="card-links">
+                      <button disabled={!ws.serverRevision} title={ws.serverRevision ? "" : "Önce kaydedin"}
+                        onClick={() => setOps({ ws, tab: "runs" })}><Icon name="media-play" />Başla · Koşular</button>
+                      <button disabled={!ws.serverRevision} onClick={() => setOps({ ws, tab: "secrets" })}><Icon name="key" />Secrets</button>
+                      <button disabled={!ws.serverRevision} onClick={() => setOps({ ws, tab: "diff" })}><Icon name="compare" />Fark</button>
+                    </div>
+                  )}
                   <div className="card-links">
                     <button onClick={() => onOpen(ws, "agent.py")}>
                       <Icon name="source-code" />
@@ -471,6 +490,10 @@ export function AgentPanel({
         <AgentList engine={services.engine} onOpen={onDesign} />
       ) : (
         <TemplateList services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt} onDesign={onDesign} />
+      )}
+      {ops && services.agentApi && (
+        <AgentOpsDialog api={services.agentApi} engine={services.engine} workspace={ops.ws} tab={ops.tab}
+          onClose={() => setOps(null)} />
       )}
       {versionsOf && (
         <VersionsDialog

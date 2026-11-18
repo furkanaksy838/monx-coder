@@ -138,6 +138,19 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       if (!response.ok) throw new Error(result.error || "Tanım bulunamadı.");
       return result.target ?? null;
     },
+    agentApi: async (method, path, body) => {
+      const response = await fetch(`${base}${path}`, {
+        method,
+        credentials: "same-origin",
+        ...(method === "GET" ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }),
+      });
+      let result: any = {};
+      try {
+        result = await response.json();
+      } catch {}
+      if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+      return result;
+    },
     engine: async (method, path, body) => {
       const response = await fetch(`${base}/minra/engine${path}`, {
         method,

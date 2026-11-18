@@ -127,7 +127,7 @@ function Workbench({
                   ? all.openSapObject!(uri, signal)
                   : sap.open(uri),
               generate: status.capabilities.generate ? all.generate : undefined,
-              test: undefined,
+              test: status.capabilities.test ? all.test : undefined,
               publish: status.capabilities.publish ? all.publish : undefined,
             },
           });

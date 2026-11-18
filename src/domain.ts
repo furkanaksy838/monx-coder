@@ -37,8 +37,22 @@ export function languageFor(path: string): Language {
     )[ext || ""] || "plaintext"
   );
 }
-const pythonSkeleton =
-  'def main():\n    """Ajan giriş noktası."""\n    raise NotImplementedError("Ajan iş mantığı henüz tanımlanmadı.")\n';
+const pythonSkeleton = `"""monX otonom ajan. Kod ayrı, ağı kapalı bir kapsayıcıda çalışır; SAP'ye, yapay zekâya ve SAP içi
+ajanlara yalnız monx kütüphanesiyle ulaşır. İzinler monx.agent.yaml > permissions altında:
+  sap_read: [EKKO, EKPO]        okunabilecek tablolar
+  sap_actions: [olur-talebi]    çağrılabilecek SAP içi ajanlar (onay isteyenler kart olarak bekler)
+"""
+import monx
+
+
+def main():
+    """Ajan giriş noktası. Döndürdüğü değer Test ekranında sonuç olarak görünür."""
+    # rows = monx.sap.read("EKKO", ["EBELN", "LIFNR", "BEDAT"], [("BSART", "=", "NB")], max_rows=20)
+    # ozet = monx.ai.ask("Satıcı bazında kısaca özetle", {"rows": rows}, {"type": "object",
+    #     "properties": {"ozet": {"type": "string"}}, "required": ["ozet"]})
+    # cevap = monx.agents.call("olur-talebi", IV_TEXT="...")   # onay isterse {"status": "approval", ...}
+    raise NotImplementedError("Ajan iş mantığı henüz tanımlanmadı.")
+`;
 
 export function createWorkspace(
   name = "Yeni çalışma alanı",

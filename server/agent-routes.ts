@@ -1,0 +1,118 @@
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+import type { Diagnostic, Workspace } from "../src/contracts.ts";
+import { agentSettings, runAgent, type RunRecord } from "./agent-runner.ts";
+
+/**
+ * Code agent runs in monX Coder (Otonom ajanlar): Test (the editor's "Test et", POST /test), Başla, the run list,
+ * secrets and the diff against the published version. Runs and secrets are kept per SAP user next to the
+ * workspaces (server/.data/users/<user>/agent-runs, agent-secrets); a secret's value never goes back to the browser.
+ */
+
+type Engine = (method: "GET" | "POST" | "PUT" | "DELETE", path: string, body: unknown, signal: AbortSignal) =>
+  Promise<{ status: number; body: any }>;
+
+export const filesDigest = (ws: Workspace) =>
+  createHash("sha256").update(JSON.stringify([...ws.files].sort((a, b) => a.path.localeCompare(b.path))
+    .map((f) => [f.path, f.content]))).digest("hex");
+
+/** A traceback line of agent.py as a diagnostic on its line; everything else as a message on agent.py. */
+export function runDiagnostics(record: Pick<RunRecord, "status" | "error" | "cards" | "logs">): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  if (record.error) {
+    const lines = [...record.logs.join("\n").matchAll(/File "\/agent\/([^"]+)", line (\d+)/g)];
+    const last = lines[lines.length - 1];
+    out.push({ severity: "error", path: last ? last[1] : "agent.py", line: last ? Number(last[2]) : 1, source: "test",
+      message: record.error.split("\n").slice(-1)[0].slice(0, 500) });
+  }
+  for (const c of record.cards as any[])
+    out.push({ severity: "info", path: "agent.py", line: 1, source: "test",
+      message: `Onay bekleyen SAP içi ajan: ${c?.card?.title || c?.card?.actionId} (Koşular'dan onaylanır)` });
+  return out;
+}
+
+export function createAgentRoutes(opts: { home: (user: string) => string; engine: Engine }) {
+  const runsDir = (user: string, id: string) => resolve(opts.home(user), "agent-runs", id);
+  const secretsFile = (user: string, id: string) => resolve(opts.home(user), "agent-secrets", `${id}.json`);
+
+  async function secrets(user: string, id: string): Promise<Record<string, string>> {
+    try {
+      return JSON.parse(await readFile(secretsFile(user, id), "utf8"));
+    } catch (e: any) {
+      if (e.code === "ENOENT") return {};
+      throw e;
+    }
+  }
+  async function runs(user: string, id: string): Promise<RunRecord[]> {
+    let names: string[] = [];
+    try {
+      names = await readdir(runsDir(user, id));
+    } catch (e: any) {
+      if (e.code !== "ENOENT") throw e;
+    }
+    const out = await Promise.all(names.filter((n) => /^\d+\.json$/.test(n))
+      .map(async (n) => JSON.parse(await readFile(resolve(runsDir(user, id), n), "utf8")) as RunRecord));
+    return out.sort((a, b) => b.n - a.n);
+  }
+
+  /** Runs a workspace once: every SDK request goes to the brain through SAP in this user's session. */
+  async function execute(user: string, ws: Workspace, mode: "test" | "run") {
+    const settings = agentSettings(ws);
+    const all = await secrets(user, ws.id);
+    const given = Object.fromEntries(settings.secrets.filter((s) => s in all).map((s) => [s, all[s]]));
+    const previous = await runs(user, ws.id);
+    const n = (previous[0]?.n || 0) + 1;
+    const signal = () => AbortSignal.timeout(240000);
+    const call = async (op: string, args: any) => {
+      const path = op === "sap.read" ? "/v1/code-agent/sap-read" : op === "ai.ask" ? "/v1/code-agent/ai"
+        : `/v1/sap-actions/${encodeURIComponent(String(args?.id || ""))}/prepare`;
+      const body = op === "agent.call" ? { params: args?.params || {} } : args;
+      const out = await opts.engine("POST", path, body, signal());
+      if (out.status >= 300) throw new Error(out.body?.message || out.body?.error || out.body?.code || `HTTP ${out.status}`);
+      return out.body;
+    };
+    const startedAt = new Date().toISOString();
+    const done = await runAgent(ws, { settings, secrets: given, call, run: { n, mode, user, startedAt } });
+    const record: RunRecord & { digest: string } = { n, mode, revision: ws.serverRevision || "", startedAt,
+      startedBy: user, ...done, digest: filesDigest(ws) };
+    await mkdir(runsDir(user, ws.id), { recursive: true });
+    await writeFile(resolve(runsDir(user, ws.id), `${n}.json`), JSON.stringify(record));
+    return record;
+  }
+
+  return {
+    execute,
+    runs,
+    /** The editor's Test et: the workspace as it is in the editor. */
+    async test(user: string, ws: Workspace) {
+      const r = await execute(user, ws, "test");
+      return { record: r, result: {
+        runId: String(r.n), passed: r.status === "passed" ? 1 : 0, failed: r.status === "passed" ? 0 : 1,
+        skipped: 0, diagnostics: runDiagnostics(r),
+        summary: r.status === "passed"
+          ? `Test #${r.n} geçti (${(r.durationMs / 1000).toFixed(1)} sn)${r.cards.length ? ` · ${r.cards.length} onay bekleyen SAP içi ajan` : ""}`
+          : r.status === "timeout" ? `Test #${r.n}: süre doldu` : `Test #${r.n} başarısız: ${(r.error || "").split("\n").slice(-1)[0]}`,
+      } };
+    },
+    /** Publishing needs a passed test of exactly these files (instead of a written waiver). */
+    async passedTest(user: string, ws: Workspace, runId: string) {
+      const r = (await runs(user, ws.id)).find((x) => String(x.n) === String(runId)) as (RunRecord & { digest?: string }) | undefined;
+      return !!r && r.mode === "test" && r.status === "passed" && r.digest === filesDigest(ws);
+    },
+    async secretNames(user: string, ws: Workspace) {
+      const all = await secrets(user, ws.id);
+      return agentSettings(ws).secrets.map((name) => ({ name, set: name in all }));
+    },
+    async setSecret(user: string, id: string, name: string, value: string) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name)) throw new Error("Geçersiz secret adı.");
+      if (value.length > 4000) throw new Error("Secret en fazla 4000 karakter olabilir.");
+      const all = await secrets(user, id);
+      if (value) all[name] = value;
+      else delete all[name];
+      await mkdir(resolve(opts.home(user), "agent-secrets"), { recursive: true });
+      await writeFile(secretsFile(user, id), JSON.stringify(all), { mode: 0o600 });
+      return { name, set: !!value };
+    },
+  };
+}

@@ -11,6 +11,7 @@ import {
   ENHO_URI,
 } from "./sap-enhancement.ts";
 import { createMinraClient, MinraError } from "./minra.ts";
+import { createAgentRoutes } from "./agent-routes.ts";
 import { WRITABLE_SOURCE } from "./sap-repository.ts";
 import {
   currentUser,
@@ -217,6 +218,11 @@ export function createApi(env: ServerEnv, root: string) {
     return { user, dataDir: resolve(home, "workspaces"), versionDir: resolve(home, "versions") };
   };
   type Store = ReturnType<typeof storeOf>;
+  // Code agents (agent.py): Test / Başla in a container, runs, secrets; the SDK reaches the brain via SAP
+  const agents = createAgentRoutes({
+    home: (user) => resolve(usersDir, userFolder(user)),
+    engine: (method, path, body, signal) => minra.engine(method, path, body, signal),
+  });
   const locks = new Map<string, Promise<unknown>>();
   // Model menu: each SAP user's own model for their chats (catalog id). Only that user's requests carry it;
   // the portal's active model stays what it is for everyone else.
@@ -577,7 +583,7 @@ export function createApi(env: ServerEnv, root: string) {
             save: true,
             generate: false,
             validate: true,
-            test: false,
+            test: true,
             publish: true,
             sap: !!env.SAP_ODATA_METADATA_URL,
           },
@@ -586,6 +592,45 @@ export function createApi(env: ServerEnv, root: string) {
       }
       if (route === "/workspaces" && req.method === "GET") {
         json(res, 200, await allWorkspaces(storeOf(currentUser(env))));
+        return;
+      }
+      // Otonom ajanlar: last run of each agent (cards), one agent's runs, secret names, diff to the published version
+      if (route === "/agents/runs-summary" && req.method === "GET") {
+        const user = currentUser(env);
+        const out: Record<string, unknown> = {};
+        for (const ws of (await allWorkspaces(storeOf(user))).filter((w) => w.mode === "agent")) {
+          const last = (await agents.runs(user, ws.id))[0];
+          if (last) out[ws.id] = { n: last.n, mode: last.mode, status: last.status, startedAt: last.startedAt };
+        }
+        json(res, 200, out);
+        return;
+      }
+      const agentGet = /^\/agents\/([a-zA-Z0-9_-]{1,100})\/(runs|secrets|diff)$/.exec(route);
+      if (agentGet && req.method === "GET") {
+        const [, id, what] = agentGet;
+        const user = currentUser(env);
+        const ws = await saved(storeOf(user), id);
+        if (!ws) {
+          json(res, 404, { error: "Ajan önce kaydedilmeli." });
+          return;
+        }
+        if (what === "runs") json(res, 200, { runs: (await agents.runs(user, id)).slice(0, 30) });
+        else if (what === "secrets") json(res, 200, { secrets: await agents.secretNames(user, ws) });
+        else {
+          const directory = resolve(storeOf(user).versionDir, id);
+          let names: string[] = [];
+          try {
+            names = (await readdir(directory)).filter((n) => n.endsWith(".json")).sort();
+          } catch (e: any) {
+            if (e.code !== "ENOENT") throw e;
+          }
+          const last = names.length ? JSON.parse(await readFile(resolve(directory, names[names.length - 1]), "utf8")) : null;
+          const before = new Map<string, string>((last?.workspace?.files || []).map((f: any) => [f.path, f.content]));
+          const paths = [...new Set([...before.keys(), ...ws.files.map((f) => f.path)])].sort();
+          json(res, 200, { version: last ? names[names.length - 1].replace(/\.json$/, "") : null,
+            files: paths.map((p) => ({ path: p, before: before.get(p) ?? null, after: ws.files.find((f) => f.path === p)?.content ?? null }))
+              .filter((f) => f.before !== f.after) });
+        }
         return;
       }
       if (route.startsWith("/versions/") && req.method === "GET") {
@@ -829,6 +874,33 @@ export function createApi(env: ServerEnv, root: string) {
         json(res, 200, validateLocal(parseWorkspace(input.workspace)));
         return;
       }
+      // Test et (editor): runs the workspace as it is in the editor, in a container
+      if (route === "/test" && req.method === "POST") {
+        const ws = parseWorkspace(input.workspace);
+        if (ws.mode !== "agent") throw new Error("Yalnız otonom ajanlar test edilir.");
+        const { record, result } = await agents.test(currentUser(env), ws);
+        console.log(`[monx] /test ${ws.id.slice(0, 8)} #${record.n} ${record.status} ${currentUser(env)}`);
+        json(res, 200, { ...result, run: record });
+        return;
+      }
+      const agentPost = /^\/agents\/([a-zA-Z0-9_-]{1,100})\/(start|secrets)$/.exec(route);
+      if (agentPost && (req.method === "POST" || req.method === "PUT")) {
+        const [, id, what] = agentPost;
+        const user = currentUser(env);
+        const ws = await saved(storeOf(user), id);
+        if (!ws || ws.mode !== "agent") {
+          json(res, 404, { error: "Ajan önce kaydedilmeli." });
+          return;
+        }
+        if (what === "start") {
+          const record = await agents.execute(user, ws, "run");
+          console.log(`[monx] /agents/start ${id.slice(0, 8)} #${record.n} ${record.status} ${user}`);
+          json(res, 200, { run: record });
+        } else {
+          json(res, 200, await agents.setSecret(user, id, String(input.name || ""), String(input.value ?? "")));
+        }
+        return;
+      }
       if (route === "/publish" && req.method === "POST") {
         const store = storeOf(currentUser(env));
         const result = await serial(`${store.user}/${input.workspaceId}`, async () => {
@@ -842,12 +914,18 @@ export function createApi(env: ServerEnv, root: string) {
             throw new Error("En az 15 karakterlik sürüm notu gerekli.");
           if (validateLocal(ws).some((d) => d.severity === "error"))
             throw new Error("Doğrulama hatalarını düzeltin.");
+          // a passed test of exactly these files, or (no test) a written waiver
+          const tested = ws.mode === "agent" && typeof input.testRunId === "string" &&
+            await agents.passedTest(store.user, ws, input.testRunId);
           if (
-            typeof input.waiverReason !== "string" ||
-            input.waiverReason.trim().length < 15
+            !tested &&
+            (typeof input.waiverReason !== "string" ||
+            input.waiverReason.trim().length < 15)
           )
             throw new Error(
-              "İzole test servisi bağlı değil. Yerel sürüm için yazılı muafiyet gerekli.",
+              ws.mode === "agent"
+                ? "Önce kaydedip Test et; bu kodla geçen bir test gerekli."
+                : "İzole test servisi bağlı değil. Yerel sürüm için yazılı muafiyet gerekli.",
             );
           const directory = resolve(store.versionDir, ws.id);
           await mkdir(directory, { recursive: true });
