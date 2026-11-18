@@ -1597,9 +1597,8 @@ export function MonxDeveloper({
               onCreate={() => setCreating("agent")}
               onExport={(ws) => void exportWorkspace(ws)}
               onAdopt={(next) => replaceWorkspace(next)}
-              // Blok tabanlı akış ajanları Fiori'de (iş birimi); Coder kod ajanı + SAP aksiyonları olur.
-              // Ekran (AgentDesigner) duruyor: tekrar açmak için onDesign={services.engine ? setDesignAgent : undefined}
-              onDesign={undefined}
+              // Akış ajanları (beynin blok tabanlı ajanları): şablondan oluşturulur, Dene ile denenir
+              onDesign={services.engine ? setDesignAgent : undefined}
             />
           )}
           {activeMode === "project" && (
