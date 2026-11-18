@@ -43,6 +43,26 @@ export type ServerEnv = Record<string, string | undefined>;
 const list = (value: any): any[] =>
   value === undefined ? [] : Array.isArray(value) ? value : [value];
 const validId = (id: string) => /^[a-zA-Z0-9_-]{1,100}$/.test(id);
+
+/** The agent engine paths Coder may call (after /v1), by method: design, Dene, publish, value help. */
+const AGENT_ID = "agt_[0-9a-f]{20}";
+const RUN_ID = "run_[0-9a-f]{20}";
+const ENGINE_ROUTES: ["GET" | "POST" | "PUT", RegExp][] = [
+  ["GET", /^\/agents$/],
+  ["POST", /^\/agents$/],
+  ["GET", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
+  ["PUT", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
+  ["POST", new RegExp(`^/agents/${AGENT_ID}/(test-runs|publish)$`)],
+  ["GET", new RegExp(`^/agents/${AGENT_ID}/runs$`)],
+  ["GET", new RegExp(`^/agent-runs/${RUN_ID}$`)],
+  ["POST", new RegExp(`^/agent-runs/${RUN_ID}/cancel$`)],
+  ["POST", /^\/specs\/validate$/],
+  ["GET", /^\/registry\/agent-blocks$/],
+  ["GET", /^\/agent-templates$/],
+  ["GET", /^\/agent-templates\/[a-z0-9_-]{1,80}$/],
+  ["GET", /^\/agent-values\/tables\/[A-Za-z][A-Za-z0-9_]{1,29}\/fields$/],
+  ["GET", /^\/agent-values\/[a-z-]{1,40}$/],
+];
 export function parseMetadata(text: string) {
   const xml = new XMLParser({
     ignoreAttributes: false,
@@ -599,6 +619,30 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      // SAP'deki ajanlar: the brain's agent engine, only these paths and methods (the rest stays closed)
+      if (route.startsWith("/minra/engine/")) {
+        const path = route.slice("/minra/engine".length);
+        const method = req.method as "GET" | "POST" | "PUT";
+        const allowed = ENGINE_ROUTES.some(([m, re]) => m === method && re.test(path));
+        if (!allowed) {
+          json(res, 404, { error: "Bu ajan işlemi yok." });
+          return;
+        }
+        try {
+          const input = method === "GET" ? undefined : await body(req, 2_500_000);
+          const slow = /\/(test-runs|sap-results)$/.test(path) || path.startsWith("/agent-values/");
+          // SAP's gate passes only limit/format/disposition: no other query string goes on
+          const query = path.startsWith("/agent-values/") ? url.search : "";
+          const out = await minra.engine(method, `/v1${path}${query}`, input,
+                                         AbortSignal.timeout(slow ? 240000 : 30000));
+          if (/\/(test-runs|publish)$/.test(path))
+            console.log(`[monx] /engine${path} ${out.status} ${currentUser(env)}`);
+          json(res, out.status, out.body);
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       // A 10 MB attachment arrives as base64.
       // A 10 MB attachment arrives as base64; working copies and source writes carry up to 5 MB of source
       const input = await body(req, route === "/minra/files" ? 15_000_000
@@ -607,7 +651,7 @@ export function createApi(env: ServerEnv, root: string) {
       // the AI tools have no path to it.
       // Model menu: the user's own model; null goes back to the portal's active model
       // A developer takes a template (one developer each) or sends it back to the consultant with a note
-      const templateAction = /^\/minra\/agent-handoffs\/([0-9a-f]{32})\/(take|return)$/.exec(route);
+      const templateAction =/^\/minra\/agent-handoffs\/([0-9a-f]{32})\/(take|return)$/.exec(route);
       if (templateAction && req.method === "POST") {
         const [, id, action] = templateAction;
         try {

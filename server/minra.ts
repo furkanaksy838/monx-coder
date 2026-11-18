@@ -262,6 +262,32 @@ export function createMinraClient(env: Record<string, string | undefined>) {
      * Otonom ajanlar > Şablonlar. take = this developer starts on it (one developer per template).
      */
     agentTemplates: (signal: AbortSignal) => call("/v1/agent-handoffs", signal),
+    /**
+     * The brain's agent engine (SAP'deki ajanlar): the path is checked by the caller (ENGINE_ROUTES). The answer
+     * comes back as the brain gave it, errors included ({code, issues, tables ...}), so the designer can show
+     * the validator's issues and the Dene rule's tables; only SAP/transport failures throw.
+     */
+    async engine(method: "GET" | "POST" | "PUT", path: string, body: unknown, signal: AbortSignal, retry = true): Promise<{ status: number; body: any }> {
+      const headers: Record<string, string> = { Accept: "application/json", ...auth() };
+      let options: { method?: "GET" | "POST" | "PUT"; body?: string } = {};
+      if (method !== "GET") {
+        const { token, cookie } = await open(signal);
+        Object.assign(headers, { "Content-Type": "application/json", "X-CSRF-Token": token, Cookie: cookie });
+        options = { method, body: JSON.stringify(body ?? {}) };
+      }
+      const response = await sapResponse({ ...env, SAP_ODATA_METADATA_URL: target(path) }, headers, signal, options);
+      if (response.status === 403 && /csrf/.test(response.text) && retry) {
+        csrf.delete(csrfKey());
+        return this.engine(method, path, body, signal, false);
+      }
+      let parsed: any = null;
+      try {
+        parsed = response.text.trim() ? JSON.parse(response.text) : {};
+      } catch {
+        throw new MinraError(reason(response.status, response.text), response.status >= 400 ? response.status : 502);
+      }
+      return { status: response.status, body: parsed };
+    },
     async agentTemplate(id: unknown, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
       return call(`/v1/agent-handoffs/${id}`, signal);

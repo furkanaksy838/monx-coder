@@ -5,6 +5,7 @@ import { Icon } from "@ui5/webcomponents-react/Icon";
 import { createAgentFromTemplate, createModuleWorkspace, empty } from "./module-domain";
 import type { ModuleFields } from "./module-domain";
 import { SapRepositorySearch } from "./SapRepositorySearch";
+import { AgentList } from "./AgentDesigner";
 import type { AgentTemplate, DeveloperServices, SourceFile, Workspace, WorkspaceMode } from "./contracts";
 
 type OpenWorkspace = (workspace: Workspace, path?: string) => void;
@@ -341,6 +342,7 @@ export function AgentPanel({
   onCreate,
   onExport,
   onAdopt,
+  onDesign,
 }: {
   workspaces: Workspace[];
   currentId: string;
@@ -350,8 +352,10 @@ export function AgentPanel({
   onExport: (ws: Workspace) => void;
   /** A workspace made from a template: added to the catalog and opened. */
   onAdopt: (ws: Workspace) => void;
+  /** Opens one of the brain's agents (SAP'deki ajanlar) in the agent designer. */
+  onDesign?: (agentId: string) => void;
 }) {
-  const [tab, setTab] = useState<"agents" | "templates">("agents");
+  const [tab, setTab] = useState<"agents" | "sap" | "templates">("agents");
   const [search, setSearch] = useState("");
   const [versionsOf, setVersionsOf] = useState<Workspace | null>(null);
   const rows = workspaces.filter((ws) => ws.mode === "agent" && matches(ws, search));
@@ -362,6 +366,7 @@ export function AgentPanel({
         onChange={setTab}
         options={[
           { id: "agents", label: "Ajanlar" },
+          ...(services.engine && onDesign ? [{ id: "sap" as const, label: "SAP'deki ajanlar" }] : []),
           { id: "templates", label: "Şablonlar" },
         ]}
       />
@@ -425,6 +430,8 @@ export function AgentPanel({
             </div>
           )}
         </>
+      ) : tab === "sap" && services.engine && onDesign ? (
+        <AgentList engine={services.engine} onOpen={onDesign} />
       ) : (
         <TemplateList services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt} />
       )}

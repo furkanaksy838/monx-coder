@@ -39,6 +39,7 @@ import {
   fileIcon,
 } from "./SidePanels";
 import { useConnections } from "./use-connections";
+import { AgentDesigner } from "./AgentDesigner";
 import { SapRepositorySearch } from "./SapRepositorySearch";
 import { DdicView, InfoView, ShlpView, newDdicDefinition, type DdicDefinition, type DdicServices, type SearchHelpDefinition, type InfoDefinition } from "./DdicView";
 
@@ -146,6 +147,8 @@ export function MonxDeveloper({
     );
   }, [workspace, dirty, path]);
   const [creating, setCreating] = useState<WorkspaceMode | null>(null);
+  /** One of the brain's agents open in the agent designer (SAP'deki ajanlar), over the editor. */
+  const [designAgent, setDesignAgent] = useState<string | null>(null);
   /** The side panel folds away like VS Code: click the active view icon again or the close button. */
   const [sideOpen, setSideOpen] = useState(true);
   // Width of the assistant column, dragged like VS Code's side bars; kept per SAP user in this browser.
@@ -1594,6 +1597,7 @@ export function MonxDeveloper({
               onCreate={() => setCreating("agent")}
               onExport={(ws) => void exportWorkspace(ws)}
               onAdopt={(next) => replaceWorkspace(next)}
+              onDesign={services.engine ? setDesignAgent : undefined}
             />
           )}
           {activeMode === "project" && (
@@ -1627,6 +1631,9 @@ export function MonxDeveloper({
         </div>
       </aside>
       <main className="editor-area" aria-label="Kod çalışma alanı">
+        {designAgent && services.engine && (
+          <AgentDesigner key={designAgent} engine={services.engine} agentId={designAgent} onClose={() => setDesignAgent(null)} />
+        )}
         <div className="editor-tabs" role="tablist" aria-label="Açık nesneler">
           {tabs.map((tab) => {
             const active = tab.ws.id === workspace.id;

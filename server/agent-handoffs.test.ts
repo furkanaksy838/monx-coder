@@ -25,6 +25,8 @@ function fakeSap() {
     asked.push({ path: url.pathname, method: init?.method || "GET", cookie: headers.get("cookie") });
     if (url.pathname.endsWith("/v1/me")) return new Response("{}", { status: 200, headers: { "x-csrf-token": "t1" } });
     if (url.pathname.includes("/v1/agent-handoffs")) return new Response(JSON.stringify(brain.body), { status: brain.status });
+    if (/\/v1\/(agents|specs|registry|agent-runs|agent-values|agent-templates)/.test(url.pathname))
+      return new Response(JSON.stringify(brain.body), { status: brain.status });
     return new Response("not found", { status: 404 });
   });
 }
@@ -43,7 +45,7 @@ function send(path: string, method = "GET", cookie = true) {
       res.on("end", () => done({ status: res.statusCode || 0, text }));
     });
     req.on("error", fail);
-    req.end(method === "POST" ? "{}" : undefined);
+    req.end(method === "POST" || method === "PUT" ? "{}" : undefined);
   });
 }
 beforeAll(async () => {
@@ -96,5 +98,41 @@ describe("agent templates", () => {
     expect((await send("/minra/agent-handoffs/..%2Fx")).status).toBe(400);
     expect((await send("/minra/agent-handoffs", "GET", false)).status).toBe(401);
     expect(asked.filter((a) => a.path.includes("agent-handoffs"))).toEqual([]);
+  });
+});
+
+describe("SAP'deki ajanlar (the brain's agent engine)", () => {
+  const AGT = "agt_" + "a".repeat(20);
+  it("design calls go through SAP in the user's session; the brain's answer comes back as it is", async () => {
+    vi.stubGlobal("fetch", fakeSap());
+    brain = { status: 200, body: { agentId: AGT, rev: 2 } };
+    let r = await send(`/minra/engine/agents/${AGT}/draft`, "PUT");
+    expect(r.status, r.text).toBe(200);
+    const call = asked.find((a) => a.path.endsWith(`/v1/agents/${AGT}/draft`))!;
+    expect(call.path).toBe(`/sap/bc/ymonx/v1/agents/${AGT}/draft`);
+    expect(call.method).toBe("PUT");
+    expect(call.cookie).toContain("SAP_SESSIONID_MBP_100=s1");
+    // a refusal keeps its body: the designer shows the validator's issues and the Dene rule's tables
+    brain = { status: 409, body: { code: "table_not_tested", tables: ["EKPO (items)"], correlationId: "c" } };
+    r = await send(`/minra/engine/agents/${AGT}/publish`, "POST");
+    expect(r.status).toBe(409);
+    expect(JSON.parse(r.text)).toMatchObject({ code: "table_not_tested", tables: ["EKPO (items)"] });
+    brain = { status: 200, body: { table: "EKPO", fields: [] } };
+    expect((await send("/minra/engine/agent-values/tables/EKPO/fields")).status).toBe(200);
+  });
+
+  it("only the designer's paths and methods are open", async () => {
+    vi.stubGlobal("fetch", fakeSap());
+    for (const [path, method] of [
+      [`/minra/engine/agents/${AGT}/bindings/MBP-100`, "PUT"],     // moving to other systems: not from Coder
+      ["/minra/engine/agent-runtime/lease", "POST"],                // the runner job's own path
+      [`/minra/engine/agents/${AGT}/draft`, "POST"],
+      ["/minra/engine/agents/../me", "GET"],
+      ["/minra/engine/agent-values/tables/A%2FB/fields", "GET"],
+    ] as const) {
+      const r = await send(path, method);
+      expect(r.status, path).toBe(404);
+    }
+    expect(asked.filter((a) => !a.path.endsWith("/v1/me"))).toEqual([]);
   });
 });
