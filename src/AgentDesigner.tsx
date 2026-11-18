@@ -30,11 +30,12 @@ type Registry = {
 
 export const BLOCK_LABELS: Record<string, string> = {
   start: "Başlangıç", end: "Bitiş", sap_read: "SAP okuma", ai: "Yapay zekâ", approval: "İnsan onayı",
-  decision: "Karar", report: "Rapor", notify: "Bildirim", request: "İstek", note: "Not",
+  decision: "Karar", report: "Rapor", notify: "Bildirim", request: "İstek", note: "Not", sap_action: "SAP aksiyonu",
 };
 const PORT_LABELS: Record<string, string> = {
   out: "Sonra", found: "Bulundu", empty: "Boş", yes: "Evet", no: "Hayır", result: "Sonuç",
   low_confidence: "Düşük güven", invalid: "Geçersiz", approved: "Onaylandı", rejected: "Reddedildi", expired: "Süresi doldu",
+  done: "Tamamlandı", failed: "Hata", skipped: "Atlandı",
 };
 const OP_LABELS: Record<string, string> = { "=": "=", "!=": "≠", ">": ">", ">=": "≥", "<": "<", "<=": "≤", in: "içinde" };
 const AGENT_STATUS: Record<string, string> = {
@@ -63,7 +64,8 @@ export function newNode(type: string, nodes: Node[]): Node {
         : type === "sap_read" ? { source: "", fields: [], filters: [], maxRows: 100 }
           : type === "report" ? { source: "", format: "xlsx", title: "", columns: [] }
             : type === "request" ? { text: "" }
-              : {};
+              : type === "sap_action" ? { action: "", params: {} }
+                : {};
   return { id: `${type}${n}`, type, name: BLOCK_LABELS[type] || type, props };
 }
 
@@ -251,6 +253,22 @@ export function AgentDesigner({ engine, agentId, onClose }: { engine: Engine; ag
       setBusy("");
     }
   }
+  /** The SAP action card of a Dene: approved, the call runs in SAP (in the same request) and Dene goes on. */
+  async function decide(approve: boolean) {
+    const card = run?.actionCard;
+    if (!card) return;
+    setBusy("card");
+    setError("");
+    try {
+      setRun(approve
+        ? await ask(engine, "POST", "/actions/approve", { proposalToken: card.proposalToken, sha256: card.sha256 })
+        : await ask(engine, "POST", `/agent-runs/${run.runId}/action-decline`, { taskId: card.taskId }));
+    } catch (e: any) {
+      setError(e.body?.code === "proposal_expired" ? "Kartın süresi doldu; Dene'yi yeniden başlatın." : e.message);
+    } finally {
+      setBusy("");
+    }
+  }
   async function publish() {
     setBusy("publish");
     setError("");
@@ -345,7 +363,8 @@ export function AgentDesigner({ engine, agentId, onClose }: { engine: Engine; ag
           {!run ? (
             <p className="ad-meta">Dene, taslağı SAP'den gerçek veriyle kendi SAP oturumunuzda çalıştırır; e-posta gönderilmez.</p>
           ) : (
-            <RunView run={run} spec={spec} />
+            <RunView run={run} spec={spec} busy={busy === "card"}
+              onApprove={() => void decide(true)} onDecline={() => void decide(false)} />
           )}
           <h4>Yayımla</h4>
           <textarea rows={2} placeholder="Sürüm notu (ne değişti, kimin için)" value={publishNote} onChange={(e) => setPublishNote(e.target.value)} />
@@ -360,10 +379,29 @@ export function AgentDesigner({ engine, agentId, onClose }: { engine: Engine; ag
   );
 }
 
-function RunView({ run, spec }: { run: any; spec: Spec }) {
+function RunView({ run, spec, busy, onApprove, onDecline }: {
+  run: any; spec: Spec; busy: boolean; onApprove: () => void; onDecline: () => void;
+}) {
   const names = Object.fromEntries(spec.nodes.map((n) => [n.id, n.name || BLOCK_LABELS[n.type] || n.id]));
+  const card = run.actionCard;
   return (
     <div className="ad-run">
+      {card && (
+        <div className="ad-card" role="alertdialog" aria-label="SAP aksiyonu onayı">
+          <strong>{card.title}</strong>
+          {card.descr && <p>{card.descr}</p>}
+          <p className="ad-meta">Onaylarsanız SAP'de sizin kullanıcınızla, tam olarak şu bilgilerle çalışır:</p>
+          <table>
+            <tbody>
+              {card.params.map((p: any) => <tr key={p.name}><th>{p.label}</th><td>{p.value}</td></tr>)}
+            </tbody>
+          </table>
+          <span className="ad-actions">
+            <Button design="Emphasized" icon="accept" disabled={busy} onClick={onApprove}>{busy ? "Çalışıyor…" : "Onayla"}</Button>
+            <Button design="Transparent" icon="decline" disabled={busy} onClick={onDecline}>Reddet</Button>
+          </span>
+        </div>
+      )}
       <p className={`ad-run-status ${run.status}`}>
         {STATUS[run.status] || run.status}
         {run.outcome ? ` · ${run.outcome}` : ""}
@@ -418,7 +456,8 @@ function BlockCard({ node, spec, reg, engine, issues, flowNodes, onName, onProps
           <textarea rows={2} value={p.text || ""} onChange={(e) => onProps({ ...p, text: e.target.value })} />
         </label>
       )}
-      {!["start", "sap_read", "report", "end", "request"].includes(node.type) && <JsonForm p={p} onProps={onProps} />}
+      {node.type === "sap_action" && <SapActionForm p={p} engine={engine} onProps={onProps} />}
+      {!["start", "sap_read", "report", "end", "request", "sap_action"].includes(node.type) && <JsonForm p={p} onProps={onProps} />}
       {ports.length > 0 && (
         <div className="ad-ports">
           {ports.map((port) => (
@@ -437,6 +476,43 @@ function BlockCard({ node, spec, reg, engine, issues, flowNodes, onName, onProps
       )}
       {issues.map((i, k) => <p key={k} className="ad-issue">{i.message}</p>)}
     </article>
+  );
+}
+
+/** SAP aksiyonu: one of the user's SAP actions (YCL_MONX_ACTION); its IMPORTING parameters come from SAP. Values may
+ * use {{...}} (e.g. {{steps.read.rowCount}}, {{run.today}}). Whether a card is asked is SAP's record, not this form. */
+function SapActionForm({ p, engine, onProps }: { p: any; engine: Engine; onProps: (p: any) => void }) {
+  const [actions, setActions] = useState<any[] | null>(null);
+  const [sig, setSig] = useState<any[]>([]);
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    ask(engine, "GET", "/sap-actions").then((b) => setActions(b.actions || [])).catch((e) => { setActions([]); setMsg(e.message); });
+  }, []);
+  useEffect(() => {
+    if (!p.action) return setSig([]);
+    ask(engine, "GET", `/sap-actions/${p.action}`)
+      .then((b) => { setSig((b.signature || []).filter((s: any) => s.kind === "importing")); setMsg(b.signatureError || ""); })
+      .catch((e) => setMsg(e.message));
+  }, [p.action]);
+  const chosen = actions?.find((a) => a.id === p.action);
+  return (
+    <div className="ad-grid">
+      <label className="ad-field"><span>Aksiyon</span>
+        <select value={p.action || ""} onChange={(e) => {
+          const a = actions?.find((x) => x.id === e.target.value);
+          onProps({ action: e.target.value, title: a?.title || "", needsApproval: !!a?.needsApproval, params: {} });
+        }}>
+          <option value="">{actions === null ? "Yükleniyor…" : "Seçin"}</option>
+          {(actions || []).map((a) => <option key={a.id} value={a.id}>{a.title}{a.needsApproval ? " (onaylı)" : ""}</option>)}
+        </select></label>
+      {chosen && <small className="ad-meta">{chosen.descr} · {chosen.className}=&gt;{chosen.methodName}</small>}
+      {sig.map((s) => (
+        <label key={s.name} className="ad-field"><span>{chosen?.params?.[s.name] || s.text || s.name}{s.optional ? "" : " *"} <em>{s.type}</em></span>
+          <input value={p.params?.[s.name] ?? ""} placeholder={s.abapType === "D" ? "2026-11-19 ya da {{run.today}}" : ""}
+            onChange={(e) => onProps({ ...p, params: { ...(p.params || {}), [s.name]: e.target.value } })} /></label>
+      ))}
+      {msg && <small className="ad-issue">{msg}</small>}
+    </div>
   );
 }
 

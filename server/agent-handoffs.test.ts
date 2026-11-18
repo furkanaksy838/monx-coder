@@ -25,7 +25,7 @@ function fakeSap() {
     asked.push({ path: url.pathname, method: init?.method || "GET", cookie: headers.get("cookie") });
     if (url.pathname.endsWith("/v1/me")) return new Response("{}", { status: 200, headers: { "x-csrf-token": "t1" } });
     if (url.pathname.includes("/v1/agent-handoffs")) return new Response(JSON.stringify(brain.body), { status: brain.status });
-    if (/\/v1\/(agents|specs|registry|agent-runs|agent-values|agent-templates)/.test(url.pathname))
+    if (/\/v1\/(agents|specs|registry|agent-runs|agent-values|agent-templates|sap-actions|actions)/.test(url.pathname))
       return new Response(JSON.stringify(brain.body), { status: brain.status });
     return new Response("not found", { status: 404 });
   });
@@ -119,6 +119,10 @@ describe("SAP'deki ajanlar (the brain's agent engine)", () => {
     expect(JSON.parse(r.text)).toMatchObject({ code: "table_not_tested", tables: ["EKPO (items)"] });
     brain = { status: 200, body: { table: "EKPO", fields: [] } };
     expect((await send("/minra/engine/agent-values/tables/EKPO/fields")).status).toBe(200);
+    // an SAP action card of a Dene is approved on the path where the SAP gate passes the hash
+    brain = { status: 200, body: { status: "succeeded" } };
+    expect((await send("/minra/engine/actions/approve", "POST")).status).toBe(200);
+    expect(asked.some((a) => a.path === "/sap/bc/ymonx/v1/actions/approve" && a.method === "POST")).toBe(true);
   });
 
   it("only the designer's paths and methods are open", async () => {

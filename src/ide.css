@@ -1326,3 +1326,8 @@ body.monx-resizing-rows {
 .agent-new { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; }
 .agent-new input, .agent-new select { flex: 1 1 140px; min-width: 0; }
 @media (max-width: 900px) { .ad-body { grid-template-columns: 1fr; } .ad-side { border-left: 0; border-top: 1px solid var(--mx-bd-e5e5e5); } }
+.ad-card { border: 1px solid var(--mx-bd-0070f2); background: var(--mx-bg-ebf8ff); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+.ad-card p { margin: 0; }
+.ad-card table { border-collapse: collapse; font-size: 12px; }
+.ad-card th { text-align: left; padding: 2px 8px 2px 0; color: var(--mx-fg-556b82); font-weight: 400; }
+.ad-card td { padding: 2px 0; font-weight: 600; }

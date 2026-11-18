@@ -62,6 +62,11 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT", RegExp][] = [
   ["GET", /^\/agent-templates\/[a-z0-9_-]{1,80}$/],
   ["GET", /^\/agent-values\/tables\/[A-Za-z][A-Za-z0-9_]{1,29}\/fields$/],
   ["GET", /^\/agent-values\/[a-z-]{1,40}$/],
+  // SAP actions for the SAP aksiyonu block, its card in Dene (approve: the SAP gate passes the hash on this path)
+  ["GET", /^\/sap-actions$/],
+  ["GET", /^\/sap-actions\/[a-z0-9][a-z0-9-]{1,39}$/],
+  ["POST", /^\/actions\/approve$/],
+  ["POST", new RegExp(`^/agent-runs/${RUN_ID}/action-decline$`)],
 ];
 export function parseMetadata(text: string) {
   const xml = new XMLParser({
@@ -630,7 +635,8 @@ export function createApi(env: ServerEnv, root: string) {
         }
         try {
           const input = method === "GET" ? undefined : await body(req, 2_500_000);
-          const slow = /\/(test-runs|sap-results)$/.test(path) || path.startsWith("/agent-values/");
+          const slow = /\/(test-runs|sap-results|approve|action-decline)$/.test(path) || path.startsWith("/agent-values/")
+            || path.startsWith("/sap-actions");
           // SAP's gate passes only limit/format/disposition: no other query string goes on
           const query = path.startsWith("/agent-values/") ? url.search : "";
           const out = await minra.engine(method, `/v1${path}${query}`, input,
