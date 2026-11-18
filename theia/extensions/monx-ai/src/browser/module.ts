@@ -127,6 +127,12 @@ class MinraAgent implements ChatAgent {
         .map((tool: any) => `${tool.tool}${tool.ok === false ? " (hata)" : ""}`);
       let note = "";
       for (const draft of Array.isArray(body.proposals) ? body.proposals : []) {
+        if (draft?.kind === "sap_action" && draft.card) {
+          // An SAP içi ajan that needs approval: nothing ran; the card opens and runs only on Onayla
+          this.context.proposeSapAction({ token: String(draft.token), sha256: String(draft.sha256), card: draft.card });
+          note += `\n\n> **${String(draft.card.title)}** için onay kartı açıldı. Bilgileri kontrol edip **Onayla** deyin.`;
+          continue;
+        }
         try {
           const approval = {
             token: String(draft.token),

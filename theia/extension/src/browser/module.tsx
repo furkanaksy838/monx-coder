@@ -100,6 +100,12 @@ function Workbench({
     const listener = context.onDeletion(setDeletion);
     return () => listener.dispose();
   }, [context]);
+  const [action, setAction] =
+    useState<import("../../../../src/contracts").SapActionCard>();
+  useEffect(() => {
+    const listener = context.onAction(setAction);
+    return () => listener.dispose();
+  }, [context]);
   useEffect(() => {
     const controller = new AbortController();
     void fetch("/api/monx/status", { signal: controller.signal })
@@ -158,6 +164,7 @@ function Workbench({
         )}
         incomingProposal={proposal}
         incomingDeletion={deletion}
+        incomingAction={action}
         onAskAssistant={(text) => {
           // Only reached from an explicit user action (Save on the SE11 screen).
           const session =

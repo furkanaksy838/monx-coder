@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
-import type { DeveloperServices } from "./contracts";
+import type { DeveloperServices, SapActionCard } from "./contracts";
 
 /**
  * SAP içi ajanlar: methods of classes that implement YIF_MONX_ACTION, registered in SAP (YMONX_ACTION) with the
@@ -355,6 +355,56 @@ function RunForm({ engine, agent, onClose }: { engine: Engine; agent: SapAgent; 
         </div>
       )}
       {msg && <p className="ad-issue">{msg}</p>}
+    </div>
+  );
+}
+
+/** The chat's card for an SAP içi ajan that needs approval: exactly what will run; Onayla runs it in SAP. */
+export function ActionCardDialog({ engine, action, onClose }: { engine: Engine; action: SapActionCard; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<any>(null);
+  const [msg, setMsg] = useState("");
+  async function approve() {
+    setBusy(true);
+    setMsg("");
+    try {
+      setResult(await ask(engine, "POST", "/actions/approve", { proposalToken: action.token, sha256: action.sha256 }));
+    } catch (e: any) {
+      setMsg(e.body?.code === "proposal_used" ? "Bu kart zaten çalıştırıldı."
+        : e.body?.code === "proposal_expired" ? "Kartın süresi doldu; sohbette tekrar isteyin." : e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const c = action.card;
+  return (
+    <div className="action-card-overlay" role="dialog" aria-modal="true" aria-label="SAP içi ajan onayı">
+      <div className="ad-card action-card">
+        <strong>{c.title}</strong>
+        {c.descr && <p>{c.descr}</p>}
+        {!result ? (
+          <>
+            <p className="ad-meta">Onaylarsanız SAP'de sizin kullanıcınızla, tam olarak şu bilgilerle çalışır:</p>
+            <table><tbody>{c.params.map((p) => (
+              <tr key={p.name}><th>{p.label}{p.fixed ? " (sabit)" : ""}</th><td>{p.value}</td></tr>
+            ))}</tbody></table>
+            {c.method && <small className="card-meta"><code>{c.method}</code></small>}
+            <span className="ad-actions">
+              <Button design="Emphasized" icon="accept" disabled={busy} onClick={() => void approve()}>{busy ? "Çalışıyor…" : "Onayla"}</Button>
+              <Button design="Transparent" icon="decline" disabled={busy} onClick={onClose}>Vazgeç</Button>
+            </span>
+          </>
+        ) : (
+          <div className="sap-agent-result">
+            <p className="ad-ok">SAP'de çalıştı.</p>
+            <table><tbody>{Object.entries(result.outputs || {}).map(([k, v]) => (
+              <tr key={k}><th>{k}</th><td>{typeof v === "object" ? <pre>{JSON.stringify(v, null, 1)}</pre> : String(v)}</td></tr>
+            ))}</tbody></table>
+            <Button design="Transparent" onClick={onClose}>Kapat</Button>
+          </div>
+        )}
+        {msg && <p className="ad-issue">{msg}</p>}
+      </div>
     </div>
   );
 }

@@ -40,7 +40,7 @@ import {
 } from "./SidePanels";
 import { useConnections } from "./use-connections";
 import { AgentDesigner } from "./AgentDesigner";
-import { SapAgentsPanel } from "./SapAgents";
+import { ActionCardDialog, SapAgentsPanel } from "./SapAgents";
 import { SapRepositorySearch } from "./SapRepositorySearch";
 import { DdicView, InfoView, ShlpView, newDdicDefinition, type DdicDefinition, type DdicServices, type SearchHelpDefinition, type InfoDefinition } from "./DdicView";
 
@@ -95,6 +95,7 @@ export function MonxDeveloper({
   renderAssistant,
   incomingProposal,
   incomingDeletion,
+  incomingAction,
   onAskAssistant,
 }: DeveloperProps) {
   const draftKey = scopedKey(`monx.developer.v1.${storageScope}`);
@@ -150,6 +151,11 @@ export function MonxDeveloper({
   const [creating, setCreating] = useState<WorkspaceMode | null>(null);
   /** One of the brain's agents open in the agent designer (SAP'deki ajanlar), over the editor. */
   const [designAgent, setDesignAgent] = useState<string | null>(null);
+  /** The chat's SAP içi ajan card that is open (one at a time; a new card replaces it). */
+  const [cardOpen, setCardOpen] = useState("");
+  useEffect(() => {
+    if (incomingAction) setCardOpen(incomingAction.id);
+  }, [incomingAction]);
   /** The side panel folds away like VS Code: click the active view icon again or the close button. */
   const [sideOpen, setSideOpen] = useState(true);
   // Width of the assistant column, dragged like VS Code's side bars; kept per SAP user in this browser.
@@ -1638,6 +1644,9 @@ export function MonxDeveloper({
         </div>
       </aside>
       <main className="editor-area" aria-label="Kod çalışma alanı">
+        {incomingAction && services.engine && cardOpen === incomingAction.id && (
+          <ActionCardDialog engine={services.engine} action={incomingAction} onClose={() => setCardOpen("")} />
+        )}
         {designAgent && services.engine && (
           <AgentDesigner key={designAgent} engine={services.engine} agentId={designAgent} onClose={() => setDesignAgent(null)} />
         )}

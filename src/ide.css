@@ -1351,3 +1351,7 @@ body.monx-resizing-rows {
 .sap-agent-result table { border-collapse: collapse; font-size: 12px; width: 100%; }
 .sap-agent-result th { text-align: left; padding: 2px 8px 2px 0; color: var(--mx-fg-556b82); font-weight: 400; vertical-align: top; }
 .sap-agent-result pre { margin: 0; white-space: pre-wrap; font-size: 11px; }
+
+.action-card-overlay { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--mx-bg-ffffff) 60%, transparent); }
+.action-card { width: min(460px, calc(100% - 32px)); box-shadow: 0 8px 28px rgb(0 0 0 / 25%); background: var(--mx-bg-ffffff); }

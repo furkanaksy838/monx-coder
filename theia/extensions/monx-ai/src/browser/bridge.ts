@@ -3,6 +3,7 @@ import { Emitter } from "@theia/core";
 import { applyProposal, parseWorkspace } from "../../../../../src/domain";
 import type {
   CodeProposal,
+  SapActionCard,
   SapApproval,
   Workspace,
 } from "../../../../../src/contracts";
@@ -30,6 +31,12 @@ export class MonxCodeContext {
   readonly onProposal = this.proposals.event;
   private readonly deletions = new Emitter<SapApproval & { id: string }>();
   readonly onDeletion = this.deletions.event;
+  private readonly actions = new Emitter<SapActionCard>();
+  readonly onAction = this.actions.event;
+  /** An SAP içi ajan the chat prepared: the card opens over the editor and runs only on Onayla. */
+  proposeSapAction(card: Omit<SapActionCard, "id">): void {
+    this.actions.fire({ ...card, id: crypto.randomUUID() });
+  }
   /** A monX brain deletion draft has no source; it is approved without a diff. */
   proposeSapDeletion(approval: SapApproval): void {
     this.deletions.fire({ ...approval, id: crypto.randomUUID() });

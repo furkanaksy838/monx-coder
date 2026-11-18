@@ -237,6 +237,15 @@ export interface DeveloperServices {
     signal: AbortSignal;
   }) => Promise<PublishedVersion>;
 }
+/** The approval card of an SAP içi ajan from the chat (monX brain proposal of kind sap_action). */
+export interface SapActionCard {
+  id: string;
+  token: string;
+  sha256: string;
+  card: { actionId: string; title: string; descr?: string; method?: string;
+    params: { name: string; label: string; value: string; fixed?: boolean }[] };
+}
+
 export interface DeveloperProps {
   initialWorkspace?: Workspace;
   initialWorkflow?: WorkflowDefinition;
@@ -260,6 +269,8 @@ export interface DeveloperProps {
   onAskAssistant?: (text: string) => void;
   /** A monX brain deletion draft (no source to diff): goes straight to the approval dialog. */
   incomingDeletion?: SapApproval & { id: string };
+  /** An SAP içi ajan the chat prepared and that needs approval: shown as a card, run on Onayla. */
+  incomingAction?: SapActionCard;
 }
 /** Request (transport) of an object: local, locked in an open request, or to be chosen. */
 export interface TransportInfo {
