@@ -40,6 +40,7 @@ import {
 } from "./SidePanels";
 import { useConnections } from "./use-connections";
 import { AgentDesigner } from "./AgentDesigner";
+import { SapAgentsPanel } from "./SapAgents";
 import { SapRepositorySearch } from "./SapRepositorySearch";
 import { DdicView, InfoView, ShlpView, newDdicDefinition, type DdicDefinition, type DdicServices, type SearchHelpDefinition, type InfoDefinition } from "./DdicView";
 
@@ -1581,12 +1582,17 @@ export function MonxDeveloper({
             </>
           )}
           {activeMode === "capability" && (
-            <CapabilityPanel
-              workspaces={catalog}
-              currentId={workspace.id}
-              onOpen={openFrom}
-              onCreate={() => setCreating("capability")}
-            />
+            services.engine ? (
+              // SAP içi ajanlar: the registry in SAP (YMONX_ACTION), through the brain in the developer's session
+              <SapAgentsPanel engine={services.engine} />
+            ) : (
+              <CapabilityPanel
+                workspaces={catalog}
+                currentId={workspace.id}
+                onOpen={openFrom}
+                onCreate={() => setCreating("capability")}
+              />
+            )
           )}
           {activeMode === "agent" && (
             <AgentPanel

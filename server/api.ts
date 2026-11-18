@@ -47,7 +47,7 @@ const validId = (id: string) => /^[a-zA-Z0-9_-]{1,100}$/.test(id);
 /** The agent engine paths Coder may call (after /v1), by method: design, Dene, publish, value help. */
 const AGENT_ID = "agt_[0-9a-f]{20}";
 const RUN_ID = "run_[0-9a-f]{20}";
-const ENGINE_ROUTES: ["GET" | "POST" | "PUT", RegExp][] = [
+const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["GET", /^\/agents$/],
   ["POST", /^\/agents$/],
   ["GET", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
@@ -65,6 +65,11 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT", RegExp][] = [
   // SAP actions for the SAP aksiyonu block, its card in Dene (approve: the SAP gate passes the hash on this path)
   ["GET", /^\/sap-actions$/],
   ["GET", /^\/sap-actions\/[a-z0-9][a-z0-9-]{1,39}$/],
+  // SAP içi ajanlar panel: register / change / remove (YMONX DEV in SAP), a method's parameters, Başla
+  ["GET", /^\/sap-actions\/methods\/[A-Za-z][A-Za-z0-9_]{0,29}\/[A-Za-z][A-Za-z0-9_]{0,29}$/],
+  ["PUT", /^\/sap-actions\/[a-z0-9][a-z0-9-]{1,39}$/],
+  ["DELETE", /^\/sap-actions\/[a-z0-9][a-z0-9-]{1,39}$/],
+  ["POST", /^\/sap-actions\/[a-z0-9][a-z0-9-]{1,39}\/prepare$/],
   ["POST", /^\/actions\/approve$/],
   ["POST", new RegExp(`^/agent-runs/${RUN_ID}/action-decline$`)],
 ];
@@ -627,14 +632,14 @@ export function createApi(env: ServerEnv, root: string) {
       // SAP'deki ajanlar: the brain's agent engine, only these paths and methods (the rest stays closed)
       if (route.startsWith("/minra/engine/")) {
         const path = route.slice("/minra/engine".length);
-        const method = req.method as "GET" | "POST" | "PUT";
+        const method = req.method as "GET" | "POST" | "PUT" | "DELETE";
         const allowed = ENGINE_ROUTES.some(([m, re]) => m === method && re.test(path));
         if (!allowed) {
           json(res, 404, { error: "Bu ajan işlemi yok." });
           return;
         }
         try {
-          const input = method === "GET" ? undefined : await body(req, 2_500_000);
+          const input = method === "GET" || method === "DELETE" ? undefined : await body(req, 2_500_000);
           const slow = /\/(test-runs|sap-results|approve|action-decline)$/.test(path) || path.startsWith("/agent-values/")
             || path.startsWith("/sap-actions");
           // SAP's gate passes only limit/format/disposition: no other query string goes on

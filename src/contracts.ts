@@ -188,7 +188,7 @@ export interface DeveloperServices {
   /** Otonom ajanlar > Şablonlar: designs sent from the Fiori agent screen; take = start on it (one developer). */
   agentTemplates?: (signal?: AbortSignal) => Promise<AgentTemplate[]>;
   /** The brain's agent engine (SAP'deki ajanlar), path after /v1; the brain's answer as it came, errors too. */
-  engine?: (method: "GET" | "POST" | "PUT", path: string, body?: unknown) => Promise<{ status: number; body: any }>;
+  engine?: (method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown) => Promise<{ status: number; body: any }>;
   agentTemplate?: (id: string, signal?: AbortSignal) => Promise<AgentTemplate>;
   takeAgentTemplate?: (id: string) => Promise<AgentTemplate>;
   returnAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;

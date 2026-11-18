@@ -142,7 +142,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       const response = await fetch(`${base}/minra/engine${path}`, {
         method,
         credentials: "same-origin",
-        ...(method === "GET" ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }),
+        ...(method === "GET" || method === "DELETE" ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }),
       });
       let result: any = {};
       try {

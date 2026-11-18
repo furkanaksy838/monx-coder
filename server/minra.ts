@@ -267,13 +267,14 @@ export function createMinraClient(env: Record<string, string | undefined>) {
      * comes back as the brain gave it, errors included ({code, issues, tables ...}), so the designer can show
      * the validator's issues and the Dene rule's tables; only SAP/transport failures throw.
      */
-    async engine(method: "GET" | "POST" | "PUT", path: string, body: unknown, signal: AbortSignal, retry = true): Promise<{ status: number; body: any }> {
+    async engine(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body: unknown, signal: AbortSignal, retry = true): Promise<{ status: number; body: any }> {
       const headers: Record<string, string> = { Accept: "application/json", ...auth() };
-      let options: { method?: "GET" | "POST" | "PUT"; body?: string } = {};
+      let options: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: string } = {};
       if (method !== "GET") {
         const { token, cookie } = await open(signal);
-        Object.assign(headers, { "Content-Type": "application/json", "X-CSRF-Token": token, Cookie: cookie });
-        options = { method, body: JSON.stringify(body ?? {}) };
+        Object.assign(headers, { "X-CSRF-Token": token, Cookie: cookie });
+        options = method === "DELETE" ? { method } : { method, body: JSON.stringify(body ?? {}) };
+        if (method !== "DELETE") headers["Content-Type"] = "application/json";
       }
       const response = await sapResponse({ ...env, SAP_ODATA_METADATA_URL: target(path) }, headers, signal, options);
       if (response.status === 403 && /csrf/.test(response.text) && retry) {

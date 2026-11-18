@@ -1331,3 +1331,23 @@ body.monx-resizing-rows {
 .ad-card table { border-collapse: collapse; font-size: 12px; }
 .ad-card th { text-align: left; padding: 2px 8px 2px 0; color: var(--mx-fg-556b82); font-weight: 400; }
 .ad-card td { padding: 2px 0; font-weight: 600; }
+
+/* SAP içi ajanlar */
+.sap-agents .panel-hint { margin: 4px 0 8px; font-size: 12px; color: var(--mx-fg-556b82); }
+.sap-agent .card-title-row { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.sap-agent .card-title { display: flex; align-items: center; gap: 4px; }
+.sap-agent-detail h5, .sap-agent-form h5, .sap-agent-run h5 { margin: 8px 0 2px; font-size: 11px; text-transform: uppercase; color: var(--mx-fg-556b82); letter-spacing: .04em; }
+.sap-agent-detail p { margin: 0; font-size: 13px; }
+.sap-agent-form, .sap-agent-run { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--mx-bd-e5e5e5); }
+.sap-agent-form input, .sap-agent-form textarea, .sap-agent-run input, .sap-agent-run textarea, .sap-agent-method input {
+  font: inherit; font-size: 13px; color: var(--mx-fg-1d2d3e); background: var(--mx-bg-ffffff); border: 1px solid var(--mx-bd-e5e5e5); border-radius: 4px; padding: 4px 6px; }
+.sap-agent-method { display: flex; flex-wrap: wrap; gap: 6px; }
+.sap-agent-method input { flex: 1 1 120px; min-width: 0; }
+.sap-agent-param { display: flex; flex-direction: column; gap: 3px; padding: 6px 0; border-bottom: 1px dashed var(--mx-bd-e5e5e5); font-size: 13px; }
+.sap-agent-param em, .sap-agent-out em, .sap-agent-run em { color: var(--mx-fg-556b82); font-style: normal; font-size: 11px; }
+.sap-agent-mode { display: flex; gap: 12px; font-size: 12px; }
+.sap-agent-mode label { display: flex; gap: 4px; align-items: center; }
+.sap-agent-out { margin: 0; padding-left: 16px; font-size: 13px; }
+.sap-agent-result table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.sap-agent-result th { text-align: left; padding: 2px 8px 2px 0; color: var(--mx-fg-556b82); font-weight: 400; vertical-align: top; }
+.sap-agent-result pre { margin: 0; white-space: pre-wrap; font-size: 11px; }
