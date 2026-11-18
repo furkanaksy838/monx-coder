@@ -261,7 +261,7 @@ function TemplateList({
   }
   const q = search.trim().toLocaleLowerCase("tr");
   const rows = (items || []).filter(
-    (t) => !q || `${t.title} ${t.description} ${t.sentBy}`.toLocaleLowerCase("tr").includes(q),
+    (t) => !q || `${t.title} ${t.description} ${t.request ?? ""} ${t.sentBy}`.toLocaleLowerCase("tr").includes(q),
   );
   return (
     <>
@@ -289,6 +289,7 @@ function TemplateList({
               <div className="card-title-row">
                 <strong>{t.title}</strong>
               </div>
+              {t.request && <p className="card-text">İstek: {t.request}</p>}
               {t.description && <p className="card-text">{t.description}</p>}
               <span className="card-chips">
                 <span className="chip">{templateTrigger(t)}</span>

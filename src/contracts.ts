@@ -69,6 +69,10 @@ export interface AgentTemplate {
   /** Which format spec is in (e.g. "demo-flow/1"); the earlier handoff of the same Fiori agent. */
   specFormat?: string;
   previousId?: string | null;
+  /** What the agent should do, in the business user's words ("Bu ajan ne yapsın?"). */
+  request?: string;
+  /** The Fiori user template it was sent from (Şablon olarak kaydet), when it was. */
+  templateId?: string;
   /** The designer's JSON as sent (only when one template is read). */
   spec?: Record<string, unknown>;
 }

@@ -110,4 +110,36 @@ describe("agent from a Fiori template", () => {
       event: "sap.po.late",
     });
   });
+  it("a template sent from a Fiori user template keeps the request and the steps described in words", async () => {
+    const { createAgentFromTemplate } = await import("./module-domain");
+    const ws = createAgentFromTemplate({
+      ...template,
+      request: "Her sabah geciken kalemleri alıcıya e-postayla gönder.",
+      templateId: "tpl_0123456789abcdef0123",
+      specFormat: "monx.agent/1",
+      spec: {
+        schema: "monx.agent/1",
+        nodes: [
+          { id: "s", type: "start", props: {} },
+          { id: "ask", type: "request", name: "Performans", props: { text: "Tedarikçinin teslim performansına bak" } },
+          { id: "empty", type: "request", name: "Boş", props: { text: "  " } },
+        ],
+      },
+    });
+    const readme = ws.files.find((f) => f.path === "README.md")!.content;
+    expect(readme).toContain("## İstek\nHer sabah geciken kalemleri alıcıya e-postayla gönder.");
+    expect(readme).toContain("- **Performans**: Tedarikçinin teslim performansına bak");
+    expect(readme).not.toContain("**Boş**");
+    const manifest = parse(ws.files.find((f) => f.path === "monx.agent.yaml")!.content);
+    expect(manifest.handoff.templateId).toBe("tpl_0123456789abcdef0123");
+    const design = JSON.parse(ws.files.find((f) => f.path === "design.json")!.content);
+    expect(design.request).toBe("Her sabah geciken kalemleri alıcıya e-postayla gönder.");
+    expect(design.templateId).toBe("tpl_0123456789abcdef0123");
+  });
+  it("a design without request blocks has no such section", async () => {
+    const { createAgentFromTemplate } = await import("./module-domain");
+    const readme = createAgentFromTemplate(template).files.find((f) => f.path === "README.md")!.content;
+    expect(readme).not.toContain("Sözle tarif edilen adımlar");
+    expect(readme).not.toContain("## İstek");
+  });
 });

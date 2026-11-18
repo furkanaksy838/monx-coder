@@ -36,6 +36,20 @@ export const empty: ModuleFields = {
  * trigger; design.json keeps the designer's JSON as sent (the developer builds agent.py from it); README.md
  * carries the purpose and the consultant's note.
  */
+/** The request blocks of a sent design: steps the business user described in words ({type: "request"}), in
+ * monx.agent/1 as {name, props: {text}}. */
+export function requestSteps(spec: Record<string, unknown> | undefined): { name: string; text: string }[] {
+  const nodes = Array.isArray(spec?.nodes) ? (spec!.nodes as Record<string, unknown>[]) : [];
+  return nodes
+    .filter((n) => n && n.type === "request")
+    .map((n) => {
+      const props = (n.props && typeof n.props === "object" ? n.props : {}) as Record<string, unknown>;
+      const text = typeof props.text === "string" ? props.text : typeof n.text === "string" ? n.text : "";
+      return { name: String(n.name || n.id || "İstek"), text: text.trim() };
+    })
+    .filter((s) => s.text);
+}
+
 export function createAgentFromTemplate(t: AgentTemplate): Workspace {
   const cron = t.trigger === "cron" && t.schedule.trim();
   const ws = createModuleWorkspace("agent", {
@@ -49,13 +63,25 @@ export function createAgentFromTemplate(t: AgentTemplate): Workspace {
   const manifest = ws.files.find((file) => file.path === "monx.agent.yaml")!;
   const data = parse(manifest.content);
   if (t.trigger === "event" && t.event.trim()) data.trigger = { type: "event", event: t.event.trim() };
-  data.handoff = { id: t.id, sentBy: t.sentBy, sentAt: t.sentAt, ...(t.sourceId ? { fioriId: t.sourceId } : {}) };
+  data.handoff = {
+    id: t.id,
+    sentBy: t.sentBy,
+    sentAt: t.sentAt,
+    ...(t.sourceId ? { fioriId: t.sourceId } : {}),
+    ...(t.templateId ? { templateId: t.templateId } : {}),
+  };
   manifest.content = stringify(data);
+  const steps = requestSteps(t.spec);
   const readme = ws.files.find((file) => file.path === "README.md")!;
   readme.content =
     `# ${t.title}\n\n## Amaç\n${t.description || "-"}\n\n` +
+    (t.request ? `## İstek\n${t.request}\n\n` : "") +
     `## Tasarım\nmonX Fiori ajan ekranında ${t.sentBy} tarafından tasarlandı (${t.sentAt.slice(0, 10)}); ` +
     `ayrıntılar design.json dosyasında.\n\n` +
+    (steps.length
+      ? `## Sözle tarif edilen adımlar\nBu adımlar İstek bloğuyla tarif edildi; gerçek bloklara dönüştürülmeden ajan ` +
+        `denenemez ve yayımlanamaz.\n\n${steps.map((s) => `- **${s.name}**: ${s.text}`).join("\n")}\n\n`
+      : "") +
     (t.note ? `## Danışmanın notu\n${t.note}\n\n` : "") +
     `## Sahibi\n${t.sentBy}\n\n## Sınırlar\n`;
   ws.files.push({
@@ -65,6 +91,8 @@ export function createAgentFromTemplate(t: AgentTemplate): Workspace {
       {
         handoff: t.id,
         title: t.title,
+        request: t.request || undefined,
+        templateId: t.templateId || undefined,
         specFormat: t.specFormat || undefined,
         trigger: { type: t.trigger, schedule: t.schedule || undefined, event: t.event || undefined },
         spec: t.spec ?? {},
