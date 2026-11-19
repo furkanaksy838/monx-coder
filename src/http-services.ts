@@ -228,7 +228,11 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.error || "Program SAP'ye yazılamadı.");
-      return { answer: typeof result.answer === "string" ? result.answer : "" };
+      const answer = typeof result.answer === "string" ? result.answer : "";
+      // HTTP 200 also when SAP refused the write (e.g. EU 510, the name is locked): the write tool says so
+      const refused = Array.isArray(result.tools) && result.tools.some((t: any) => t && t.ok === false);
+      if (refused) throw new Error(answer || "SAP yazmayı reddetti.");
+      return { answer };
     },
     checkConnections: async (signal) => {
       const result = (await request(
