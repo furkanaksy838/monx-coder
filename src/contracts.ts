@@ -133,6 +133,8 @@ export interface TestResult {
 export interface PublishedVersion {
   version: string;
   digest: string;
+  /** the agent came from a business user's template and they were told it is ready (Fiori bell) */
+  notified?: boolean;
 }
 
 /** Implement in Theia backend / MONX API. No provider credentials belong in these DTOs. */

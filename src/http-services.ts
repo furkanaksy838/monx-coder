@@ -316,6 +316,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       const result = (await request("/publish", "POST", body, signal)) as {
         version?: unknown;
         digest?: unknown;
+        notified?: unknown;
       };
       if (
         !result ||
@@ -325,7 +326,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         !/^[a-f0-9]{64}$/i.test(result.digest)
       )
         throw new Error("Sunucu geçerli sürüm ve SHA-256 özeti döndürmedi.");
-      return { version: result.version, digest: result.digest };
+      return { version: result.version, digest: result.digest, notified: result.notified === true };
     },
   };
 }

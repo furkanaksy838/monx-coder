@@ -1,3 +1,4 @@
+import { parse as parseYaml } from "yaml";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -48,6 +49,18 @@ const validId = (id: string) => /^[a-zA-Z0-9_-]{1,100}$/.test(id);
 /** The agent engine paths Coder may call (after /v1), by method: design, Dene, publish, value help. */
 const AGENT_ID = "agt_[0-9a-f]{20}";
 const RUN_ID = "run_[0-9a-f]{20}";
+/** The template (agent handoff) an agent workspace was made from: monx.agent.yaml > handoff.id. */
+function handoffOf(ws: { mode?: string; files: { path: string; content: string }[] }): string | null {
+  if (ws.mode !== "agent") return null;
+  try {
+    const data = parseYaml(ws.files.find((f) => f.path === "monx.agent.yaml")?.content || "") || {};
+    const id = data?.handoff?.id;
+    return typeof id === "string" && /^[0-9a-f]{32}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["GET", /^\/agents$/],
   ["POST", /^\/agents$/],
@@ -940,9 +953,24 @@ export function createApi(env: ServerEnv, root: string) {
           await writeFile(resolve(directory, `${version}.json`), snapshot, {
             flag: "wx",
           });
-          return { version, digest };
+          return { version, digest, handoff: handoffOf(ws) };
         });
-        json(res, "conflict" in result ? 409 : 200, result);
+        if ("conflict" in result) {
+          json(res, 409, result);
+          return;
+        }
+        // an agent made from a business user's template: they hear that it is ready (Fiori bell)
+        let notified = false;
+        if (result.handoff) {
+          try {
+            await minra.handoffReady(result.handoff, { note: String(input.releaseNote).trim(), version: result.version },
+              AbortSignal.timeout(20000));
+            notified = true;
+          } catch (e: any) {
+            console.error(`[monx] handoff ready not sent: ${e?.message || e}`);
+          }
+        }
+        json(res, 200, { version: result.version, digest: result.digest, notified });
         return;
       }
       json(res, 404, {

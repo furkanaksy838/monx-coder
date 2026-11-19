@@ -303,6 +303,14 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       if (!note || note.length > 2000) throw new MinraError("Geri gönderme notu 1-2000 karakter olmalı.", 400);
       return call(`/v1/agent-handoffs/${id}/return`, signal, { note });
     },
+    /** The developer finished a taken template: the business user who sent it is told (Fiori bell). */
+    async handoffReady(id: unknown, input: { note?: string; version?: string }, signal: AbortSignal) {
+      if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
+      return call(`/v1/agent-handoffs/${id}/ready`, signal, {
+        note: String(input.note || "").slice(0, 2000),
+        version: String(input.version || "").slice(0, 100),
+      });
+    },
     /** monX Coder's writes in SAP's log (YMONX_T_DEVLOG); "precheck" only proves YMONX DEV. */
     devLog: (entry: Record<string, unknown>, signal: AbortSignal) => call("/v1/dev/log", signal, entry),
     /** The user's chat folders (history filter). */

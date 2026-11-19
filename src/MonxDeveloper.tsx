@@ -39,7 +39,6 @@ import {
   fileIcon,
 } from "./SidePanels";
 import { useConnections } from "./use-connections";
-import { AgentDesigner } from "./AgentDesigner";
 import { ActionCardDialog, SapAgentsPanel } from "./SapAgents";
 import { SapRepositorySearch } from "./SapRepositorySearch";
 import { DdicView, InfoView, ShlpView, newDdicDefinition, type DdicDefinition, type DdicServices, type SearchHelpDefinition, type InfoDefinition } from "./DdicView";
@@ -149,8 +148,6 @@ export function MonxDeveloper({
     );
   }, [workspace, dirty, path]);
   const [creating, setCreating] = useState<WorkspaceMode | null>(null);
-  /** One of the brain's agents open in the agent designer (SAP'deki ajanlar), over the editor. */
-  const [designAgent, setDesignAgent] = useState<string | null>(null);
   /** The chat's SAP içi ajan card that is open (one at a time; a new card replaces it). */
   const [cardOpen, setCardOpen] = useState("");
   useEffect(() => {
@@ -1418,9 +1415,11 @@ export function MonxDeveloper({
             setDialog(null);
             if (version.current === startVersion) setPublished(result.version);
             log(
-              `${result.version} sürümü yayınlandı · ${result.digest}`,
+              `${result.version} sürümü kaydedildi · ${result.digest}`,
               "success",
             );
+            if (result.notified)
+              log("Şablonu gönderen iş kullanıcısına ajanın hazır olduğu bildirildi.", "success");
           },
         );
       }
@@ -1609,8 +1608,6 @@ export function MonxDeveloper({
               onCreate={() => setCreating("agent")}
               onExport={(ws) => void exportWorkspace(ws)}
               onAdopt={(next) => replaceWorkspace(next)}
-              // Akış ajanları (beynin blok tabanlı ajanları): şablondan oluşturulur, Dene ile denenir
-              onDesign={services.engine ? setDesignAgent : undefined}
             />
           )}
           {activeMode === "project" && (
@@ -1646,9 +1643,6 @@ export function MonxDeveloper({
       <main className="editor-area" aria-label="Kod çalışma alanı">
         {incomingAction && services.engine && cardOpen === incomingAction.id && (
           <ActionCardDialog engine={services.engine} action={incomingAction} onClose={() => setCardOpen("")} />
-        )}
-        {designAgent && services.engine && (
-          <AgentDesigner key={designAgent} engine={services.engine} agentId={designAgent} onClose={() => setDesignAgent(null)} />
         )}
         <div className="editor-tabs" role="tablist" aria-label="Açık nesneler">
           {tabs.map((tab) => {
