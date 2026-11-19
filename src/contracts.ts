@@ -169,6 +169,11 @@ export interface DeveloperServices {
     signal: AbortSignal,
   ) => Promise<{ objects: SapObject[]; limit: number }>;
   openSapObject?: (uri: string, signal: AbortSignal) => Promise<Workspace>;
+  /** A changed monX program draft checked again by SAP as written (no model); returns the new approval. */
+  redraftSapProgram?: (
+    input: { name: string; package: string; title: string; source: string },
+    signal: AbortSignal,
+  ) => Promise<{ approval: SapApproval | null; answer: string }>;
   /** Writes an approved monX brain program draft to SAP (POST /v1/dev/approve). User-confirmed only. */
   approveSapProposal?: (
     input: { token: string; sha256: string; transport: string },

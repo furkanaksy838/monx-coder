@@ -367,6 +367,18 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         throw new MinraError(`monX beyin dosya kimliği döndürmedi (alanlar: ${Object.keys(result || {}).join(", ")}).`, 502);
       return { id, name };
     },
+    /** The developer changed a monX draft before Kaydet: SAP checks exactly that source (no model) and the answer
+     *  carries a new signed proposal (POST /v1/dev/programs/draft); nothing is written yet. */
+    async programDraft(input: { name?: unknown; package?: unknown; title?: unknown; source?: unknown }, signal: AbortSignal) {
+      const name = typeof input.name === "string" ? input.name.trim().toUpperCase() : "";
+      const pkg = typeof input.package === "string" ? input.package.trim().toUpperCase() : "";
+      const title = typeof input.title === "string" ? input.title.trim() : "";
+      if (!PROGRAM.test(name)) throw new MinraError("Yalnız Z/Y programları oluşturulabilir.", 400);
+      if (!/^[A-Z0-9_$\/]{1,30}$/.test(pkg)) throw new MinraError("Geçersiz paket.", 400);
+      if (!title || title.length > 70) throw new MinraError("Program başlığı 1-70 karakter olmalı.", 400);
+      if (typeof input.source !== "string" || !input.source.trim()) throw new MinraError("Kaynak boş olamaz.", 400);
+      return call("/v1/dev/programs/draft", signal, { name, package: pkg, title, source: input.source });
+    },
     /** Only the user's explicit approval reaches this; the monX brain and SAP re-check the hash. */
     async approve(input: { token: unknown; sha256: unknown; transport: unknown }, signal: AbortSignal) {
       const transport = typeof input.transport === "string" ? input.transport.trim().toUpperCase() : "";

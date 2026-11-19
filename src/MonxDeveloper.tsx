@@ -276,6 +276,31 @@ export function MonxDeveloper({
   const [approving, setApproving] = useState<
     (SapApproval & { path: string }) | null
   >(null);
+  // monX drafts (the pending one in Değişiklikler and the applied ones waiting for Kaydet) live in this browser per
+  // working copy: a page reload or a Coder restart no longer loses them (19 Nov 2026). The brain still checks each
+  // token's signature and age on Kaydet, so an old one is refused there with a clear message.
+  const sapDraftKey = scopedKey(`monx.sapdrafts.v1.${workspace.id}`);
+  const restoredDrafts = useRef("");
+  useEffect(() => {
+    if (restoredDrafts.current === sapDraftKey) return;
+    restoredDrafts.current = sapDraftKey;
+    try {
+      const saved = JSON.parse(localStorage.getItem(sapDraftKey) || "null");
+      setApprovals(saved && typeof saved.approvals === "object" && saved.approvals ? saved.approvals : {});
+      if (saved?.proposal && Array.isArray(saved.proposal.changes)) setProposal(saved.proposal);
+    } catch {
+      setApprovals({});
+    }
+  }, [sapDraftKey]);
+  useEffect(() => {
+    if (restoredDrafts.current !== sapDraftKey) return;
+    try {
+      if (!Object.keys(approvals).length && !proposal) localStorage.removeItem(sapDraftKey);
+      else localStorage.setItem(sapDraftKey, JSON.stringify({ approvals, proposal }));
+    } catch {
+      /* storage full or blocked: the drafts still work until the page closes */
+    }
+  }, [approvals, proposal, sapDraftKey]);
   useEffect(() => {
     if (!incomingProposal) return;
     if (incomingProposal.workspace) {
@@ -545,6 +570,44 @@ export function MonxDeveloper({
           setDialog("sapApprove");
           return;
         }
+        // The developer changed a monX program draft (e.g. pasted the real code): instead of saving it only here,
+        // SAP checks exactly this source (no model in between) and a new approval card follows.
+        if (approval.kind === "program" && services.redraftSapProgram) {
+          const content = file.content;
+          void run(
+            "SAP kontrolü",
+            (signal) =>
+              services.redraftSapProgram!(
+                { name: approval.name, package: approval.package, title: approval.title, source: content },
+                signal,
+              ),
+            async (result) => {
+              if (!result.approval) {
+                const why = result.answer || "SAP kodu kabul etmedi.";
+                setNotice(why);
+                log(why, "error");
+                return;
+              }
+              const fresh = result.approval;
+              const local = await minraProgramHash(fresh.name, fresh.package, fresh.title, content);
+              if (local !== fresh.sha256) {
+                const why = "SAP'nin kontrol ettiği kod ekrandakiyle aynı değil (REPORT satırındaki adı programın adıyla aynı yapın).";
+                setNotice(why);
+                log(why, "error");
+                return;
+              }
+              setApprovals((current) => ({ ...current, [path]: fresh }));
+              setApproving({ ...fresh, path });
+              setTransport(approval.transportHint || "");
+              setDialogError("");
+              setDialog("sapApprove");
+              log(`${fresh.name}: değiştirilen kod SAP kontrolünden geçti; onaylayınca SAP'ye yazılır.`);
+            },
+          );
+          return;
+        }
+        if (path === source.path)
+          setNotice("Kod monX taslağından farklı; SAP'ye yazılmadı, yalnız burada kaydedildi. Bu değişiklik için yeni taslak isteyin.");
       }
     }
     // The user's own change of an existing program: without syntax errors it is saved and activated;

@@ -214,6 +214,31 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       return result;
     },
     activateSapSource: (input, signal) => sourceCall("activate", input, signal, "Program aktive edilemedi."),
+    redraftSapProgram: async (input, signal) => {
+      const response = await fetch(`${base}/minra/programs/draft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(input),
+        signal,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "SAP kontrolü çalışmadı.");
+      const answer = typeof result.answer === "string" ? result.answer : "";
+      const p = Array.isArray(result.proposals) ? result.proposals[0] : null;
+      if (!p || typeof p.token !== "string" || typeof p.sha256 !== "string") return { approval: null, answer };
+      return {
+        answer,
+        approval: {
+          token: p.token,
+          sha256: p.sha256,
+          kind: "program",
+          name: String(p.name || input.name),
+          package: String(p.package || input.package),
+          title: String(p.title ?? input.title),
+        },
+      };
+    },
     approveSapProposal: async (input, signal) => {
       const response = await fetch(`${base}/minra/approve`, {
         method: "POST",
