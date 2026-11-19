@@ -2,12 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { parse } from "yaml";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
-import { applyCodegen, createAgentFromTemplate, createModuleWorkspace, empty } from "./module-domain";
+import { applyCodegen, createAgentFromTemplate, createModuleWorkspace, empty, updateFromTemplate } from "./module-domain";
 import type { ModuleFields } from "./module-domain";
 import { SapRepositorySearch } from "./SapRepositorySearch";
 import { AgentOpsDialog, runChip, type OpsTab } from "./AgentOps";
-import { FlowReview } from "./FlowReview";
-import type { AgentTemplate, DeveloperServices, SourceFile, Workspace, WorkspaceMode } from "./contracts";
+import type { AgentTemplate, CodeProposal, DeveloperServices, SourceFile, Workspace, WorkspaceMode } from "./contracts";
 
 type OpenWorkspace = (workspace: Workspace, path?: string) => void;
 
@@ -208,7 +207,7 @@ const TEMPLATE_STATUS: Record<AgentTemplate["status"], string> = {
   new: "yeni",
   taken: "üstlenildi",
   returned: "geri gönderildi",
-  ready: "yayında",
+  ready: "kodlandı",
 };
 
 function templateTrigger(t: AgentTemplate) {
@@ -221,18 +220,19 @@ function TemplateList({
   workspaces,
   onOpen,
   onAdopt,
+  onProposeUpdate,
 }: {
   services: DeveloperServices;
   workspaces: Workspace[];
   onOpen: OpenWorkspace;
   onAdopt: (ws: Workspace) => void;
+  /** A new version of a request: the existing code agent opens with the change as a proposal. */
+  onProposeUpdate?: (proposal: CodeProposal) => void;
 }) {
   const [items, setItems] = useState<AgentTemplate[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [search, setSearch] = useState("");
-  /** The template under review ("İncele ve yayımla"): a flow the developer puts live without writing code. */
-  const [review, setReview] = useState<AgentTemplate | null>(null);
   async function load() {
     if (!services.agentTemplates) return setError("Şablon servisi bu kurulumda yok.");
     setError("");
@@ -248,6 +248,35 @@ function TemplateList({
   // a template already opened here: its workspace carries the template id in the manifest
   const opened = (id: string) =>
     workspaces.find((ws) => ws.mode === "agent" && fileContent(ws, "monx.agent.yaml").includes(`id: ${id}`));
+  /** The code agent an earlier version of this request became: same Fiori source, else the same name. */
+  function earlier(t: AgentTemplate): Workspace | undefined {
+    const agents = workspaces.filter((ws) => ws.mode === "agent");
+    const handoff = (ws: Workspace) => {
+      try {
+        return (parse(fileContent(ws, "monx.agent.yaml")) || {}).handoff || {};
+      } catch {
+        return {};
+      }
+    };
+    return agents.find((ws) => t.sourceId && handoff(ws).fioriId === t.sourceId && handoff(ws).id !== t.id)
+      || agents.find((ws) => handoff(ws).id && handoff(ws).id !== t.id && ws.name.trim() === t.title.trim());
+  }
+  async function update(t: AgentTemplate, ws: Workspace) {
+    setBusy(t.id);
+    setError("");
+    try {
+      const full = await services.agentTemplate!(t.id);
+      await services.takeAgentTemplate!(t.id);
+      const gen = services.engine && full.specFormat === "monx.agent/1" && Array.isArray((full.spec as any)?.nodes)
+        ? await services.engine("POST", "/agents/codegen", { spec: full.spec }).catch(() => null) : null;
+      onProposeUpdate?.(updateFromTemplate(ws, full, gen && gen.status < 300 ? gen.body : null));
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
   async function adopt(t: AgentTemplate) {
     const existing = opened(t.id);
     if (existing) return onOpen(existing, "design.json");
@@ -315,17 +344,20 @@ function TemplateList({
               {t.note && <small className="card-meta">Not: {t.note}</small>}
               <div className="card-links">
                 {/* someone else's template: the brain answers 409 already_taken and the message is shown */}
-                {t.specFormat === "monx.agent/1" && services.applyAgentTemplate && services.engine && (
-                  <button disabled={!!busy} onClick={() => setReview(t)}
-                    title="Akışı incele, Dene ile çalıştır, sürüm olarak yayımla (kod gerekmeyen ajanlar)">
-                    <Icon name="paper-plane" />
-                    İncele ve yayımla
+                {!mine && earlier(t) ? (
+                  // a new version of an agent the developer already writes: its code agent gets the change as a
+                  // proposal (Değişiklikler), the developer's own code is never overwritten without review
+                  <button disabled={!!busy} onClick={() => void update(t, earlier(t)!)}
+                    title={`${earlier(t)!.name} kod ajanına bu sürümün değişikliklerini öneri olarak getirir`}>
+                    <Icon name="synchronize" />
+                    Kod ajanını güncelle{t.version && t.version > 1 ? ` (sürüm ${t.version})` : ""}
+                  </button>
+                ) : (
+                  <button disabled={!!busy} onClick={() => void adopt(t)}>
+                    <Icon name={mine ? "folder-blank" : "add-document"} />
+                    {mine ? "Kod ajanını aç" : "Kod ajanı olarak aç"}
                   </button>
                 )}
-                <button disabled={!!busy} onClick={() => void adopt(t)}>
-                  <Icon name={mine ? "folder-blank" : "add-document"} />
-                  {mine ? "Kod ajanını aç" : "Kod ajanı olarak aç"}
-                </button>
               </div>
             </article>
           );
@@ -336,9 +368,6 @@ function TemplateList({
           <p>{search ? "Eşleşen şablon yok." : "Henüz gönderilmiş şablon yok."}</p>
           <small>Danışman Fiori'deki Ajanlar ekranında "Geliştiriciye gönder" dediğinde burada görünür.</small>
         </div>
-      )}
-      {review && (
-        <FlowReview template={review} services={services} onClose={() => setReview(null)} onDone={() => void load()} />
       )}
     </>
   );
@@ -364,6 +393,7 @@ export function AgentPanel({
   onCreate,
   onExport,
   onAdopt,
+  onProposeUpdate,
 }: {
   workspaces: Workspace[];
   currentId: string;
@@ -373,6 +403,7 @@ export function AgentPanel({
   onExport: (ws: Workspace) => void;
   /** A workspace made from a template: added to the catalog and opened. */
   onAdopt: (ws: Workspace) => void;
+  onProposeUpdate?: (proposal: CodeProposal) => void;
 }) {
   const [tab, setTab] = useState<"agents" | "templates">("agents");
   const [search, setSearch] = useState("");
@@ -467,7 +498,8 @@ export function AgentPanel({
           )}
         </>
       ) : (
-        <TemplateList services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt} />
+        <TemplateList services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt}
+          onProposeUpdate={onProposeUpdate} />
       )}
       {ops && services.agentApi && (
         <AgentOpsDialog api={services.agentApi} engine={services.engine} workspace={ops.ws} tab={ops.tab}

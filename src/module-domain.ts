@@ -1,6 +1,6 @@
 import { parse, stringify } from "yaml";
 import { createWorkspace } from "./domain";
-import type { AgentTemplate, Workspace, WorkspaceMode } from "./contracts";
+import type { AgentTemplate, CodeProposal, Workspace, WorkspaceMode } from "./contracts";
 export type ModuleFields = {
   name: string;
   description: string;
@@ -282,4 +282,46 @@ export function applyCodegen(ws: Workspace, gen: AgentCodegen): Workspace {
         "\n\n## Sahibi",
     );
   return ws;
+}
+
+/**
+ * A new version of a request the developer already writes as code: the files that change, as a proposal over the
+ * existing code agent (the editor shows it under Değişiklikler; the developer edits agent.py there and accepts).
+ * agent.py is the brain's translation of the new design; the developer merges it with their own code.
+ */
+export function updateFromTemplate(ws: Workspace, t: AgentTemplate, gen: AgentCodegen | null): CodeProposal {
+  const next = structuredClone(ws);
+  if (gen) applyCodegen(next, gen);
+  const manifest = next.files.find((f) => f.path === "monx.agent.yaml");
+  if (manifest) {
+    const data = parse(manifest.content) || {};
+    data.handoff = { ...(data.handoff || {}), id: t.id, sentBy: t.sentBy, sentAt: t.sentAt,
+      ...(t.sourceId ? { fioriId: t.sourceId } : {}), ...(t.version ? { version: t.version } : {}) };
+    manifest.content = stringify(data);
+  }
+  const design = next.files.find((f) => f.path === "design.json");
+  const designJson = JSON.stringify({ handoff: t.id, title: t.title, version: t.version || 1,
+    request: t.request || undefined, specFormat: t.specFormat || undefined, spec: t.spec ?? {} }, null, 2);
+  if (design) design.content = designJson;
+  else next.files.push({ path: "design.json", language: "json", content: designJson });
+  const readme = next.files.find((f) => f.path === "README.md");
+  if (readme) {
+    const lines = (t.changes && t.changes.length ? t.changes : ["Tasarım yeniden gönderildi."]).map((c) => `- ${c}`);
+    const note = t.note ? `\nNot (${t.sentBy}): ${t.note}\n` : "";
+    readme.content = readme.content.replace(/\n*$/, "") +
+      `\n\n## Sürüm ${t.version || "?"} (${t.sentAt.slice(0, 10)}, ${t.sentBy})\n${lines.join("\n")}\n${t.request ? `\nİstek: ${t.request}\n` : ""}${note}`;
+  }
+  const changes = next.files
+    .map((f) => {
+      const before = ws.files.find((x) => x.path === f.path);
+      return before && before.content === f.content ? null
+        : { path: f.path, before: before ? before.content : null, after: f.content, language: f.language };
+    })
+    .filter((c): c is NonNullable<typeof c> => !!c) as CodeProposal["changes"];
+  return {
+    id: `template-${t.id}`,
+    summary: `${t.title}: sürüm ${t.version || "?"} değişiklikleri (${t.sentBy}). agent.py yeni tasarımdan üretildi; kendi kodunuzla birleştirip kabul edin.`,
+    changes,
+    workspace: ws,
+  };
 }

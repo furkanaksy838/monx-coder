@@ -301,22 +301,24 @@ export function MonxDeveloper({
       /* storage full or blocked: the drafts still work until the page closes */
     }
   }, [approvals, proposal, sapDraftKey]);
-  useEffect(() => {
-    if (!incomingProposal) return;
-    if (incomingProposal.workspace) {
+  function receiveProposal(incoming: CodeProposal) {
+    if (incoming.workspace) {
       // Open the draft's own workspace; the diff is shown once it is active.
-      pendingProposal.current = incomingProposal;
-      replaceWorkspace(parseWorkspace(clone(incomingProposal.workspace)));
+      pendingProposal.current = incoming;
+      replaceWorkspace(parseWorkspace(clone(incoming.workspace)));
       return;
     }
     try {
-      applyProposal(wsRef.current, incomingProposal);
-      setProposal(incomingProposal);
-      setDiffPath(incomingProposal.changes[0].path);
+      applyProposal(wsRef.current, incoming);
+      setProposal(incoming);
+      setDiffPath(incoming.changes[0].path);
       setView("diff");
     } catch (error) {
       setNotice(errorText(error));
     }
+  }
+  useEffect(() => {
+    if (incomingProposal) receiveProposal(incomingProposal);
   }, [incomingProposal]);
   useEffect(() => {
     if (!incomingDeletion) return;
@@ -1671,6 +1673,7 @@ export function MonxDeveloper({
               onCreate={() => setCreating("agent")}
               onExport={(ws) => void exportWorkspace(ws)}
               onAdopt={(next) => replaceWorkspace(next)}
+              onProposeUpdate={receiveProposal}
             />
           )}
           {activeMode === "project" && (

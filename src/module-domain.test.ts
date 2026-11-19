@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyCodegen, createModuleWorkspace, empty } from "./module-domain";
+import { applyCodegen, createModuleWorkspace, empty, updateFromTemplate } from "./module-domain";
 import { parse } from "yaml";
 describe("independent modules", () => {
   it("creates independent FS and TS files for projects, not an agent clone", () => {
@@ -160,5 +160,24 @@ describe("applyCodegen", () => {
     expect(data.permissions.sap_actions).toEqual(["siparis-basligi"]);
     expect(data.trigger).toEqual({ type: "cron", schedule: "0 8 * * 1-5" });
     expect(file("README.md")).toContain("## Yapılacaklar");
+  });
+});
+
+describe("updateFromTemplate", () => {
+  it("brings a new version into the code agent as a proposal, keeping the developer's code for review", () => {
+    const ws = createModuleWorkspace("agent", { ...empty, name: "furkan test2", owner: "FA" });
+    ws.files.find((f) => f.path === "agent.py")!.content = "def main():\n    return 'benim kodum'\n";
+    const p = updateFromTemplate(ws, {
+      id: "h2", title: "furkan test2", description: "", trigger: "cron", schedule: "46 * * * *", event: "", note: "",
+      sourceId: "template:tpl_1", status: "taken", sentBy: "ISBIRIMI", sentAt: "2026-11-19T12:19:14Z", takenBy: "FA",
+      takenAt: null, returnedNote: null, version: 2, changes: ["Takvim: yok → 46 * * * *"], spec: { nodes: [] },
+    }, { files: { "agent.py": "def main():\n    return 'yeni'\n" }, permissions: { sap_read: ["EKKO"], sap_actions: [] },
+      trigger: { type: "cron", schedule: "46 * * * *" }, todo: [] });
+    const code = p.changes.find((c) => c.path === "agent.py")!;
+    expect(code.before).toContain("benim kodum");            // shown as a diff, nothing overwritten yet
+    expect(code.after).toContain("yeni");
+    expect(p.changes.find((c) => c.path === "README.md")!.after).toContain("## Sürüm 2");
+    expect(p.workspace?.id).toBe(ws.id);
+    expect(ws.files.find((f) => f.path === "agent.py")!.content).toContain("benim kodum");
   });
 });

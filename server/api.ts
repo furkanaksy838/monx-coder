@@ -68,9 +68,6 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["GET", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
   ["PUT", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/(test-runs|publish)$`)],
-  // a developer puts a reviewed flow agent live (business users never publish): system list, binding
-  ["GET", /^\/agent-systems$/],
-  ["PUT", new RegExp(`^/agents/${AGENT_ID}/bindings/[A-Z0-9]{3}-[0-9]{3}$`)],
   ["GET", new RegExp(`^/agents/${AGENT_ID}/runs$`)],
   ["GET", new RegExp(`^/agent-runs/${RUN_ID}$`)],
   ["POST", new RegExp(`^/agent-runs/${RUN_ID}/cancel$`)],
