@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { parse } from "yaml";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
-import { createAgentFromTemplate, createModuleWorkspace, empty } from "./module-domain";
+import { applyCodegen, createAgentFromTemplate, createModuleWorkspace, empty } from "./module-domain";
 import type { ModuleFields } from "./module-domain";
 import { SapRepositorySearch } from "./SapRepositorySearch";
 import { AgentList } from "./AgentDesigner";
@@ -256,7 +256,13 @@ function TemplateList({
     try {
       const full = await services.agentTemplate!(t.id);
       await services.takeAgentTemplate!(t.id);
-      onAdopt(createAgentFromTemplate(full));
+      const ws = createAgentFromTemplate(full);
+      // a drawn design (monx.agent/1) opens as code that runs it, not as an empty skeleton
+      if (services.engine && full.specFormat === "monx.agent/1" && Array.isArray((full.spec as any)?.nodes)) {
+        const gen = await services.engine("POST", "/agents/codegen", { spec: full.spec }).catch(() => null);
+        if (gen && gen.status < 300) applyCodegen(ws, gen.body);
+      }
+      onAdopt(ws);
       await load();
     } catch (e) {
       setError((e as Error).message);

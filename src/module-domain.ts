@@ -248,3 +248,38 @@ export function createModuleWorkspace(
   }
   return ws;
 }
+
+/** The brain's translation of a flow design (POST /v1/agents/codegen): agent.py that runs what was drawn, the
+ * permissions it needs and the steps the developer still has to write (README > Yapılacaklar). */
+export interface AgentCodegen {
+  files: { "agent.py": string };
+  permissions: { sap_read: string[]; sap_actions: string[] };
+  trigger: { type: string; schedule?: string };
+  todo: string[];
+}
+
+export function applyCodegen(ws: Workspace, gen: AgentCodegen): Workspace {
+  const code = ws.files.find((f) => f.path === "agent.py");
+  if (code && gen.files?.["agent.py"]) code.content = gen.files["agent.py"];
+  const manifest = ws.files.find((f) => f.path === "monx.agent.yaml");
+  if (manifest) {
+    const data = parse(manifest.content) || {};
+    data.permissions = {
+      ...(data.permissions || {}),
+      sap_read: gen.permissions?.sap_read || [],
+      sap_actions: gen.permissions?.sap_actions || [],
+    };
+    // the template's own trigger (sent with the design) wins; the design's schedule only when it had none
+    if ((!data.trigger || data.trigger.type === "manual") && gen.trigger?.type === "cron") data.trigger = gen.trigger;
+    manifest.content = stringify(data);
+  }
+  const readme = ws.files.find((f) => f.path === "README.md");
+  if (readme && gen.todo?.length)
+    readme.content = readme.content.replace(
+      "## Sahibi",
+      "## Yapılacaklar\nagent.py tasarımdan üretildi; şunlar elle tamamlanmalı:\n\n" +
+        gen.todo.map((x) => `- ${x}`).join("\n") +
+        "\n\n## Sahibi",
+    );
+  return ws;
+}

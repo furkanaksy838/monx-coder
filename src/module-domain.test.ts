@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createModuleWorkspace, empty } from "./module-domain";
+import { applyCodegen, createModuleWorkspace, empty } from "./module-domain";
 import { parse } from "yaml";
 describe("independent modules", () => {
   it("creates independent FS and TS files for projects, not an agent clone", () => {
@@ -141,5 +141,24 @@ describe("agent from a Fiori template", () => {
     const readme = createAgentFromTemplate(template).files.find((f) => f.path === "README.md")!.content;
     expect(readme).not.toContain("Sözle tarif edilen adımlar");
     expect(readme).not.toContain("## İstek");
+  });
+});
+
+describe("applyCodegen", () => {
+  it("puts the brain's agent.py, permissions and to-dos into the code agent", () => {
+    const ws = createModuleWorkspace("agent", { ...empty, name: "Sipariş özeti", owner: "FA" });
+    applyCodegen(ws, {
+      files: { "agent.py": "def main():\n    return 1\n" },
+      permissions: { sap_read: ["EKKO"], sap_actions: ["siparis-basligi"] },
+      trigger: { type: "cron", schedule: "0 8 * * 1-5" },
+      todo: ["Rapor: dosya henüz üretilmiyor"],
+    });
+    const file = (p: string) => ws.files.find((f) => f.path === p)!.content;
+    expect(file("agent.py")).toContain("def main()");
+    const data = parse(file("monx.agent.yaml"));
+    expect(data.permissions.sap_read).toEqual(["EKKO"]);
+    expect(data.permissions.sap_actions).toEqual(["siparis-basligi"]);
+    expect(data.trigger).toEqual({ type: "cron", schedule: "0 8 * * 1-5" });
+    expect(file("README.md")).toContain("## Yapılacaklar");
   });
 });

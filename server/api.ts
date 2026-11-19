@@ -51,6 +51,7 @@ const RUN_ID = "run_[0-9a-f]{20}";
 const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["GET", /^\/agents$/],
   ["POST", /^\/agents$/],
+  ["POST", /^\/agents\/codegen$/],
   ["GET", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
   ["PUT", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/(test-runs|publish)$`)],
