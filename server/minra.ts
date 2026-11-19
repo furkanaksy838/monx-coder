@@ -293,9 +293,10 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
       return call(`/v1/agent-handoffs/${id}`, signal);
     },
-    async applyAgentTemplate(id: unknown, signal: AbortSignal) {
+    async applyAgentTemplate(id: unknown, input: { agentId?: unknown }, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
-      return call(`/v1/agent-handoffs/${id}/apply`, signal, {});
+      const agentId = typeof input?.agentId === "string" && /^agt_[0-9a-f]{20}$/.test(input.agentId) ? input.agentId : "";
+      return call(`/v1/agent-handoffs/${id}/apply`, signal, agentId ? { agentId } : {});
     },
     async takeAgentTemplate(id: unknown, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);

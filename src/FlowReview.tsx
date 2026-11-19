@@ -41,6 +41,9 @@ export function FlowReview({ template, services, onClose, onDone }: {
   const [agent, setAgent] = useState<{ agentId: string; canTest: boolean; issues: any[] } | null>(null);
   const [run, setRun] = useState<any>(null);
   const [systems, setSystems] = useState<{ id: string; name: string; role: string }[]>([]);
+  /** Which agent this version goes into: the chain's own, a running one of the same name, or a new agent. */
+  const [agents, setAgents] = useState<{ id: string; name: string; status: string }[]>([]);
+  const [target, setTarget] = useState("");
   const [system, setSystem] = useState("");
   const [note, setNote] = useState("");
   const [agentUser, setAgentUser] = useState("YMONX_AGT01");
@@ -52,7 +55,12 @@ export function FlowReview({ template, services, onClose, onDone }: {
   useEffect(() => {
     void (async () => {
       try {
-        setFull(await services.agentTemplate!(template.id));
+        const t = await services.agentTemplate!(template.id);
+        setFull(t);
+        const a = await engine("GET", "/agents");
+        const list0 = a.status < 300 && Array.isArray(a.body) ? a.body : [];
+        setAgents(list0);
+        setTarget(t.agentId || list0.find((x: any) => x.name === t.title)?.id || "");
         const s = await engine("GET", "/agent-systems");
         const list = s.status < 300 && Array.isArray(s.body) ? s.body : [];
         setSystems(list);
@@ -78,7 +86,7 @@ export function FlowReview({ template, services, onClose, onDone }: {
     }
   }
   const apply = () => step("apply", async () => {
-    const out = await services.applyAgentTemplate!(template.id);
+    const out = await services.applyAgentTemplate!(template.id, target || undefined);
     setAgent(out);
     setRun(null);
   });
@@ -136,8 +144,18 @@ export function FlowReview({ template, services, onClose, onDone }: {
                     <p key={k} className="ad-issue">{i.message}</p>))}
                 </>
               ) : (
-                <Button design="Emphasized" icon="add-document" disabled={!!busy} onClick={apply}>
-                  {busy === "apply" ? "Uygulanıyor…" : "Ajana uygula"}</Button>
+                <div className="flow-publish">
+                  <label>Hangi ajana uygulansın?
+                    <select value={target} disabled={!!full.agentId} onChange={(e) => setTarget(e.target.value)}>
+                      <option value="">Yeni ajan oluştur</option>
+                      {agents.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.status}</option>)}
+                    </select></label>
+                  <p className="ad-meta">{target
+                    ? "Bu sürüm seçilen ajanın taslağına uygulanır; yayımlayınca o ajanın bir sonraki sürümü olur."
+                    : "Yeni bir ajan oluşturulur."}</p>
+                  <Button design="Emphasized" icon="add-document" disabled={!!busy} onClick={apply}>
+                    {busy === "apply" ? "Uygulanıyor…" : "Ajana uygula"}</Button>
+                </div>
               )}
 
               {agent && (

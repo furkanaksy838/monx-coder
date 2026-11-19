@@ -208,7 +208,7 @@ export interface DeveloperServices {
   agentTemplate?: (id: string, signal?: AbortSignal) => Promise<AgentTemplate>;
   takeAgentTemplate?: (id: string) => Promise<AgentTemplate>;
   /** The developer puts the sent design into its flow agent (the brain makes it on the first version). */
-  applyAgentTemplate?: (id: string) => Promise<{ agentId: string; rev: number; version: number; canTest: boolean;
+  applyAgentTemplate?: (id: string, agentId?: string) => Promise<{ agentId: string; rev: number; version: number; canTest: boolean;
     issues: { code: string; severity: string; message: string; node?: string }[] }>;
   /** The business user who sent it hears that it is live (Fiori bell). */
   readyAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;

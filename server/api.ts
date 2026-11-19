@@ -731,7 +731,7 @@ export function createApi(env: ServerEnv, root: string) {
           const result = action === "take"
             ? await minra.takeAgentTemplate(id, AbortSignal.timeout(30000))
             : action === "apply"
-              ? await minra.applyAgentTemplate(id, AbortSignal.timeout(30000))
+              ? await minra.applyAgentTemplate(id, input, AbortSignal.timeout(30000))
               : action === "ready"
                 ? await minra.handoffReady(id, { note: String(input?.note || "") }, AbortSignal.timeout(30000))
                 : await minra.returnAgentTemplate(id, input, AbortSignal.timeout(30000));
