@@ -57,6 +57,12 @@ export class VoiceChat {
 
   async start() {
     this.onState("connecting");
+    // Both audio contexts are made in the click itself: made after the awaits below (token, microphone) Chrome may
+    // keep them suspended under its autoplay rule, and Gemini's words then show as text with no sound.
+    this.capture = new AudioContext({ sampleRate: 16000 });
+    this.play = new AudioContext({ sampleRate: 24000 });
+    void this.play.resume().catch(() => undefined);
+    void this.capture.resume().catch(() => undefined);
     try {
       const response = await fetch("/api/monx/voice/token", {
         method: "POST",
@@ -70,8 +76,9 @@ export class VoiceChat {
         // the browser's noise suppression smears consonants; Gemini copes with room noise itself
         audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 },
       });
-      this.capture = new AudioContext({ sampleRate: 16000 });
-      this.play = new AudioContext({ sampleRate: 24000 });
+      const capture = this.capture!, play = this.play!;
+      if (capture.state === "suspended") await capture.resume().catch(() => undefined);
+      if (play.state === "suspended") await play.resume().catch(() => undefined);
       // Gemini's voice goes through an analyser, so the orb can move with it
       this.analyser = this.play.createAnalyser();
       this.analyser.fftSize = 512;
@@ -164,7 +171,8 @@ export class VoiceChat {
   }
 
   private playing() {
-    return !!this.play && this.play.currentTime < this.nextAt;
+    // a suspended context never advances its clock: not "playing", or the microphone would stay shut for good
+    return !!this.play && this.play.state === "running" && this.play.currentTime < this.nextAt;
   }
 
   private send(message: unknown) {
@@ -204,6 +212,7 @@ export class VoiceChat {
   private speak(b64: string) {
     const play = this.play;
     if (!play) return;
+    if (play.state === "suspended") void play.resume().catch(() => undefined);
     this.turnDone = false;
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const pcm = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
