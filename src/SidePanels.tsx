@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { parse } from "yaml";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
-import { applyCodegen, createAgentFromTemplate, createModuleWorkspace, empty, updateFromTemplate } from "./module-domain";
+import { applyCodegen, codegenSpec, createAgentFromTemplate, createModuleWorkspace, empty, updateFromTemplate } from "./module-domain";
 import type { ModuleFields } from "./module-domain";
 import { SapRepositorySearch } from "./SapRepositorySearch";
 import { AgentOpsDialog, runChip, type OpsTab } from "./AgentOps";
@@ -267,8 +267,9 @@ function TemplateList({
     try {
       const full = await services.agentTemplate!(t.id);
       await services.takeAgentTemplate!(t.id);
-      const gen = services.engine && full.specFormat === "monx.agent/1" && Array.isArray((full.spec as any)?.nodes)
-        ? await services.engine("POST", "/agents/codegen", { spec: full.spec }).catch(() => null) : null;
+      const spec = codegenSpec(full);
+      const gen = services.engine && spec
+        ? await services.engine("POST", "/agents/codegen", { spec }).catch(() => null) : null;
       onProposeUpdate?.(updateFromTemplate(ws, full, gen && gen.status < 300 ? gen.body : null));
       await load();
     } catch (e) {
@@ -286,9 +287,11 @@ function TemplateList({
       const full = await services.agentTemplate!(t.id);
       await services.takeAgentTemplate!(t.id);
       const ws = createAgentFromTemplate(full);
-      // a drawn design (monx.agent/1) opens as code that runs it, not as an empty skeleton
-      if (services.engine && full.specFormat === "monx.agent/1" && Array.isArray((full.spec as any)?.nodes)) {
-        const gen = await services.engine("POST", "/agents/codegen", { spec: full.spec }).catch(() => null);
+      // a drawn design (monx.agent/1) opens as code that runs it; a sketch (monx.sketch/1) as a skeleton with the
+      // business user's words in every step: never as an empty file
+      const spec = codegenSpec(full);
+      if (services.engine && spec) {
+        const gen = await services.engine("POST", "/agents/codegen", { spec }).catch(() => null);
         if (gen && gen.status < 300) applyCodegen(ws, gen.body);
       }
       onAdopt(ws);

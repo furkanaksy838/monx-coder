@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyCodegen, createModuleWorkspace, empty, updateFromTemplate } from "./module-domain";
+import { applyCodegen, codegenSpec, createModuleWorkspace, empty, updateFromTemplate } from "./module-domain";
 import { parse } from "yaml";
 describe("independent modules", () => {
   it("creates independent FS and TS files for projects, not an agent clone", () => {
@@ -179,5 +179,18 @@ describe("updateFromTemplate", () => {
     expect(p.changes.find((c) => c.path === "README.md")!.after).toContain("## Sürüm 2");
     expect(p.workspace?.id).toBe(ws.id);
     expect(ws.files.find((f) => f.path === "agent.py")!.content).toContain("benim kodum");
+  });
+});
+
+describe("codegenSpec", () => {
+  const base = { id: "h", title: "t", description: "", trigger: "manual" as const, schedule: "", event: "", note: "",
+    sourceId: "", status: "new" as const, sentBy: "X", sentAt: "2026-11-20T08:00:00Z", takenBy: null, takenAt: null,
+    returnedNote: null };
+  it("sends flows and sketches to the brain's code generator, nothing else", () => {
+    expect(codegenSpec({ ...base, specFormat: "monx.agent/1", spec: { nodes: [] } })).toEqual({ nodes: [] });
+    expect(codegenSpec({ ...base, specFormat: "monx.sketch/1", spec: { nodes: [] } }))
+      .toEqual({ nodes: [], schema: "monx.sketch/1" });       // the brain tells a sketch by its schema
+    expect(codegenSpec({ ...base, specFormat: "demo-flow/1", spec: { nodes: [] } })).toBeNull();
+    expect(codegenSpec({ ...base, specFormat: "monx.sketch/1", spec: {} })).toBeNull();
   });
 });

@@ -325,3 +325,11 @@ export function updateFromTemplate(ws: Workspace, t: AgentTemplate, gen: AgentCo
     workspace: ws,
   };
 }
+
+/** The design the brain turns into agent.py: a flow (monx.agent/1) or a business user's sketch (monx.sketch/1). */
+export function codegenSpec(t: AgentTemplate): Record<string, unknown> | null {
+  const spec = t.spec as Record<string, unknown> | undefined;
+  if (!spec || !Array.isArray(spec.nodes)) return null;
+  if (t.specFormat === "monx.sketch/1" || spec.schema === "monx.sketch/1") return { ...spec, schema: "monx.sketch/1" };
+  return t.specFormat === "monx.agent/1" ? spec : null;
+}
