@@ -1383,3 +1383,11 @@ body.monx-resizing-rows {
 .run-chip { cursor: pointer; border: 0; font: inherit; }
 .run-chip.failed, .run-chip.timeout { color: var(--mx-fg-aa0808); }
 .run-chip.passed { color: var(--mx-fg-256f3a); }
+
+/* İncele ve yayımla (FlowReview): the developer's publish form */
+.flow-publish { display: grid; gap: 8px; max-width: 520px; }
+.flow-publish label { display: grid; gap: 4px; font-size: 0.85rem; }
+.flow-publish textarea, .flow-publish input, .flow-publish select {
+  font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--sapField_BorderColor, #8396a8);
+  background: var(--sapField_Background, transparent); color: inherit;
+}

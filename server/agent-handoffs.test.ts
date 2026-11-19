@@ -128,7 +128,10 @@ describe("SAP'deki ajanlar (the brain's agent engine)", () => {
   it("only the designer's paths and methods are open", async () => {
     vi.stubGlobal("fetch", fakeSap());
     for (const [path, method] of [
-      [`/minra/engine/agents/${AGT}/bindings/MBP-100`, "PUT"],     // moving to other systems: not from Coder
+      // binding is open since 19 Nov 2026 (the developer puts a reviewed flow live: İncele ve yayımla), but only
+      // with a system id, never another method on it
+      [`/minra/engine/agents/${AGT}/bindings/MBP-100`, "DELETE"],
+      [`/minra/engine/agents/${AGT}/bindings/../me`, "PUT"],
       ["/minra/engine/agent-runtime/lease", "POST"],                // the runner job's own path
       [`/minra/engine/agents/${AGT}/draft`, "POST"],
       ["/minra/engine/agents/../me", "GET"],

@@ -6,6 +6,7 @@ import { applyCodegen, createAgentFromTemplate, createModuleWorkspace, empty } f
 import type { ModuleFields } from "./module-domain";
 import { SapRepositorySearch } from "./SapRepositorySearch";
 import { AgentOpsDialog, runChip, type OpsTab } from "./AgentOps";
+import { FlowReview } from "./FlowReview";
 import type { AgentTemplate, DeveloperServices, SourceFile, Workspace, WorkspaceMode } from "./contracts";
 
 type OpenWorkspace = (workspace: Workspace, path?: string) => void;
@@ -207,6 +208,7 @@ const TEMPLATE_STATUS: Record<AgentTemplate["status"], string> = {
   new: "yeni",
   taken: "üstlenildi",
   returned: "geri gönderildi",
+  ready: "yayında",
 };
 
 function templateTrigger(t: AgentTemplate) {
@@ -229,6 +231,8 @@ function TemplateList({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [search, setSearch] = useState("");
+  /** The template under review ("İncele ve yayımla"): a flow the developer puts live without writing code. */
+  const [review, setReview] = useState<AgentTemplate | null>(null);
   async function load() {
     if (!services.agentTemplates) return setError("Şablon servisi bu kurulumda yok.");
     setError("");
@@ -299,8 +303,9 @@ function TemplateList({
               {t.request && <p className="card-text">İstek: {t.request}</p>}
               {t.description && <p className="card-text">{t.description}</p>}
               <span className="card-chips">
+                {t.version && t.version > 1 ? <span className="chip">sürüm {t.version}</span> : null}
                 <span className="chip">{templateTrigger(t)}</span>
-                <span className="chip">{TEMPLATE_STATUS[t.status]}</span>
+                <span className="chip">{TEMPLATE_STATUS[t.status] || t.status}</span>
                 <span className="chip">{t.sentBy}</span>
               </span>
               <small className="card-meta">
@@ -310,6 +315,13 @@ function TemplateList({
               {t.note && <small className="card-meta">Not: {t.note}</small>}
               <div className="card-links">
                 {/* someone else's template: the brain answers 409 already_taken and the message is shown */}
+                {t.specFormat === "monx.agent/1" && services.applyAgentTemplate && services.engine && (
+                  <button disabled={!!busy} onClick={() => setReview(t)}
+                    title="Akışı incele, Dene ile çalıştır, sürüm olarak yayımla (kod gerekmeyen ajanlar)">
+                    <Icon name="paper-plane" />
+                    İncele ve yayımla
+                  </button>
+                )}
                 <button disabled={!!busy} onClick={() => void adopt(t)}>
                   <Icon name={mine ? "folder-blank" : "add-document"} />
                   {mine ? "Kod ajanını aç" : "Kod ajanı olarak aç"}
@@ -324,6 +336,9 @@ function TemplateList({
           <p>{search ? "Eşleşen şablon yok." : "Henüz gönderilmiş şablon yok."}</p>
           <small>Danışman Fiori'deki Ajanlar ekranında "Geliştiriciye gönder" dediğinde burada görünür.</small>
         </div>
+      )}
+      {review && (
+        <FlowReview template={review} services={services} onClose={() => setReview(null)} onDone={() => void load()} />
       )}
     </>
   );

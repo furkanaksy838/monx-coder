@@ -68,6 +68,9 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["GET", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
   ["PUT", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/(test-runs|publish)$`)],
+  // a developer puts a reviewed flow agent live (business users never publish): system list, binding
+  ["GET", /^\/agent-systems$/],
+  ["PUT", new RegExp(`^/agents/${AGENT_ID}/bindings/[A-Z0-9]{3}-[0-9]{3}$`)],
   ["GET", new RegExp(`^/agents/${AGENT_ID}/runs$`)],
   ["GET", new RegExp(`^/agent-runs/${RUN_ID}$`)],
   ["POST", new RegExp(`^/agent-runs/${RUN_ID}/cancel$`)],
@@ -721,13 +724,17 @@ export function createApi(env: ServerEnv, root: string) {
       // the AI tools have no path to it.
       // Model menu: the user's own model; null goes back to the portal's active model
       // A developer takes a template (one developer each) or sends it back to the consultant with a note
-      const templateAction =/^\/minra\/agent-handoffs\/([0-9a-f]{32})\/(take|return)$/.exec(route);
+      const templateAction =/^\/minra\/agent-handoffs\/([0-9a-f]{32})\/(take|return|apply|ready)$/.exec(route);
       if (templateAction && req.method === "POST") {
         const [, id, action] = templateAction;
         try {
           const result = action === "take"
             ? await minra.takeAgentTemplate(id, AbortSignal.timeout(30000))
-            : await minra.returnAgentTemplate(id, input, AbortSignal.timeout(30000));
+            : action === "apply"
+              ? await minra.applyAgentTemplate(id, AbortSignal.timeout(30000))
+              : action === "ready"
+                ? await minra.handoffReady(id, { note: String(input?.note || "") }, AbortSignal.timeout(30000))
+                : await minra.returnAgentTemplate(id, input, AbortSignal.timeout(30000));
           console.log(`[monx] /agent-handoffs ${id.slice(0, 8)} ${action} ${currentUser(env)}`);
           json(res, 200, result);
         } catch (e: any) {

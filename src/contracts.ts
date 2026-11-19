@@ -60,7 +60,7 @@ export interface AgentTemplate {
   event: string;
   note: string;
   sourceId: string;
-  status: "new" | "taken" | "returned";
+  status: "new" | "taken" | "returned" | "ready";
   sentBy: string;
   sentAt: string;
   takenBy: string | null;
@@ -75,6 +75,13 @@ export interface AgentTemplate {
   templateId?: string;
   /** The designer's JSON as sent (only when one template is read). */
   spec?: Record<string, unknown>;
+  /** The n-th send of this agent by the business user; the flow agent the developer put it into. */
+  version?: number;
+  agentId?: string | null;
+  /** What differs from the previous version (only when one template is read and it has one). */
+  changes?: string[];
+  previousVersion?: number;
+  readyNote?: string | null;
 }
 
 export interface SapNavigationTarget {
@@ -200,6 +207,11 @@ export interface DeveloperServices {
   engine?: (method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown) => Promise<{ status: number; body: any }>;
   agentTemplate?: (id: string, signal?: AbortSignal) => Promise<AgentTemplate>;
   takeAgentTemplate?: (id: string) => Promise<AgentTemplate>;
+  /** The developer puts the sent design into its flow agent (the brain makes it on the first version). */
+  applyAgentTemplate?: (id: string) => Promise<{ agentId: string; rev: number; version: number; canTest: boolean;
+    issues: { code: string; severity: string; message: string; node?: string }[] }>;
+  /** The business user who sent it hears that it is live (Fiori bell). */
+  readyAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;
   returnAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;
   /** A new Workbench request for the program's package. */
   createSapTransport?: (input: { uri: string; text: string }, signal: AbortSignal) => Promise<{ request: string }>;

@@ -189,6 +189,28 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       if (!response.ok) throw new Error(result.error || "Şablon üstlenilemedi.");
       return result;
     },
+    applyAgentTemplate: async (id) => {
+      const response = await fetch(`${base}/minra/agent-handoffs/${encodeURIComponent(id)}/apply`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Tasarım ajana uygulanamadı.");
+      return result;
+    },
+    readyAgentTemplate: async (id, note) => {
+      const response = await fetch(`${base}/minra/agent-handoffs/${encodeURIComponent(id)}/ready`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Bildirim gönderilemedi.");
+      return result;
+    },
     returnAgentTemplate: async (id, note) => {
       const response = await fetch(`${base}/minra/agent-handoffs/${encodeURIComponent(id)}/return`, {
         method: "POST",
