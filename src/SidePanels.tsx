@@ -5,7 +5,6 @@ import { Icon } from "@ui5/webcomponents-react/Icon";
 import { applyCodegen, createAgentFromTemplate, createModuleWorkspace, empty } from "./module-domain";
 import type { ModuleFields } from "./module-domain";
 import { SapRepositorySearch } from "./SapRepositorySearch";
-import { AgentList } from "./AgentDesigner";
 import { AgentOpsDialog, runChip, type OpsTab } from "./AgentOps";
 import type { AgentTemplate, DeveloperServices, SourceFile, Workspace, WorkspaceMode } from "./contracts";
 
@@ -220,14 +219,11 @@ function TemplateList({
   workspaces,
   onOpen,
   onAdopt,
-  onDesign,
 }: {
   services: DeveloperServices;
   workspaces: Workspace[];
   onOpen: OpenWorkspace;
   onAdopt: (ws: Workspace) => void;
-  /** Opens a flow agent in the agent designer (Akış ajanları). */
-  onDesign?: (agentId: string) => void;
 }) {
   const [items, setItems] = useState<AgentTemplate[] | null>(null);
   const [error, setError] = useState("");
@@ -263,32 +259,6 @@ function TemplateList({
         if (gen && gen.status < 300) applyCodegen(ws, gen.body);
       }
       onAdopt(ws);
-      await load();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy("");
-    }
-  }
-  /** The sent design becomes a flow agent of the brain (monx.agent/1 as sent, any other format: its request
-   * only) and opens in the designer, where the developer finishes it and tries it with Dene. */
-  async function toFlow(t: AgentTemplate) {
-    const engine = services.engine;
-    if (!engine || !onDesign) return;
-    setBusy(t.id);
-    setError("");
-    try {
-      const full = await services.agentTemplate!(t.id);
-      await services.takeAgentTemplate!(t.id);
-      const made = await engine("POST", "/agents", { name: full.title });
-      if (made.status >= 300) throw new Error(made.body?.message || made.body?.code || "Ajan oluşturulamadı.");
-      const spec = full.specFormat === "monx.agent/1" && Array.isArray((full.spec as any)?.nodes)
-        ? { ...(full.spec as any), name: full.title }
-        : made.body.spec;
-      const saved = await engine("PUT", `/agents/${made.body.agentId}/draft`,
-        { spec, layout: {}, expectedRev: made.body.rev, request: full.request || full.description || "" });
-      if (saved.status >= 300) throw new Error(saved.body?.message || saved.body?.code || "Tasarım aktarılamadı.");
-      onDesign(made.body.agentId);
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -339,13 +309,6 @@ function TemplateList({
               </small>
               {t.note && <small className="card-meta">Not: {t.note}</small>}
               <div className="card-links">
-                {services.engine && onDesign && (
-                  <button disabled={!!busy} onClick={() => void toFlow(t)}
-                    title="Tasarımı beyinde akış ajanı olarak açar; Dene ile SAP'den gerçek veriyle denenir">
-                    <Icon name="process" />
-                    {busy === t.id ? "Oluşturuluyor…" : "Akış ajanı oluştur"}
-                  </button>
-                )}
                 {/* someone else's template: the brain answers 409 already_taken and the message is shown */}
                 <button disabled={!!busy} onClick={() => void adopt(t)}>
                   <Icon name={mine ? "folder-blank" : "add-document"} />
@@ -386,7 +349,6 @@ export function AgentPanel({
   onCreate,
   onExport,
   onAdopt,
-  onDesign,
 }: {
   workspaces: Workspace[];
   currentId: string;
@@ -396,10 +358,8 @@ export function AgentPanel({
   onExport: (ws: Workspace) => void;
   /** A workspace made from a template: added to the catalog and opened. */
   onAdopt: (ws: Workspace) => void;
-  /** Opens one of the brain's agents (SAP'deki ajanlar) in the agent designer. */
-  onDesign?: (agentId: string) => void;
 }) {
-  const [tab, setTab] = useState<"agents" | "sap" | "templates">("agents");
+  const [tab, setTab] = useState<"agents" | "templates">("agents");
   const [search, setSearch] = useState("");
   const [versionsOf, setVersionsOf] = useState<Workspace | null>(null);
   const [ops, setOps] = useState<{ ws: Workspace; tab: OpsTab } | null>(null);
@@ -416,7 +376,6 @@ export function AgentPanel({
         onChange={setTab}
         options={[
           { id: "agents", label: "Ajanlar" },
-          ...(services.engine && onDesign ? [{ id: "sap" as const, label: "Akış ajanları" }] : []),
           { id: "templates", label: "Şablonlar" },
         ]}
       />
@@ -492,10 +451,8 @@ export function AgentPanel({
             </div>
           )}
         </>
-      ) : tab === "sap" && services.engine && onDesign ? (
-        <AgentList engine={services.engine} onOpen={onDesign} />
       ) : (
-        <TemplateList services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt} onDesign={onDesign} />
+        <TemplateList services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt} />
       )}
       {ops && services.agentApi && (
         <AgentOpsDialog api={services.agentApi} engine={services.engine} workspace={ops.ws} tab={ops.tab}
