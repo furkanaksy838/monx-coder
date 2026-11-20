@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize, sep } from "node:path";
 import { parse } from "yaml";
@@ -187,6 +187,9 @@ async function stage(ws: Workspace): Promise<string> {
   if (total > MAX_FILES_BYTES) throw new Error("Ajan dosyaları 2 MB sınırını aşıyor.");
   if (!ws.files.some((f) => f.path === "agent.py")) throw new Error("agent.py yok.");
   const dir = await mkdtemp(join(tmpdir(), "monx-agent-"));
+  // mkdtemp makes the folder 0700; the container runs as nobody (65534) and must read the mounted files.
+  // Only code goes here: secrets reach the agent over stdin, never as files.
+  await chmod(dir, 0o755);
   for (const f of ws.files) {
     const target = normalize(join(dir, f.path));
     if (!target.startsWith(dir + sep) || f.path.startsWith("_monx")) throw new Error(`Geçersiz dosya yolu: ${f.path}`);
