@@ -26,6 +26,8 @@ export interface AgentSettings {
   sapRead: string[];
   sapActions: string[];
   secrets: string[];
+  /** SAP users whose Onay Kutusu (Fiori > Ajan takibi) gets the agent's SAP action cards; empty: the developer. */
+  approvers: string[];
   trigger: { type: string; schedule?: string; event?: string };
 }
 export interface RunRecord {
@@ -61,6 +63,7 @@ export function agentSettings(ws: Workspace): AgentSettings {
     sapRead: list(perms.sap_read).map((t) => t.toUpperCase()),
     sapActions: list(perms.sap_actions).map((a) => a.toLowerCase()),
     secrets: list(data.secrets).map((s) => (typeof s === "string" ? s : String((s as any)?.name || ""))),
+    approvers: list(data.approvers).map((u) => u.toUpperCase()).slice(0, 10),
     trigger: typeof data.trigger === "object" && data.trigger ? data.trigger : { type: "manual" },
   };
 }

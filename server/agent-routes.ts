@@ -28,7 +28,9 @@ export function runDiagnostics(record: Pick<RunRecord, "status" | "error" | "car
   }
   for (const c of record.cards as any[])
     out.push({ severity: "info", path: "agent.py", line: 1, source: "test",
-      message: `Onay bekleyen SAP içi ajan: ${c?.card?.title || c?.card?.actionId} (Koşular'dan onaylanır)` });
+      message: `Onay bekleyen SAP içi ajan: ${c?.card?.title || c?.card?.actionId} (${c?.inbox?.approvers?.length
+        ? `Onay Kutusu: ${c.inbox.approvers.join(", ")}`
+        : c?.inbox?.error ? `Onay Kutusu'na gitmedi: ${c.inbox.error}; Koşular'dan onaylanır` : "Koşular'dan onaylanır"})` });
   return out;
 }
 
@@ -74,6 +76,20 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
     };
     const startedAt = new Date().toISOString();
     const done = await runAgent(ws, { settings, secrets: given, call, run: { n, mode, user, startedAt } });
+    // every card also goes to the approvers' Onay Kutusu (Fiori > Ajan takibi), where they approve it in SAP
+    for (const [i, c] of (done.cards as any[]).entries()) {
+      if (c?.status !== "approval" || !c.proposalToken) continue;
+      try {
+        const out = await opts.engine("POST", "/v1/code-agent/approvals", {
+          ref: `${ws.id}:${n}:${i}`, agentId: ws.id, agentName: ws.name, card: c.card,
+          proposalToken: c.proposalToken, approvers: settings.approvers, test: mode === "test",
+        }, signal());
+        c.inbox = out.status < 300 ? { runId: out.body?.runId, approvers: out.body?.approvers || [] }
+          : { error: out.body?.message || out.body?.code || `HTTP ${out.status}` };
+      } catch (e: any) {
+        c.inbox = { error: e?.message || String(e) };
+      }
+    }
     const record: RunRecord & { digest: string } = { n, mode, revision: ws.serverRevision || "", startedAt,
       startedBy: user, ...done, digest: filesDigest(ws) };
     await mkdir(runsDir(user, ws.id), { recursive: true });

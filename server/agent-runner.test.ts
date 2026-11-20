@@ -31,6 +31,17 @@ describe("code agent runner", () => {
     expect(() => guard(s, "ai.ask", {}, { tokens: 1000, calls: 0 })).toThrow(/bütçe/);
   });
 
+  it("reads the approvers of the Onay Kutusu and says where a card went", () => {
+    const w = ws("");
+    w.files[1].content = stringify({ name: "deneme", approvers: ["fa-0021", "MCELEN"], permissions: {} });
+    expect(agentSettings(w).approvers).toEqual(["FA-0021", "MCELEN"]);
+    expect(agentSettings(ws("")).approvers).toEqual([]);
+    const card = { status: "approval", card: { title: "Bakım siparişi aç" } };
+    const msg = (c: any) => runDiagnostics({ status: "passed", error: null, logs: [], cards: [c] })[0].message;
+    expect(msg({ ...card, inbox: { approvers: ["FA-0021", "MCELEN"] } })).toContain("Onay Kutusu: FA-0021, MCELEN");
+    expect(msg({ ...card, inbox: { error: "HTTP 503" } })).toContain("Onay Kutusu'na gitmedi: HTTP 503");
+  });
+
   it("isolates the container: no network, read-only, no capabilities, limits", () => {
     const a = dockerArgs("/tmp/x").join(" ");
     for (const flag of ["--network none", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges",
