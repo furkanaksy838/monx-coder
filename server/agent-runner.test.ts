@@ -42,6 +42,15 @@ describe("code agent runner", () => {
     expect(msg({ ...card, inbox: { error: "HTTP 503" } })).toContain("Onay Kutusu'na gitmedi: HTTP 503");
   });
 
+  it("says how many records went to Ajan Takip", () => {
+    const base = { status: "passed" as const, error: null, logs: [], cards: [] };
+    expect(runDiagnostics({ ...base, records: [{}, {}], recordsPosted: { written: 2 } })[0].message)
+      .toBe("2 kayıt Ajan Takip'e yazıldı");
+    expect(runDiagnostics({ ...base, records: [{}], recordsPosted: { error: "HTTP 503" } })[0])
+      .toMatchObject({ severity: "warning", message: "1 kayıt Ajan Takip'e yazılamadı: HTTP 503" });
+    expect(() => guard(agentSettings(ws("")), "record", {}, { tokens: 0, calls: 10_000 })).not.toThrow();
+  });
+
   it("isolates the container: no network, read-only, no capabilities, limits", () => {
     const a = dockerArgs("/tmp/x").join(" ");
     for (const flag of ["--network none", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges",
@@ -70,6 +79,7 @@ describe("code agent runner", () => {
       "        writable = False",
       "    card = monx.agents.call('olur-talebi', IV_TEXT='Merhaba')",
       "    monx.log('satır', len(rows))",
+      "    monx.record('siparis:4500000001', 'skipped', 'Öneri yok', type='NB', plant='1010', info={'Satır': 1})",
       "    return {'rows': rows, 'denied': denied, 'net': net, 'writable': writable, 'card': card['status'],",
       "            'secret': monx.secret('API_KEY')}",
     ].join("\n");
@@ -88,6 +98,8 @@ describe("code agent runner", () => {
       card: "approval", secret: "s3cr3t" });
     expect(asked.map((a) => a[0])).toEqual(["sap.read", "agent.call"]);       // LFA1 never left the runner
     expect(out.cards).toHaveLength(1);
+    expect(out.records).toMatchObject([{ key: "siparis:4500000001", status: "skipped", message: "Öneri yok",
+      type: "NB", plant: "1010", info: { "Satır": 1 } }]);                // kept here, not a brain call
     expect(out.logs).toContain("[monx] satır 1");
 
     const broken = await runAgent(ws("def main():\n    x = 1\n    return 1 / 0\n"), {

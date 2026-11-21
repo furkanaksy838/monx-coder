@@ -18,8 +18,13 @@ export const filesDigest = (ws: Workspace) =>
     .map((f) => [f.path, f.content]))).digest("hex");
 
 /** A traceback line of agent.py as a diagnostic on its line; everything else as a message on agent.py. */
-export function runDiagnostics(record: Pick<RunRecord, "status" | "error" | "cards" | "logs">): Diagnostic[] {
+export function runDiagnostics(record: Pick<RunRecord, "status" | "error" | "cards" | "logs"> &
+  { records?: unknown[]; recordsPosted?: { written?: number; error?: string } }): Diagnostic[] {
   const out: Diagnostic[] = [];
+  if (record.records?.length)
+    out.push({ severity: record.recordsPosted?.error ? "warning" : "info", path: "agent.py", line: 1, source: "test",
+      message: record.recordsPosted?.error ? `${record.records.length} kayıt Ajan Takip'e yazılamadı: ${record.recordsPosted.error}`
+        : `${record.recordsPosted?.written ?? record.records.length} kayıt Ajan Takip'e yazıldı` });
   if (record.error) {
     const lines = [...record.logs.join("\n").matchAll(/File "\/agent\/([^"]+)", line (\d+)/g)];
     const last = lines[lines.length - 1];
@@ -90,8 +95,24 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
         c.inbox = { error: e?.message || String(e) };
       }
     }
-    const record: RunRecord & { digest: string } = { n, mode, revision: ws.serverRevision || "", startedAt,
-      startedBy: user, ...done, digest: filesDigest(ws) };
+    // monx.record(...) of the run goes to the brain: Fiori > Ajan Takip > Kayıtlar
+    let recordsPosted: { written?: number; error?: string } | undefined;
+    if (done.records.length) {
+      try {
+        const t = settings.trigger;
+        const out = await opts.engine("POST", "/v1/code-agent/records", {
+          agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`, test: mode === "test",
+          trigger: t.type === "schedule" || t.schedule ? `Zamanlanmış ${t.schedule || ""}`.trim() : t.type === "event" ? `Olay ${t.event || ""}`.trim() : "Elle",
+          records: done.records,
+        }, signal());
+        recordsPosted = out.status < 300 ? { written: Number(out.body?.written) || 0 }
+          : { error: out.body?.message || out.body?.code || `HTTP ${out.status}` };
+      } catch (e: any) {
+        recordsPosted = { error: e?.message || String(e) };
+      }
+    }
+    const record: RunRecord & { digest: string; recordsPosted?: typeof recordsPosted } = { n, mode,
+      revision: ws.serverRevision || "", startedAt, startedBy: user, ...done, recordsPosted, digest: filesDigest(ws) };
     await mkdir(runsDir(user, ws.id), { recursive: true });
     await writeFile(resolve(runsDir(user, ws.id), `${n}.json`), JSON.stringify(record));
     return record;

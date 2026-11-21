@@ -18,6 +18,8 @@ const MARK = "\u001emonx ";
 const MAX_LOG_LINES = 400;
 const MAX_FILES_BYTES = 2_000_000;
 const MAX_CALLS = 200;
+/** monx.record(...) per run: kept here and posted to the brain at the end (Fiori > Ajan Takip > Kayıtlar). */
+export const MAX_RECORDS = 1000;
 
 export type AgentCall = (op: string, args: any) => Promise<any>;
 export interface AgentSettings {
@@ -42,6 +44,8 @@ export interface RunRecord {
   result: unknown;
   error: string | null;
   cards: unknown[];
+  /** monx.record(...) of the run, in call order (the brain keeps the last one per key) */
+  records: unknown[];
   calls: { op: string; ok: boolean; ms: number; detail?: string }[];
 }
 
@@ -70,6 +74,7 @@ export function agentSettings(ws: Workspace): AgentSettings {
 
 /** The checks between the code and the brain: what monx.agent.yaml allows, and the budget of the run. */
 export function guard(settings: AgentSettings, op: string, args: any, spent: { tokens: number; calls: number }) {
+  if (op === "record") return;                       // local: counted against MAX_RECORDS by the runner
   if (++spent.calls > MAX_CALLS) throw new Error(`Bir koşuda en fazla ${MAX_CALLS} monX çağrısı yapılabilir.`);
   if (op === "sap.read") {
     const table = String(args?.table || "").toUpperCase();
@@ -148,6 +153,14 @@ class _Agents:
 sap, ai, agents = _Sap(), _Ai(), _Agents()
 
 
+def record(key, status, message="", label=None, type="", plant="", info=None, note=None):
+    """Ajan Takip'e bir kayıt yazar: bu koşuda bir nesneyle (sipariş, bildirim ...) ne yapıldığı.
+    status: "updated", "created", "skipped", "error" ya da "already_done". key: "siparis:000400000150" gibi tekil anahtar.
+    Aynı anahtarın sonraki kaydı öncekinin yerine geçer. info: ek alanlar (sözlük), note: ajanın notu."""
+    _rpc("record", key=str(key), status=str(status), message=str(message or ""), label=label, type=str(type or ""),
+         plant=str(plant or ""), info=info or {}, note=note)
+
+
 def log(*parts):
     """Koşu günlüğüne bir satır yazar (print de yazar)."""
     _rpc("log", text=" ".join(str(p) for p in parts))
@@ -221,6 +234,7 @@ export async function runAgent(ws: Workspace, opts: {
   const started = Date.now();
   const logs: string[] = [];
   const cards: unknown[] = [];
+  const records: unknown[] = [];
   const calls: RunRecord["calls"] = [];
   const spent = { tokens: 0, calls: 0 };
   let result: unknown = null;
@@ -265,6 +279,16 @@ export async function runAgent(ws: Workspace, opts: {
             try {
               guard(opts.settings, msg.op, msg.args, spent);
               let out: any = null;
+              if (msg.op === "record") {
+                if (records.length >= MAX_RECORDS) throw new Error(`Bir koşuda en fazla ${MAX_RECORDS} kayıt yazılabilir.`);
+                const a = msg.args || {};
+                records.push({ key: String(a.key ?? ""), status: String(a.status ?? ""), message: String(a.message ?? ""),
+                  label: a.label == null ? undefined : String(a.label), type: String(a.type ?? ""),
+                  plant: String(a.plant ?? ""), info: a.info && typeof a.info === "object" ? a.info : {},
+                  note: a.note == null ? undefined : String(a.note), processedAt: new Date().toISOString() });
+                reply(msg.id, { ok: true, result: null });
+                return;
+              }
               if (msg.op === "log") note(`[monx] ${String(msg.args?.text ?? "")}`);
               else if (msg.op === "result") result = msg.args?.value ?? null;
               else {
@@ -293,7 +317,7 @@ export async function runAgent(ws: Workspace, opts: {
         if (timedOut) error = `Süre doldu (${opts.settings.timeoutS} sn).`;
         else if (code !== 0 && !error) error = logs.filter((l) => !l.startsWith("[monx]")).slice(-6).join("\n") || `Çıkış kodu ${code}`;
         done({ status: timedOut ? "timeout" : code === 0 && !error ? "passed" : "failed", durationMs: Date.now() - started,
-          logs, result, error, cards, calls });
+          logs, result, error, cards, records, calls });
       });
     });
   } finally {
