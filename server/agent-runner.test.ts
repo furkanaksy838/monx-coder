@@ -24,7 +24,8 @@ describe("code agent runner", () => {
   it("allows only what monx.agent.yaml lists, within the budget", () => {
     const s = agentSettings(ws(""));
     const spent = { tokens: 0, calls: 0 };
-    expect(() => guard(s, "sap.read", { table: "ekko" }, spent)).not.toThrow();
+    expect(() => guard(s, "sap.read", { table: "ekko", maxRows: 100 }, spent)).not.toThrow();
+    expect(() => guard(s, "sap.read", { table: "ekko", maxRows: 200 }, spent)).toThrow(/1 ile 100/);
     expect(() => guard(s, "sap.read", { table: "LFA1" }, spent)).toThrow(/sap_read/);
     expect(() => guard(s, "agent.call", { id: "izin-talebi" }, spent)).toThrow(/sap_actions/);
     expect(() => guard(s, "shell", {}, spent)).toThrow(/Bilinmeyen/);
@@ -40,6 +41,14 @@ describe("code agent runner", () => {
     const msg = (c: any) => runDiagnostics({ status: "passed", error: null, logs: [], cards: [c] })[0].message;
     expect(msg({ ...card, inbox: { approvers: ["FA-0021", "MCELEN"] } })).toContain("Onay Kutusu: FA-0021, MCELEN");
     expect(msg({ ...card, inbox: { error: "HTTP 503" } })).toContain("Onay Kutusu'na gitmedi: HTTP 503");
+  });
+
+  it("points an SDK error at the call in agent.py, not inside the SDK", () => {
+    const logs = ['Traceback (most recent call last):', '  File "/agent/_monx/main.py", line 12, in <module>',
+      '  File "/agent/agent.py", line 36, in acik_bildirimler', '  File "/agent/_monx/monx.py", line 23, in _rpc',
+      'monx.MonxError: agent read: maxrows 1 to 100.'];
+    const d = runDiagnostics({ status: "failed", error: logs.join("\n"), logs, cards: [] })[0];
+    expect(d).toMatchObject({ path: "agent.py", line: 36, message: "monx.MonxError: agent read: maxrows 1 to 100." });
   });
 
   it("says how many records went to Ajan Takip", () => {

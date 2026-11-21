@@ -20,6 +20,8 @@ const MAX_FILES_BYTES = 2_000_000;
 const MAX_CALLS = 200;
 /** monx.record(...) per run: kept here and posted to the brain at the end (Fiori > Ajan Takip > Kayıtlar). */
 export const MAX_RECORDS = 1000;
+/** SAP's agent read answers at most this many rows per call (YMINRA_DATA_HANDLER, agent_read). */
+export const MAX_READ_ROWS = 100;
 
 export type AgentCall = (op: string, args: any) => Promise<any>;
 export interface AgentSettings {
@@ -80,6 +82,9 @@ export function guard(settings: AgentSettings, op: string, args: any, spent: { t
     const table = String(args?.table || "").toUpperCase();
     if (!settings.sapRead.includes(table) && !settings.sapRead.includes("*"))
       throw new Error(`${table} tablosu monx.agent.yaml permissions.sap_read listesinde yok.`);
+    const rows = Number(args?.maxRows);
+    if (!Number.isInteger(rows) || rows < 1 || rows > MAX_READ_ROWS)
+      throw new Error(`monx.sap.read: max_rows 1 ile ${MAX_READ_ROWS} arasında olmalı (${args?.maxRows} verildi).`);
   } else if (op === "agent.call") {
     const id = String(args?.id || "").toLowerCase();
     if (!settings.sapActions.includes(id))
@@ -133,7 +138,8 @@ def _filters(filters):
 
 class _Sap:
     def read(self, table, fields, filters=None, max_rows=100):
-        """SAP'den okur (geliştiricinin oturumu, veri kuralları). filters: [("BSART", "=", "NB"), ("EKORG", "in", ["1010"])]"""
+        """SAP'den okur (geliştiricinin oturumu, veri kuralları). filters: [("BSART", "=", "NB"), ("EKORG", "in", ["1010"])]
+        max_rows: 1-100 (SAP bir okumada en fazla 100 satır verir; daha fazlası için filtreyle bölün)."""
         return _rpc("sap.read", table=table, fields=list(fields), filters=_filters(filters), maxRows=int(max_rows))["rows"]
 
 

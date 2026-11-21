@@ -26,7 +26,10 @@ export function runDiagnostics(record: Pick<RunRecord, "status" | "error" | "car
       message: record.recordsPosted?.error ? `${record.records.length} kayıt Ajan Takip'e yazılamadı: ${record.recordsPosted.error}`
         : `${record.recordsPosted?.written ?? record.records.length} kayıt Ajan Takip'e yazıldı` });
   if (record.error) {
-    const lines = [...record.logs.join("\n").matchAll(/File "\/agent\/([^"]+)", line (\d+)/g)];
+    // the deepest frame in the developer's files: a MonxError is raised inside the SDK (_monx/monx.py), but the
+    // line to fix is the call in agent.py
+    const lines = [...record.logs.join("\n").matchAll(/File "\/agent\/([^"]+)", line (\d+)/g)]
+      .filter((m) => !m[1].startsWith("_monx/"));
     const last = lines[lines.length - 1];
     out.push({ severity: "error", path: last ? last[1] : "agent.py", line: last ? Number(last[2]) : 1, source: "test",
       message: record.error.split("\n").slice(-1)[0].slice(0, 500) });
