@@ -32,6 +32,8 @@ export interface AgentSettings {
   secrets: string[];
   /** SAP users whose Onay Kutusu (Fiori > Ajan takibi) gets the agent's SAP action cards; empty: the developer. */
   approvers: string[];
+  /** monx.agent.yaml description (Ajan Takip > Tanım ve onay kuralları) */
+  description: string;
   trigger: { type: string; schedule?: string; event?: string };
 }
 export interface RunRecord {
@@ -70,6 +72,7 @@ export function agentSettings(ws: Workspace): AgentSettings {
     sapActions: list(perms.sap_actions).map((a) => a.toLowerCase()),
     secrets: list(data.secrets).map((s) => (typeof s === "string" ? s : String((s as any)?.name || ""))),
     approvers: list(data.approvers).map((u) => u.toUpperCase()).slice(0, 10),
+    description: typeof data.description === "string" ? data.description.slice(0, 2000) : "",
     trigger: typeof data.trigger === "object" && data.trigger ? data.trigger : { type: "manual" },
   };
 }

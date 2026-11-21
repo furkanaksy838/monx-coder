@@ -34,8 +34,9 @@ describe("code agent runner", () => {
 
   it("reads the approvers of the Onay Kutusu and says where a card went", () => {
     const w = ws("");
-    w.files[1].content = stringify({ name: "deneme", approvers: ["fa-0021", "MCELEN"], permissions: {} });
+    w.files[1].content = stringify({ name: "deneme", description: "Bildirimlerden sipariş", approvers: ["fa-0021", "MCELEN"], permissions: {} });
     expect(agentSettings(w).approvers).toEqual(["FA-0021", "MCELEN"]);
+    expect(agentSettings(w).description).toBe("Bildirimlerden sipariş");
     expect(agentSettings(ws("")).approvers).toEqual([]);
     const card = { status: "approval", card: { title: "Bakım siparişi aç" } };
     const msg = (c: any) => runDiagnostics({ status: "passed", error: null, logs: [], cards: [c] })[0].message;

@@ -98,14 +98,21 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
         c.inbox = { error: e?.message || String(e) };
       }
     }
+    const t = settings.trigger;
+    const trigger = t.type === "schedule" || t.schedule ? `Zamanlanmış ${t.schedule || ""}`.trim()
+      : t.type === "event" ? `Olay ${t.event || ""}`.trim() : "Elle";
+    // the agent's definition (monx.agent.yaml) for Ajan Takip > Tanım ve onay kuralları; a failure never fails the run
+    await opts.engine("POST", "/v1/code-agent/definition", {
+      agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`,
+      definition: { description: settings.description, trigger, approvers: settings.approvers,
+        sapActions: settings.sapActions, sapRead: settings.sapRead },
+    }, signal()).catch(() => undefined);
     // monx.record(...) of the run goes to the brain: Fiori > Ajan Takip > Kayıtlar
     let recordsPosted: { written?: number; error?: string } | undefined;
     if (done.records.length) {
       try {
-        const t = settings.trigger;
         const out = await opts.engine("POST", "/v1/code-agent/records", {
-          agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`, test: mode === "test",
-          trigger: t.type === "schedule" || t.schedule ? `Zamanlanmış ${t.schedule || ""}`.trim() : t.type === "event" ? `Olay ${t.event || ""}`.trim() : "Elle",
+          agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`, test: mode === "test", trigger,
           records: done.records,
         }, signal());
         recordsPosted = out.status < 300 ? { written: Number(out.body?.written) || 0 }
