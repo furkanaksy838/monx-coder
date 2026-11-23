@@ -41,7 +41,7 @@ import {
 import { useConnections } from "./use-connections";
 import { ActionCardDialog, SapAgentsPanel } from "./SapAgents";
 import { SapRepositorySearch } from "./SapRepositorySearch";
-import { DdicView, InfoView, ShlpView, newDdicDefinition, type DdicDefinition, type DdicServices, type SearchHelpDefinition, type InfoDefinition } from "./DdicView";
+import { DdicView, InfoView, ShlpView, type DdicDefinition, type DdicServices, type SearchHelpDefinition, type InfoDefinition } from "./DdicView";
 
 const modes: { id: WorkspaceMode; label: string; icon: string }[] = [
   { id: "sap", label: "SAP Gezgini", icon: "database" },
@@ -694,42 +694,6 @@ export function MonxDeveloper({
       `${definition.name} ${kindText(definition.kind)}'ini sil. Paket ${packageName}, transport ${transport}. ` +
         "Hiçbir yerde kullanılmıyor. Sadece silme taslağı hazırla; ardından aynı adla yeni tipiyle yeniden oluşturacağım.",
     );
-  }
-  /** SE11's Create button: opens an empty screen unless the object already exists. */
-  const [newKind, setNewKind] = useState<"DTEL" | "DOMA">("DTEL");
-  const [newName, setNewName] = useState("");
-  async function startCreate() {
-    const name = newName.trim().toUpperCase();
-    if (!/^(?:\/[A-Z0-9_]{1,10}\/|[ZY])[A-Z0-9_]{1,29}$/.test(name))
-      return setNotice("Ad Z ya da Y ile (veya müşteri ad alanıyla) başlamalı ve en fazla 30 karakter olmalı.");
-    try {
-      const existing = await findExact(name, newKind === "DTEL" ? "DTEL/DE" : "DOMA/DD");
-      if (existing && services.openSapObject) {
-        replaceWorkspace(parseWorkspace(await services.openSapObject(existing.uri, AbortSignal.timeout(30000))));
-        setNotice(`${name} zaten var; görüntüleme ekranında açıldı.`);
-        return;
-      }
-    } catch (e) {
-      return setNotice(errorText(e));
-    }
-    const definition = newDdicDefinition(newKind, name);
-    replaceWorkspace(
-      parseWorkspace({
-        schemaVersion: 1,
-        id: crypto.randomUUID(),
-        name,
-        mode: "sap",
-        files: [
-          { path: `${name.replace(/[^A-Za-z0-9_]/g, "_")}.json`, content: "{}", language: "json" },
-          {
-            path: "sap-object.json",
-            language: "json",
-            content: JSON.stringify({ name, type: definition.type, packageName: "", ddic: definition, sourceAccess: "new" }, null, 2),
-          },
-        ],
-      }),
-    );
-    setNewName("");
   }
   function saveDdic(definition: DdicDefinition, json: string, summary: string) {
     const current = wsRef.current;
@@ -1632,35 +1596,6 @@ export function MonxDeveloper({
                 onOpen={(next) => replaceWorkspace(next)}
                 compact
               />
-              <form
-                className="ddic-create"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void startCreate();
-                }}
-              >
-                <span className="meta-label">SE11 · Yeni sözlük nesnesi</span>
-                <div className="ddic-create-row">
-                  <select
-                    aria-label="Nesne türü"
-                    value={newKind}
-                    onChange={(e) => setNewKind(e.target.value as "DTEL" | "DOMA")}
-                  >
-                    <option value="DTEL">Data Element</option>
-                    <option value="DOMA">Domain</option>
-                  </select>
-                  <input
-                    aria-label="Yeni nesne adı"
-                    placeholder="Z… adı"
-                    value={newName}
-                    maxLength={30}
-                    onChange={(e) => setNewName(e.target.value.toUpperCase())}
-                  />
-                  <Button design="Transparent" icon="add" type="Submit" disabled={!newName.trim() || !onAskAssistant}>
-                    Create
-                  </Button>
-                </div>
-              </form>
               {recentSap.length > 0 && (
                 <div className="sap-drafts">
                   <span className="meta-label">Açtığım nesneler</span>
@@ -1913,7 +1848,6 @@ export function MonxDeveloper({
                     icon="activate"
                     onClick={activateProgram}
                     disabled={!!busy}
-                    tooltip="Aktive et (Ctrl+F3) · sözdizimi kontrolünden sonra aktive eder"
                   >
                     Aktive et
                   </Button>

@@ -180,15 +180,6 @@ export function SapRepositorySearch({
           Ara
         </Button>
       </form>
-      {!fixedType && (
-        <button
-          className="text-action"
-          disabled={!services.searchSapObjects || !!busy}
-          onClick={() => search("Z*", "PROG/P")}
-        >
-          Z programlarını listele
-        </button>
-      )}
       {busy && (
         <div className="sap-search-busy" role="status">
           <span className="spinner" />

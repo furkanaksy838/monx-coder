@@ -267,8 +267,8 @@ class MonxWidget extends ReactWidget {
   @postConstruct()
   protected initialize(): void {
     this.id = MonxWidget.ID;
-    this.title.label = "monX Developer · Theia";
-    this.title.caption = "Fiori çalışma alanı · Eclipse Theia 1.76";
+    this.title.label = "monX Developer";
+    this.title.caption = "Fiori çalışma alanı";
     this.title.closable = false;
     this.addClass("monx-theia-host");
     // Theia, SAP UI5 and monX styles together; the user's choice from the chat panel's theme menu

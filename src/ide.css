@@ -956,32 +956,6 @@ select.gui-input.editable {
   padding: 0 2px;
 }
 
-/* SE11 Create entry in the SAP explorer */
-.ddic-create {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--mx-bd-eaecee);
-}
-.ddic-create-row {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-.ddic-create-row select,
-.ddic-create-row input {
-  height: 30px;
-  border: 1px solid var(--mx-bd-bcc3ca);
-  border-radius: 6px;
-  padding: 0 6px;
-  font-size: 13px;
-  min-width: 0;
-}
-.ddic-create-row input {
-  flex: 1;
-}
-
 /* Open editors (VS Code style): close on ×, middle-click; ● marks unsaved */
 .editor-tab .tab-close {
   display: grid;

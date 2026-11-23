@@ -45,7 +45,7 @@
     "target": "browser",
     "frontend": {
       "config": {
-        "applicationName": "monX Developer · Theia",
+        "applicationName": "monX Developer",
         "defaultTheme": "light",
         "preferences": {
           "workbench.colorTheme": "Default Light Modern",
