@@ -279,6 +279,8 @@ export interface DeveloperProps {
   modelName?: string;
   storageScope?: string;
   onWorkspaceChange?: (workspace: Workspace) => void;
+  /** The file shown in the editor changed (tab, file tree, navigation): the chat's "this file". */
+  onActiveFileChange?: (path: string) => void;
   onBackToDesigner?: () => void;
   /** Theia supplies its existing Monaco editor through this slot to avoid a second Monaco runtime. */
   renderEditor?: (props: EditorSlotProps) => ReactNode;

@@ -189,6 +189,9 @@ function Workbench({
           void chat.sendRequest(session.id, { text });
         }}
         onWorkspaceChange={(workspace) => context.setWorkspace(workspace)}
+        onActiveFileChange={(path) => {
+          if (context.active?.path !== path) context.active = { path, line: 1, selection: "" };
+        }}
         renderEditor={(props) => (
           <TheiaCodeSlot {...props} provider={provider} resources={resources} />
         )}

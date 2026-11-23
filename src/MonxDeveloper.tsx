@@ -87,6 +87,7 @@ export function MonxDeveloper({
   backendKind = "monx",
   modelName,
   onWorkspaceChange,
+  onActiveFileChange,
   onBackToDesigner,
   renderEditor,
   renderDiffEditor,
@@ -419,6 +420,10 @@ export function MonxDeveloper({
   useEffect(() => {
     onWorkspaceChange?.(workspace);
   }, [workspace, onWorkspaceChange]);
+  // The chat's "this file" follows the open tab, not only the last editor clicked into
+  useEffect(() => {
+    if (source?.path) onActiveFileChange?.(source.path);
+  }, [workspace.id, source?.path, onActiveFileChange]);
   useEffect(() => {
     if (services.listWorkspaces)
       void services
