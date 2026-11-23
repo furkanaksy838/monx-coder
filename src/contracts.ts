@@ -128,6 +128,8 @@ export interface CodeProposal {
   changes: FileChange[];
   /** Open this workspace first and review the changes there (an SAP draft never lands in an agent or app). */
   workspace?: Workspace;
+  /** The open tab the changes are for (the workspace the chat saw); reviewed there even if another tab is active. */
+  targetId?: string;
 }
 export interface TestResult {
   runId: string;
@@ -292,6 +294,21 @@ export interface DeveloperProps {
   incomingDeletion?: SapApproval & { id: string };
   /** An SAP içi ajan the chat prepared and that needs approval: shown as a card, run on Onayla. */
   incomingAction?: SapActionCard;
+  /** An SAP içi ajan registration the chat proposed: the SAP içi ajanlar form opens filled in; the developer saves. */
+  incomingRegistration?: SapActionRegistration;
+}
+/** A method to register as an SAP içi ajan (YMONX_ACTION), proposed by the chat (sap_action_propose_registration). */
+export interface SapActionRegistration {
+  /** Event id: a new proposal opens the form again. */
+  key: string;
+  id: string;
+  title: string;
+  descr: string;
+  whenText: string;
+  className: string;
+  methodName: string;
+  needsApproval: boolean;
+  params: Record<string, { text: string; mode: "ai" | "fixed"; value: string }>;
 }
 /** Request (transport) of an object: local, locked in an open request, or to be chosen. */
 export interface TransportInfo {

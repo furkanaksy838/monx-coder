@@ -4,6 +4,7 @@ import { applyProposal, parseWorkspace } from "../../../../../src/domain";
 import type {
   CodeProposal,
   SapActionCard,
+  SapActionRegistration,
   SapApproval,
   Workspace,
 } from "../../../../../src/contracts";
@@ -21,6 +22,8 @@ export class MonxCodeContext {
   /** Attached files by name until the message is sent: base64 content. */
   readonly files = new Map<string, string>();
   workspace: Workspace | undefined;
+  /** The file and selection the developer works on (the focused Monaco editor); sent with every chat message. */
+  active: { path: string; line: number; selection: string } | undefined;
   /** What the model was last shown; proposals are diffed against it. */
   promptSnapshot: Workspace | undefined;
   /** Theia chat session id → monX brain conversation id, so a reopened chat continues there. */
@@ -33,6 +36,28 @@ export class MonxCodeContext {
   readonly onDeletion = this.deletions.event;
   private readonly actions = new Emitter<SapActionCard>();
   readonly onAction = this.actions.event;
+  private readonly registrations = new Emitter<SapActionRegistration>();
+  readonly onRegistration = this.registrations.event;
+  /** An SAP içi ajan registration from the chat: the SAP içi ajanlar form opens filled in; nothing is saved here. */
+  proposeRegistration(registration: Omit<SapActionRegistration, "key">): void {
+    this.registrations.fire({ ...registration, key: crypto.randomUUID() });
+  }
+  /** New content for files of the workspace the chat saw (chat: coder_propose_files), shown as a diff to apply in
+   *  that workspace's tab. base: the workspace as it was sent with the message. */
+  proposeFiles(summary: string, files: { path: string; content: string }[], base = this.workspace): void {
+    if (!base) throw new Error("Önce bir çalışma alanı açın.");
+    const proposal: CodeProposal = {
+      id: crypto.randomUUID(),
+      summary: summary || "monX beyin önerisi",
+      targetId: base.id,
+      changes: files.map((f) => {
+        const current = base.files.find((x) => x.path === f.path);
+        return { path: f.path, before: current?.content ?? null, after: f.content, language: current?.language ?? languageOf(f.path) };
+      }),
+    };
+    applyProposal(base, proposal); // Validate paths, full before content and limits; never apply here.
+    this.proposals.fire(structuredClone(proposal));
+  }
   /** An SAP içi ajan the chat prepared: the card opens over the editor and runs only on Onayla. */
   proposeSapAction(card: Omit<SapActionCard, "id">): void {
     this.actions.fire({ ...card, id: crypto.randomUUID() });
@@ -98,4 +123,11 @@ export class MonxCodeContext {
       ],
     });
   }
+}
+
+/** Language of a new file from its extension. */
+function languageOf(path: string): Workspace["files"][number]["language"] {
+  const ext = path.split(".").pop()?.toLowerCase() || "";
+  return ({ py: "python", yaml: "yaml", yml: "yaml", json: "json", md: "markdown", js: "javascript",
+    ts: "typescript", xml: "xml", abap: "abap" } as const)[ext as "py"] ?? "plaintext";
 }

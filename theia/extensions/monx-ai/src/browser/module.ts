@@ -15,6 +15,7 @@ import {
 import type { MutableChatRequestModel } from "@theia/ai-chat";
 import {DefaultChatAgentId,FallbackChatAgentId} from '@theia/ai-chat';
 import { MONX_FILE_VARIABLE, MonxCodeContext } from "monx-ai/lib/browser/bridge";
+import type { Workspace } from "../../../../../src/contracts";
 
 /** Attached files show as chips in the chat input; their content stays in MonxCodeContext.files. */
 @injectable()
@@ -101,6 +102,8 @@ class MinraAgent implements ChatAgent {
         .replace(/^@[^\s]+\s*/, "")
         .replace(/#(?:imageContext|monxFile)\S*/g, "")
         .trim();
+      // the workspace this message is about: a file proposal in the answer is diffed against it
+      const sentWorkspace = this.context.workspace ? structuredClone(this.context.workspace) : undefined;
       const { ids: attachments, names } = await this.attachments(request);
       // The files go with this message: shown in its answer, no longer waiting in the input for the next one
       (request.session as any).context?.clear?.();
@@ -117,6 +120,8 @@ class MinraAgent implements ChatAgent {
           conversationId: this.context.conversations.get(request.session.id),
           folderId: this.context.folders.get(request.session.id),
           attachments,
+          // the open workspace (files, active file, selection): "bu dosya", "burası" mean these
+          context: this.workspaceContext(sentWorkspace),
         }),
       });
       const body = await response.json();
@@ -127,6 +132,30 @@ class MinraAgent implements ChatAgent {
         .map((tool: any) => `${tool.tool}${tool.ok === false ? " (hata)" : ""}`);
       let note = "";
       for (const draft of Array.isArray(body.proposals) ? body.proposals : []) {
+        if (draft?.kind === "workspace_files" && Array.isArray(draft.files)) {
+          // files of the open workspace: a diff to review and apply; nothing is published or written to SAP
+          try {
+            this.context.proposeFiles(String(draft.summary || ""), draft.files
+              .filter((f: any) => typeof f?.path === "string" && typeof f?.content === "string")
+              .map((f: any) => ({ path: f.path, content: f.content })), sentWorkspace);
+            note += `\n\n> Değişiklik **Değişiklikler** alanında (${draft.files.map((f: any) => `\`${f.path}\``).join(", ")}). ` +
+              "İnceleyip *Çalışma kopyasına uygula* deyin.";
+          } catch (e) {
+            note += `\n\n> Değişiklik gösterilemedi: ${e instanceof Error ? e.message : e}`;
+          }
+          continue;
+        }
+        if (draft?.kind === "sap_action_registration" && draft.registration) {
+          // the SAP içi ajanlar form opens filled in; the developer saves it once the class exists in SAP
+          const r = draft.registration;
+          this.context.proposeRegistration({
+            id: String(r.id), title: String(r.title), descr: String(r.descr || ""), whenText: String(r.whenText || ""),
+            className: String(r.className), methodName: String(r.methodName), needsApproval: r.needsApproval !== false,
+            params: r.params && typeof r.params === "object" ? r.params : {},
+          });
+          note += `\n\n> **${String(r.title)}** için SAP içi ajan formu açıldı. Sınıf SAP'de aktif olunca **SAP'ye kaydet** deyin.`;
+          continue;
+        }
         if (draft?.kind === "sap_action" && draft.card) {
           // An SAP içi ajan that needs approval: nothing ran; the card opens and runs only on Onayla
           this.context.proposeSapAction({ token: String(draft.token), sha256: String(draft.sha256), card: draft.card });
@@ -212,6 +241,20 @@ class MinraAgent implements ChatAgent {
       if (!item.image) this.context.files.delete(item.name);
     }
     return { ids, names: items.map((i) => i.name) };
+  }
+  /** The open workspace for the brain: its text files, the active file and the selection (at most ~300 000 characters). */
+  private workspaceContext(ws: Workspace | undefined): Record<string, unknown> | undefined {
+    if (!ws) return undefined;
+    let total = 0;
+    const files: { path: string; content: string }[] = [];
+    for (const f of ws.files) {
+      if (typeof f.content !== "string" || total + f.content.length > 300_000) continue;
+      total += f.content.length;
+      files.push({ path: f.path, content: f.content });
+    }
+    const a = this.context.active;
+    const active = a && ws.files.some((f) => f.path === a.path) ? a : undefined;
+    return { workspace: { name: ws.name, mode: ws.mode, files, ...(active ? { active } : {}) } };
   }
   /** The monX brain reads the program from SAP itself; it only needs to know which one is open. */
   private withObject(text: string): string {

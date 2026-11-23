@@ -90,10 +90,18 @@ function Workbench({
   const [error, setError] = useState("");
   const [proposal, setProposal] =
     useState<import("../../../../src/contracts").CodeProposal>();
+  // one chat answer can hold several proposals (an ABAP class, then agent.py): each reaches MonxDeveloper in
+  // its own render, in order, so none is lost to batched state updates
+  const [proposalQueue, setProposalQueue] = useState<import("../../../../src/contracts").CodeProposal[]>([]);
   useEffect(() => {
-    const listener = context.onProposal(setProposal);
+    const listener = context.onProposal((p) => setProposalQueue((q) => [...q, p]));
     return () => listener.dispose();
   }, [context]);
+  useEffect(() => {
+    if (!proposalQueue.length) return;
+    setProposal(proposalQueue[0]);
+    setProposalQueue((q) => q.slice(1));
+  }, [proposalQueue]);
   const [deletion, setDeletion] =
     useState<import("../../../../src/contracts").SapApproval & { id: string }>();
   useEffect(() => {
@@ -106,6 +114,13 @@ function Workbench({
     const listener = context.onAction(setAction);
     return () => listener.dispose();
   }, [context]);
+  const [registration, setRegistration] =
+    useState<import("../../../../src/contracts").SapActionRegistration>();
+  useEffect(() => {
+    const listener = context.onRegistration(setRegistration);
+    return () => listener.dispose();
+  }, [context]);
+  useEffect(() => trackActiveFile(context), [context]);
   useEffect(() => {
     const controller = new AbortController();
     void fetch("/api/monx/status", { signal: controller.signal })
@@ -165,6 +180,7 @@ function Workbench({
         incomingProposal={proposal}
         incomingDeletion={deletion}
         incomingAction={action}
+        incomingRegistration={registration}
         onAskAssistant={(text) => {
           // Only reached from an explicit user action (Save on the SE11 screen).
           const session =
@@ -182,6 +198,31 @@ function Workbench({
       />
     </ThemeProvider>
   );
+}
+/**
+ * The file and selection the developer works on, for the chat: the last focused workspace editor
+ * (monx://buffers/edit-N/<path>, editor-slots). Diff and other editors are ignored.
+ */
+function trackActiveFile(context: MonxCodeContext): () => void {
+  const listeners: monaco.IDisposable[] = [];
+  const watch = (editor: monaco.editor.ICodeEditor) => {
+    const update = () => {
+      const model = editor.getModel();
+      const m = model && /^monx:\/\/buffers\/edit-\d+\/(.+)$/.exec(decodeURIComponent(model.uri.toString()));
+      if (!model || !m) return;
+      const sel = editor.getSelection();
+      context.active = {
+        path: m[1],
+        line: sel?.positionLineNumber ?? 1,
+        selection: sel && !sel.isEmpty() ? model.getValueInRange(sel).slice(0, 4000) : "",
+      };
+    };
+    listeners.push(editor.onDidFocusEditorText(update),
+      editor.onDidChangeCursorSelection(() => { if (editor.hasTextFocus()) update(); }));
+  };
+  monaco.editor.getEditors().forEach(watch);
+  listeners.push(monaco.editor.onDidCreateEditor(watch));
+  return () => listeners.forEach((l) => l.dispose());
 }
 /**
  * On some machines Chrome's EditContext text input (Monaco's default) drops the space key in every

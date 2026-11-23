@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
-import type { DeveloperServices, SapActionCard } from "./contracts";
+import type { DeveloperServices, SapActionCard, SapActionRegistration } from "./contracts";
 
 /**
  * SAP içi ajanlar: methods of classes that implement YIF_MONX_ACTION, registered in SAP (YMONX_ACTION) with the
@@ -45,8 +45,19 @@ export function sigLabel(s: Sig): string {
   return s.elementary === false ? `${KIND[s.abapType || ""] || "grup"} · ${s.type}` : s.type;
 }
 
-export function SapAgentsPanel({ engine }: { engine: Engine }) {
+/** The chat proposal the developer already saved or cancelled: the panel does not reopen it when it mounts again. */
+let closedProposal = "";
+
+export function SapAgentsPanel({ engine, proposed }: { engine: Engine; proposed?: SapActionRegistration }) {
   const [rows, setRows] = useState<SapAgent[] | null>(null);
+  /** The chat's proposal (sap_action_propose_registration): a new-agent form filled in; saved only by the developer. */
+  const [fromChat, setFromChat] = useState<SapAgent | null>(null);
+  useEffect(() => {
+    if (!proposed || proposed.key === closedProposal) return;
+    const { key: _event, ...r } = proposed;
+    setFromChat({ ...EMPTY, ...r, params: { ...r.params } });
+    setEditing(null);
+  }, [proposed]);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState("");
@@ -91,6 +102,14 @@ export function SapAgentsPanel({ engine }: { engine: Engine }) {
         kullanılacağı, rol kısıtı, bağlı SAP metodu, parametreler) görür ve düzenleyebilirsiniz.
       </p>
       {error && <p className="form-error" role="alert">{error}</p>}
+      {fromChat && (
+        <div className="sap-agent-proposed">
+          <p className="panel-hint"><Icon name="lightbulb" /> Sohbetin önerisi: <strong>{fromChat.className}=&gt;{fromChat.methodName}</strong>.
+            Sınıf SAP'de aktif olduktan sonra <em>Parametreleri getir</em> ile kontrol edip <em>SAP'ye kaydet</em> deyin.</p>
+          <AgentForm key={proposed?.key} engine={engine} initial={fromChat} isNew
+            onDone={(saved) => { closedProposal = proposed?.key || ""; setFromChat(null); if (saved) void load(); }} />
+        </div>
+      )}
       {editing && !editing.id && (
         <AgentForm engine={engine} initial={editing} isNew onDone={(saved) => { setEditing(null); if (saved) void load(); }} />
       )}

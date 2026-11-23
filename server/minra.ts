@@ -321,10 +321,13 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     /** The user's chat folders (history filter). */
     folders: (signal: AbortSignal) => call("/v1/folders", signal),
     /** model: the user's own model (catalog id, from the model menu); none = the portal's active model. */
-    async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown; folderId?: unknown },
-      signal: AbortSignal, model?: string) {
+    async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown; folderId?: unknown;
+      context?: unknown }, signal: AbortSignal, model?: string) {
       if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000)
         throw new MinraError("Mesaj 1-4000 karakter olmalı.", 400);
+      // the open workspace (files, active file, selection); the brain cuts what is too long for the model
+      const context = input.context && typeof input.context === "object" && !Array.isArray(input.context)
+        && JSON.stringify(input.context).length <= 400_000 ? input.context : undefined;
       const conversation =
         typeof input.conversationId === "string" && CONVERSATION.test(input.conversationId)
           ? input.conversationId
@@ -343,6 +346,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
           : {}),
         ...(attachments.length ? { attachments } : {}),
         ...(model ? { model } : {}),
+        ...(context ? { context } : {}),
       });
     },
     /** A file or image for the next message (the monX brain keeps it 24 h); returns its attachment id. */

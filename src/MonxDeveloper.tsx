@@ -95,6 +95,7 @@ export function MonxDeveloper({
   incomingProposal,
   incomingDeletion,
   incomingAction,
+  incomingRegistration,
   onAskAssistant,
 }: DeveloperProps) {
   const draftKey = scopedKey(`monx.developer.v1.${storageScope}`);
@@ -301,7 +302,22 @@ export function MonxDeveloper({
       /* storage full or blocked: the drafts still work until the page closes */
     }
   }, [approvals, proposal, sapDraftKey]);
+  /** Proposals of one chat answer (an ABAP class, then agent.py ...) are reviewed one after the other. */
+  const queuedProposals = useRef<CodeProposal[]>([]);
   function receiveProposal(incoming: CodeProposal) {
+    if (proposal || pendingProposal.current) {
+      queuedProposals.current.push(incoming);
+      return;
+    }
+    if (!incoming.workspace && incoming.targetId && incoming.targetId !== wsRef.current.id) {
+      // made for another open tab (the agent the chat saw): review it there
+      const tab = tabsRef.current.find((row) => row.ws.id === incoming.targetId);
+      if (!tab) {
+        setNotice("Önerinin ait olduğu çalışma alanı kapatılmış; değişiklik gösterilemedi.");
+        return;
+      }
+      incoming = { ...incoming, workspace: tab.ws };
+    }
     if (incoming.workspace) {
       // Open the draft's own workspace; the diff is shown once it is active.
       pendingProposal.current = incoming;
@@ -320,6 +336,17 @@ export function MonxDeveloper({
   useEffect(() => {
     if (incomingProposal) receiveProposal(incomingProposal);
   }, [incomingProposal]);
+  useEffect(() => {
+    // the reviewed proposal was applied or discarded: the next one of the same answer
+    if (!proposal && !pendingProposal.current && queuedProposals.current.length)
+      receiveProposal(queuedProposals.current.shift()!);
+  }, [proposal]);
+  /** An SAP içi ajan registration from the chat: the SAP içi ajanlar panel opens with the form filled in. */
+  useEffect(() => {
+    if (!incomingRegistration) return;
+    setActiveMode("capability");
+    setSideOpen(true);
+  }, [incomingRegistration]);
   useEffect(() => {
     if (!incomingDeletion) return;
     setApproving({ ...incomingDeletion, path: "" });
@@ -1654,7 +1681,7 @@ export function MonxDeveloper({
           {activeMode === "capability" && (
             services.engine ? (
               // SAP içi ajanlar: the registry in SAP (YMONX_ACTION), through the brain in the developer's session
-              <SapAgentsPanel engine={services.engine} />
+              <SapAgentsPanel engine={services.engine} proposed={incomingRegistration} />
             ) : (
               <CapabilityPanel
                 workspaces={catalog}
