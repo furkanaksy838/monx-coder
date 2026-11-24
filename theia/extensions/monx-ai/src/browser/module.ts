@@ -180,7 +180,8 @@ class MinraAgent implements ChatAgent {
             this.context.proposeSapDeletion(approval);
             note += "\n\n> Silme onayı açıldı. Nesneyi ve transportu kontrol edip **SAP'den sil** deyin.";
           } else {
-            this.context.proposeSapDraft({ ...approval, source: String(draft.source) });
+            this.context.proposeSapDraft({ ...approval, source: String(draft.source),
+              ...(typeof draft.before === "string" ? { before: draft.before } : {}) });
             note +=
               "\n\n> Taslak **Değişiklikler** alanında. İnceleyip *Çalışma kopyasına uygula* deyin; SAP'ye yazmak için **Kaydet**.";
           }

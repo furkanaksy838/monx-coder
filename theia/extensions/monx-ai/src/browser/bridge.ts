@@ -76,7 +76,7 @@ export class MonxCodeContext {
     this.proposals.fire(structuredClone(proposal));
   }
   /** A monX brain draft is shown as a diff; the approval travels with it to Kaydet. */
-  proposeSapDraft(draft: SapApproval & { source: string }): void {
+  proposeSapDraft(draft: SapApproval & { source: string; before?: string }): void {
     const name = draft.name.toUpperCase();
     const safe = name.replace(/[^A-Z0-9_]/g, "_");
     // Programs and classes are ABAP source; DDIC drafts (data element, table, …) are a JSON definition.
@@ -105,9 +105,14 @@ export class MonxCodeContext {
               content: JSON.stringify({ name, type, package: draft.package || "" }, null, 2),
               language: "json",
             },
+            // What is in SAP now (the brain sends it): the diff then shows only what the draft changes,
+            // not the whole object as new (24 Nov 2026)
+            ...(typeof draft.before === "string"
+              ? [{ path: file, content: draft.before, language: (ddic ? "json" : "abap") as "json" | "abap" }]
+              : []),
           ],
         });
-    const { source, ...approval } = draft;
+    const { source, before: sapBefore, ...approval } = draft;
     this.propose({
       id: crypto.randomUUID(),
       summary: `monX beyin önerisi: ${draft.name}${draft.package ? ` · ${draft.package}` : ""}`,
@@ -115,7 +120,7 @@ export class MonxCodeContext {
       changes: [
         {
           path: current?.path ?? file,
-          before: current?.content ?? null,
+          before: current?.content ?? (typeof sapBefore === "string" ? sapBefore : null),
           after: source,
           language: ddic ? "json" : "abap",
           approval,
