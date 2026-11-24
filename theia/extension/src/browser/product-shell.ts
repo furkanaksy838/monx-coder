@@ -6,10 +6,7 @@ import type { OpenViewArguments } from "@theia/core/lib/browser/shell/view-contr
 import type { ChatViewWidget } from "@theia/ai-chat-ui/lib/browser/chat-view-widget";
 import {AICustomAgentsFrontendApplicationContribution} from '@theia/ai-chat/lib/browser/custom-agent-frontend-application-contribution';
 import type {CommandRegistry} from '@theia/core';
-import { CommonCommands } from "@theia/core/lib/browser/common-commands";
 import { ChatInputPasteContribution } from "@theia/ai-chat-ui/lib/browser/chat-input-paste-contribution";
-import { ImageContextVariable } from "@theia/ai-chat/lib/common/image-context-variable";
-import { base64 } from "./chat-input-extras";
 
 /**
  * MONX is the product shell. Its Fiori header, explorer and panes own layout; Theia's status bar
@@ -49,37 +46,16 @@ export class MonxCustomAgentContribution extends AICustomAgentsFrontendApplicati
   registerCommands(_commands:CommandRegistry):void{}
 }
 /**
- * Ctrl+V in the chat input: a screenshot becomes an image chip with a preview (as the paperclip does),
- * not Theia's "#imageContext:pasted_image" text. Anything else is pasted as usual.
+ * Ctrl+V in the chat input is the browser's own paste, never a command (24 Nov 2026). Theia's chat binds
+ * ctrlcmd+v to a command that reads the clipboard with the async Clipboard API (a permission prompt, refused on
+ * many machines) and then falls back to document.execCommand("paste"), which browsers ignore: nothing was pasted.
+ * Theia itself leaves ctrlcmd+v unbound in browsers for this reason. monX Coder's editors use the textarea input
+ * (editContext off, module.tsx), so the native paste event reaches them; a pasted screenshot is turned into an
+ * image chip by the paste listener in chat-input-extras. The command stays for menus; only the key is not bound.
  */
 @injectable()
 export class MonxChatPaste extends ChatInputPasteContribution {
-  private pasted = 0;
-  protected async execute(): Promise<void> {
-    const widget = this.chatInputFocusService.getFocused();
-    if (!widget) return;
-    const images: Blob[] = [];
-    try {
-      for (const item of await navigator.clipboard.read()) {
-        const type = item.types.find((t) => t === "image/png" || t === "image/jpeg");
-        if (type) images.push(await item.getType(type));
-      }
-    } catch {
-      /* no clipboard permission or no image: plain paste below */
-    }
-    if (!images.length) {
-      await this.commandRegistry.executeCommand(CommonCommands.PASTE.id);
-      return;
-    }
-    for (const image of images) {
-      const extension = image.type === "image/jpeg" ? "jpg" : "png";
-      widget.addContext(
-        ImageContextVariable.createRequest({
-          name: `ekran_goruntusu_${++this.pasted}.${extension}`,
-          data: await base64(image),
-          mimeType: image.type,
-        }),
-      );
-    }
+  registerKeybindings(): void {
+    /* no ctrlcmd+v: the native paste event does it without a clipboard permission */
   }
 }
