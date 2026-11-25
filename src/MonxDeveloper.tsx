@@ -158,8 +158,87 @@ export function MonxDeveloper({
   useEffect(() => {
     if (incomingAction) setCardOpen(incomingAction.id);
   }, [incomingAction]);
-  /** The side panel folds away like VS Code: click the active view icon again or the close button. */
+  /** The side panel folds away like VS Code: click the active view icon again, the close button or Ctrl+B. */
   const [sideOpen, setSideOpen] = useState(true);
+  // Width of the side panel, dragged at its right edge; kept per SAP user in this browser.
+  const SIDE_WIDTH_KEY = scopedKey("monx.sideWidth");
+  const SIDE_DEFAULT = 300;
+  const clampSide = (w: number) =>
+    Math.round(Math.max(200, Math.min(w, Math.max(240, Math.floor(window.innerWidth * 0.5)))));
+  const [sideWidth, setSideWidth] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(SIDE_WIDTH_KEY));
+      return saved ? clampSide(saved) : SIDE_DEFAULT;
+    } catch {
+      return SIDE_DEFAULT;
+    }
+  });
+  const keepSideWidth = (w: number) => {
+    try {
+      localStorage.setItem(SIDE_WIDTH_KEY, String(w));
+    } catch {}
+  };
+  function startSideResize(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const left = handle.parentElement?.getBoundingClientRect().left ?? 48;
+    document.body.classList.add("monx-resizing");
+    let last = sideWidth;
+    const move = (ev: PointerEvent) => {
+      last = clampSide(ev.clientX - left);
+      setSideWidth(last);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      document.body.classList.remove("monx-resizing");
+      keepSideWidth(last);
+      window.dispatchEvent(new Event("resize"));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+  /** The assistant column closes completely (more room for reading code) and opens again; remembered. */
+  const CHAT_OPEN_KEY = scopedKey("monx.chatOpen");
+  const [chatOpen, setChatOpen] = useState(() => {
+    try {
+      return localStorage.getItem(CHAT_OPEN_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHAT_OPEN_KEY, chatOpen ? "1" : "0");
+    } catch {}
+    window.dispatchEvent(new Event("resize")); // editors and the chat widget measure their containers
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatOpen, sideOpen]);
+  useEffect(() => {
+    // the chat panel (a Theia widget) asks through a window event: its close button
+    const onChat = (e: Event) => {
+      const want = (e as CustomEvent<string>).detail;
+      setChatOpen((open) => (want === "close" ? false : want === "open" ? true : !open));
+    };
+    // VS Code's keys: Ctrl+B side panel, Ctrl+Alt+B the assistant column (by key position, any layout)
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.code !== "KeyB") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.altKey) setChatOpen((open) => !open);
+      else setSideOpen((open) => !open);
+    };
+    window.addEventListener("monx-chat", onChat);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("monx-chat", onChat);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, []);
   // Width of the assistant column, dragged like VS Code's side bars; kept per SAP user in this browser.
   const CHAT_WIDTH_KEY = scopedKey("monx.chatWidth");
   const CHAT_DEFAULT = 360;
@@ -1563,8 +1642,8 @@ export function MonxDeveloper({
   return (
     <div
       ref={rootRef}
-      className={`monx-app monx-ide ui5-content-density-compact ${externalChat && !renderAssistant ? "no-chat" : ""} ${sideOpen ? "" : "side-collapsed"}`}
-      style={{ "--monx-chat-width": `${chatWidth}px` } as React.CSSProperties}
+      className={`monx-app monx-ide ui5-content-density-compact ${externalChat && !renderAssistant ? "no-chat" : ""} ${sideOpen ? "" : "side-collapsed"} ${chatOpen ? "" : "chat-collapsed"}`}
+      style={{ "--monx-chat-width": `${chatWidth}px`, "--monx-side-width": `${sideWidth}px` } as React.CSSProperties}
       onKeyDownCapture={(e) => {
         // Outside the editor (toolbar, problems ...); the editor handles its own keys, SE11 screens theirs
         if (!(e.ctrlKey || e.metaKey) || !isProgram) return;
@@ -1599,6 +1678,17 @@ export function MonxDeveloper({
           </button>
         ))}
         <div className="activity-spacer" />
+        {(!externalChat || renderAssistant) && (
+          <button
+            className={`activity-item ${chatOpen ? "active" : ""}`}
+            aria-pressed={chatOpen}
+            aria-label="Sohbet paneli"
+            title={chatOpen ? "Sohbet panelini kapat (Ctrl+Alt+B)" : "Sohbet panelini aç (Ctrl+Alt+B)"}
+            onClick={() => setChatOpen((open) => !open)}
+          >
+            <Icon name="discussion-2" />
+          </button>
+        )}
         <button
           className="activity-item"
           aria-label="İşlem günlüğü"
@@ -1620,12 +1710,35 @@ export function MonxDeveloper({
         </button>
       </nav>
       <aside className="side-panel" aria-label={currentView.label}>
+        <div
+          className="side-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Sol panelin genişliği"
+          aria-valuenow={sideWidth}
+          tabIndex={0}
+          title="Sürükleyerek genişliği ayarlayın · çift tık: varsayılan"
+          onPointerDown={startSideResize}
+          onDoubleClick={() => {
+            setSideWidth(SIDE_DEFAULT);
+            keepSideWidth(SIDE_DEFAULT);
+            window.dispatchEvent(new Event("resize"));
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault();
+            const next = clampSide(sideWidth + (e.key === "ArrowRight" ? 24 : -24));
+            setSideWidth(next);
+            keepSideWidth(next);
+            window.dispatchEvent(new Event("resize"));
+          }}
+        />
         <div className="side-title">
           <span>{currentView.label}</span>
           <button
             className="side-close"
             aria-label="Paneli kapat"
-            title="Paneli kapat"
+            title="Paneli kapat (Ctrl+B)"
             onClick={() => setSideOpen(false)}
           >
             <Icon name="close-command-field" />

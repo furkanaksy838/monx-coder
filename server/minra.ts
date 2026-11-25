@@ -62,6 +62,15 @@ const REASONS: Record<string, string> = {
   voice_not_configured: "Sesli asistan için monX beyin portalında bir ses modeli (Google Gemini Live) tanımlı değil.",
   voice_too_often: "Biraz bekleyip yeniden deneyin.",
   voice_token_failed: "Ses modeline bağlanılamadı; portaldaki Gemini Live anahtarını ve model adını kontrol edin.",
+  // 25 Nov 2026: these came to the user as raw "HTTP 502, relay_limit: {...}" text
+  relay_limit: "Bu soru SAP'ye çok fazla gidiş gerektirdi ve SAP isteği kesti. Soruyu daraltın ya da parçalara bölün.",
+  bad_relay_body: "SAP ile monX beyin arasındaki yanıt bozuk geldi; tekrar deneyin.",
+  results_incomplete: "SAP'den gelen sonuçlar eksikti; tekrar deneyin.",
+  state_expired: "Bu sorunun süresi doldu; soruyu yeniden sorun.",
+  state_invalid: "Bu sorunun durumu doğrulanamadı; soruyu yeniden sorun.",
+  quota_exceeded: "Bu ayki monX kotanız doldu; yöneticinize başvurun.",
+  identity_invalid: "SAP oturumunuz doğrulanamadı; monX Coder'ı Fiori'den yeniden açın.",
+  identity_expired: "SAP oturumunuzun süresi doldu; monX Coder'ı Fiori'den yeniden açın.",
 };
 
 export class MinraError extends Error {

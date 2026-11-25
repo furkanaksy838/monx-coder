@@ -1,10 +1,20 @@
 /* monX Coder IDE layout: activity bar · side panel · editor · assistant. */
 .monx-app.monx-ide {
-  grid-template-columns: 48px 300px minmax(0, 1fr) var(--monx-chat-width, 360px);
+  grid-template-columns: 48px var(--monx-side-width, 300px) minmax(0, 1fr) var(--monx-chat-width, 360px);
   grid-template-rows: minmax(0, 1fr) 24px;
 }
 .monx-app.monx-ide.no-chat {
-  grid-template-columns: 48px 300px minmax(0, 1fr);
+  grid-template-columns: 48px var(--monx-side-width, 300px) minmax(0, 1fr);
+}
+/* the assistant column closed: the editor takes its room (Ctrl+Alt+B, the chat's close button) */
+.monx-app.monx-ide.chat-collapsed {
+  grid-template-columns: 48px var(--monx-side-width, 300px) minmax(0, 1fr) 0;
+}
+.monx-app.monx-ide.side-collapsed.chat-collapsed {
+  grid-template-columns: 48px 0 minmax(0, 1fr) 0;
+}
+.monx-ide.chat-collapsed .ai-pane {
+  display: none;
 }
 .monx-ide > .status-bar {
   grid-column: 1 / -1;
@@ -1389,4 +1399,29 @@ body.monx-resizing-rows {
   justify-content: center;
   padding: var(--sapContent_Space_S, 1rem) 0.5rem;
   max-width: 100%;
+}
+
+
+/* Side panel width: dragged at its right edge like the assistant column (Ctrl+B folds it) */
+.monx-ide .side-panel {
+  position: relative;
+}
+.side-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  z-index: 20;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.side-resizer:hover,
+.side-resizer:focus-visible {
+  background: var(--sapButton_Emphasized_Background, var(--mx-bg-0070f2));
+  outline: 0;
+  opacity: 0.6;
+}
+.monx-ide.side-collapsed .side-resizer {
+  display: none;
 }

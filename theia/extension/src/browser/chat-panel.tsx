@@ -782,6 +782,15 @@ export function MonxChatPanel({
           <span className="codicon codicon-history" aria-hidden="true" />
           Geçmiş
         </button>
+        {/* closes the whole assistant column; monX Coder's layout listens (Ctrl+Alt+B opens it again) */}
+        <button
+          className="chat-icon-button chat-close"
+          title="Sohbet panelini kapat (Ctrl+Alt+B)"
+          aria-label="Sohbet panelini kapat"
+          onClick={() => window.dispatchEvent(new CustomEvent("monx-chat", { detail: "close" }))}
+        >
+          <span className="codicon codicon-close" aria-hidden="true" />
+        </button>
       </header>
       <div className="chat-context">
         <div className="chat-pop-anchor" ref={systemRef}>
