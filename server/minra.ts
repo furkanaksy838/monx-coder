@@ -331,7 +331,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     folders: (signal: AbortSignal) => call("/v1/folders", signal),
     /** model: the user's own model (catalog id, from the model menu); none = the portal's active model. */
     async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown; folderId?: unknown;
-      context?: unknown }, signal: AbortSignal, model?: string) {
+      context?: unknown; resume?: unknown }, signal: AbortSignal, model?: string) {
       if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000)
         throw new MinraError("Mesaj 1-4000 karakter olmalı.", 400);
       // the open workspace (files, active file, selection); the brain cuts what is too long for the model
@@ -356,6 +356,8 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         ...(attachments.length ? { attachments } : {}),
         ...(model ? { model } : {}),
         ...(context ? { context } : {}),
+        // Coder fetching a parked answer by itself: the brain stores neither this "devam" nor a waiting note
+        ...(input.resume === true && conversation ? { resume: true } : {}),
       });
     },
     /** A file or image for the next message (the monX brain keeps it 24 h); returns its attachment id. */

@@ -239,6 +239,20 @@ export function MonxDeveloper({
       window.removeEventListener("keydown", onKey, true);
     };
   }, []);
+  // A narrow window (laptop, split screen): the assistant column closes once when the window gets narrower than
+  // NARROW, so the editor keeps room; the user may open it again and it stays open (25 Nov 2026)
+  useEffect(() => {
+    const NARROW = 1200;
+    let wide = window.innerWidth >= NARROW;
+    if (!wide) setChatOpen(false);
+    const onResize = () => {
+      const now = window.innerWidth >= NARROW;
+      if (wide && !now) setChatOpen(false);
+      wide = now;
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   // Width of the assistant column, dragged like VS Code's side bars; kept per SAP user in this browser.
   const CHAT_WIDTH_KEY = scopedKey("monx.chatWidth");
   const CHAT_DEFAULT = 360;
@@ -1657,6 +1671,17 @@ export function MonxDeveloper({
         }
       }}
     >
+      {!chatOpen && (!externalChat || renderAssistant) && (
+        <button
+          className="chat-reopen"
+          title="Sohbet panelini aç (Ctrl+Alt+B)"
+          aria-label="Sohbet panelini aç"
+          onClick={() => setChatOpen(true)}
+        >
+          <Icon name="discussion-2" />
+          <span>Sohbet</span>
+        </button>
+      )}
       <nav className="activity-bar" aria-label="Görünümler">
         {modes.map((mode) => (
           <button

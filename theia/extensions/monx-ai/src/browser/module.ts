@@ -18,6 +18,12 @@ import { MONX_FILE_VARIABLE, MonxCodeContext } from "monx-ai/lib/browser/bridge"
 import type { Workspace } from "../../../../../src/contracts";
 
 /** Attached files show as chips in the chat input; their content stays in MonxCodeContext.files. */
+/** The brain's "still being prepared" answers of a parked turn (monx_relay WAIT_ANSWER / STILL_ANSWER). */
+function isWaitAnswer(answer: unknown): boolean {
+  const text = typeof answer === "string" ? answer.trim() : "";
+  return text.startsWith("Bu cevap uzun sürüyor") || text.startsWith("Cevap hâlâ hazırlanıyor");
+}
+
 @injectable()
 class MonxFileVariable implements AIVariableContribution, AIVariableResolver {
   registerVariables(service: AIVariableService): void {
@@ -124,9 +130,24 @@ class MinraAgent implements ChatAgent {
           context: this.workspaceContext(sentWorkspace),
         }),
       });
-      const body = await response.json();
+      let body = await response.json();
       if (!response.ok) throw new Error(body.error || "monX beyin yanıt vermedi.");
       this.context.conversations.set(request.session.id, body.conversation_id);
+      // A long answer is parked by the brain ("uzun sürüyor ... devam yazın"): Coder fetches it by itself
+      // (resume: nothing of the waiting is stored), while the chat shows its in-progress state (25 Nov 2026)
+      for (let round = 0; round < 20 && isWaitAnswer(body.answer) && !request.response.isCanceled; round++) {
+        const again = await fetch("/api/monx/minra/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ message: "devam", conversationId: body.conversation_id, resume: true }),
+        });
+        const next = await again.json().catch(() => ({}));
+        if (again.status === 409) break;        // nothing waits any more (e.g. the brain restarted): show the note
+        if (!again.ok) throw new Error(next.error || "monX beyin yanıt vermedi.");
+        body = next;
+      }
+      if (request.response.isCanceled) return;
       const tools = (Array.isArray(body.tools) ? body.tools : [])
         .filter((tool: any) => tool?.tool && tool.tool !== "no_sap_data")
         .map((tool: any) => `${tool.tool}${tool.ok === false ? " (hata)" : ""}`);
@@ -196,7 +217,10 @@ class MinraAgent implements ChatAgent {
       );
       request.response.complete();
     } catch (e) {
-      request.response.error(e instanceof Error ? e : new Error(String(e)));
+      // the error is the answer (25 Nov 2026: an empty bubble plus a "Chat request failed" toast before)
+      const message = e instanceof Error ? e.message : String(e);
+      request.response.response.addContent(new MarkdownChatResponseContentImpl(`> ⚠️ **İstek tamamlanamadı.** ${message}`));
+      request.response.complete();
     }
   }
   /** Pasted or attached images and files go to the monX brain first (POST /v1/files); the message names their ids. */

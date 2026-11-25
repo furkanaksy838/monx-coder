@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 /**
  * Per-user SAP identity (SSO like VEX-HUB): nobody's password is stored here.
@@ -26,13 +28,70 @@ export type SapSession = {
 // per-request context live on globalThis: one table for the HTTP API and the websocket services.
 type Store = { sessions: Map<string, SapSession>; context: AsyncLocalStorage<SapSession> };
 const store: Store = ((globalThis as any)[Symbol.for("monx.sap-session")] ??= {
-  sessions: new Map<string, SapSession>(),
+  sessions: loadSessions(),
   context: new AsyncLocalStorage<SapSession>(),
 });
 const sessions = store.sessions;
 const context = store.context;
 export const SESSION_COOKIE = "monx_coder_sid";
 const IDLE_MS = 8 * 60 * 60 * 1000;
+
+/**
+ * Sessions survive a restart of monX Coder (25 Nov 2026: every deploy logged everybody out). The table goes to
+ * <project>/server/.data/sessions.json, readable by Coder's own OS user only (0600), next to the users' other
+ * data. It holds SAP's session cookies (and a domain SSO ticket), never a password; SAP still ends a session it
+ * no longer knows, and an idle one is dropped here after IDLE_MS. Without MONX_PROJECT_ROOT (tests, local
+ * development) nothing is written.
+ */
+function sessionFile(): string | undefined {
+  const explicit = process.env.MONX_SESSION_FILE;
+  if (explicit) return explicit;
+  const root = process.env.MONX_PROJECT_ROOT;
+  return root ? `${root}/server/.data/sessions.json` : undefined;
+}
+
+function loadSessions(): Map<string, SapSession> {
+  const out = new Map<string, SapSession>();
+  const file = sessionFile();
+  if (!file || !existsSync(file)) return out;
+  try {
+    const rows = JSON.parse(readFileSync(file, "utf8")) as {
+      id: string; user: string; cookies: [string, string][]; createdAt: number; lastUsed: number;
+    }[];
+    const now = Date.now();
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (typeof r?.id !== "string" || typeof r.user !== "string" || !Array.isArray(r.cookies)) continue;
+      if (now - Number(r.lastUsed) > 8 * 60 * 60 * 1000) continue;
+      out.set(r.id, { id: r.id, user: r.user, cookies: new Map(r.cookies), createdAt: Number(r.createdAt),
+        lastUsed: Number(r.lastUsed), expired: false });
+    }
+  } catch (error) {
+    console.error(`[monx] sessions not restored: ${(error as Error).message}`);
+  }
+  return out;
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** Writes the session table soon (changes in one burst are written once). */
+function saveSoon() {
+  const file = sessionFile();
+  if (!file || saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = undefined;
+    try {
+      const rows = [...sessions.values()].filter((x) => !x.expired && Date.now() - x.lastUsed <= IDLE_MS)
+        .map((x) => ({ id: x.id, user: x.user, cookies: [...x.cookies], createdAt: x.createdAt, lastUsed: x.lastUsed }));
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      const tmp = `${file}.tmp`;
+      writeFileSync(tmp, JSON.stringify(rows), { mode: 0o600 });
+      chmodSync(tmp, 0o600);
+      renameSync(tmp, file);
+    } catch (error) {
+      console.error(`[monx] sessions not saved: ${(error as Error).message}`);
+    }
+  }, 500);
+  saveTimer.unref?.();
+}
 
 export function ssoEnabled(env: Record<string, string | undefined>) {
   return env.MONX_SSO === "1";
@@ -66,8 +125,11 @@ export function sessionFor(cookieHeader: string | undefined): SapSession | undef
   if (!session) return undefined;
   if (Date.now() - session.lastUsed > IDLE_MS) {
     sessions.delete(session.id);
+    saveSoon();
     return undefined;
   }
+  // kept on disk at most once a minute for activity (the idle limit counts from it)
+  if (Date.now() - session.lastUsed > 60_000) saveSoon();
   session.lastUsed = Date.now();
   return session;
 }
@@ -126,6 +188,7 @@ export function sessionCookie(session: SapSession, secure: boolean) {
 
 export function dropSession(session: SapSession) {
   sessions.delete(session.id);
+  saveSoon();
 }
 
 /** SAP Set-Cookie lines -> name=value kept for the user (session cookies rotate). */
@@ -139,6 +202,7 @@ export function rememberCookies(session: SapSession, setCookies: string[]) {
     if (!value || /max-age=0|expires=thu, 01 jan 1970/i.test(line)) session.cookies.delete(name);
     else session.cookies.set(name, value);
   }
+  if (setCookies.length) saveSoon();
 }
 
 /**
@@ -173,7 +237,10 @@ export function afterResponse(status: number, setCookies: string[]) {
   const session = currentSession();
   if (!session) return;
   rememberCookies(session, setCookies);
-  if (status === 401) session.expired = true;
+  if (status === 401) {
+    session.expired = true;
+    saveSoon();
+  }
 }
 
 /** SAP address of the launch page that creates a new ticket for the user and comes back here. */
@@ -210,5 +277,6 @@ export async function establish(env: Record<string, string | undefined>, ticket:
   else session.cookies.delete("MYSAPSSO2");
   if (!session.cookies.size) throw new Error("SSO_NO_SAP_SESSION");
   sessions.set(session.id, session);
+  saveSoon();
   return session;
 }

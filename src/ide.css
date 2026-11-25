@@ -1425,3 +1425,39 @@ body.monx-resizing-rows {
 .monx-ide.side-collapsed .side-resizer {
   display: none;
 }
+
+
+/* The assistant column closed: a tab on the right edge opens it again (Fiori side panel toggle) */
+.chat-reopen {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border: 1px solid var(--sapButton_BorderColor, var(--mx-bd-bcc3ca));
+  border-right: 0;
+  border-radius: var(--sapButton_BorderCornerRadius, 8px) 0 0 var(--sapButton_BorderCornerRadius, 8px);
+  background: var(--sapButton_Background, #fff);
+  color: var(--sapButton_TextColor, #0064d9);
+  font-family: var(--sapFontBoldFamily, var(--sapFontFamily));
+  font-size: var(--sapFontSmallSize);
+  cursor: pointer;
+  box-shadow: var(--sapContent_Shadow1, 0 0 0.125rem rgba(34, 53, 72, 0.15));
+}
+.chat-reopen span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+.chat-reopen:hover {
+  background: var(--sapButton_Hover_Background, var(--mx-bg-eaecee));
+}
+.chat-reopen ui5-icon {
+  width: 1rem;
+  height: 1rem;
+  color: inherit;
+}
