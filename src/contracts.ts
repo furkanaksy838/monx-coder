@@ -195,7 +195,8 @@ export interface DeveloperServices {
     signal: AbortSignal,
   ) => Promise<{ saved: boolean; transport?: string; task?: string }>;
   /** The program's request as Eclipse ADT sees it (ADT transport check). */
-  sapTransportInfo?: (uri: string, signal: AbortSignal) => Promise<TransportInfo>;
+  /** `pkg`: a NEW program's package (it has none of its own yet), as Eclipse's new-object wizard asks. */
+  sapTransportInfo?: (uri: string, signal: AbortSignal, pkg?: string) => Promise<TransportInfo>;
   /** Eclipse F3 / SE38 double-click: where SAP says the name at this position is defined (null: nowhere). */
   sapNavigationTarget?: (
     input: { sourceUri: string; source: string; line: number; start: number; end: number; implementation?: boolean },
@@ -216,7 +217,7 @@ export interface DeveloperServices {
   readyAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;
   returnAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;
   /** A new Workbench request for the program's package. */
-  createSapTransport?: (input: { uri: string; text: string }, signal: AbortSignal) => Promise<{ request: string }>;
+  createSapTransport?: (input: { uri: string; text: string; package?: string }, signal: AbortSignal) => Promise<{ request: string }>;
   /** SE38's Activate, through YCL_MONX_DEV's gates; the inactive version goes. User-confirmed only. */
   activateSapSource?: (
     input: { name: string; source: string; transport: string; uri?: string; sourceUri?: string; type?: string; package?: string },

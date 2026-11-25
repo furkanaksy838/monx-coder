@@ -460,7 +460,8 @@ export function createApi(env: ServerEnv, root: string) {
       // Request (transport) of a program, as Eclipse ADT shows it
       if (route === "/sap/transport" && req.method === "GET") {
         try {
-          json(res, 200, await repository.transportInfo(url.searchParams.get("uri") || "", AbortSignal.timeout(30000)));
+          json(res, 200, await repository.transportInfo(url.searchParams.get("uri") || "", AbortSignal.timeout(30000),
+            url.searchParams.get("package") || undefined));
         } catch (e: any) {
           json(res, 502, { error: e?.message || "Request bilgisi okunamadı." });
         }

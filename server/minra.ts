@@ -406,7 +406,8 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         throw new MinraError("Geçersiz öneri.", 400);
       if (typeof input.sha256 !== "string" || !HASH.test(input.sha256))
         throw new MinraError("Geçersiz öneri özeti.", 400);
-      if (!TRANSPORT.test(transport))
+      // empty: a local package ($TMP), which records nothing; SAP refuses it for a transportable package
+      if (transport && !TRANSPORT.test(transport))
         throw new MinraError("Transport numarası geçersiz (ör. MBPK900123).", 400);
       return call("/v1/dev/approve", signal, {
         proposal_token: input.token,

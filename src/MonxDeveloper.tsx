@@ -81,6 +81,9 @@ const clone = (ws: Workspace) => structuredClone(ws);
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "İşlem tamamlanamadı.";
 
+/** The request dialog's "create a new request" choice (not a request number). */
+const NEW_REQUEST = "__new__";
+
 export function MonxDeveloper({
   initialWorkspace,
   initialWorkflow,
@@ -374,6 +377,21 @@ export function MonxDeveloper({
     locked?: { request: string; text: string; owner: string };
     requests: { request: string; text: string; owner: string }[];
   } | null>(null);
+  /**
+   * Where a NEW program goes, chosen in the approval dialog with nothing preselected (SE38's "Local object" or a
+   * package with a request): local = $TMP and no request; transportable = a package and one of the user's
+   * requests SAP lists for it, or a new one. 25 Nov 2026: the model chose ZBC and a request for a program the user
+   * had asked to be local, and a task number typed into the free field failed with TK 886 "Unclassified Task".
+   */
+  const [newTarget, setNewTarget] = useState<"" | "local" | "transport">("");
+  const [newPackage, setNewPackage] = useState("");
+  const [newRequestText, setNewRequestText] = useState("");
+  const [newPkgInfo, setNewPkgInfo] = useState<{
+    pkg: string;
+    local?: boolean;
+    requests?: { request: string; text: string; owner: string }[];
+    error?: string;
+  } | null>(null);
   /** monX brain drafts applied to the working copy, by file path, until written. */
   const [approvals, setApprovals] = useState<Record<string, SapApproval>>({});
   const [approving, setApproving] = useState<
@@ -480,6 +498,39 @@ export function MonxDeveloper({
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dialog, approving?.name, approving?.kind]);
+  const newProgramUri = (name: string) =>
+    `/sap/bc/adt/programs/programs/${encodeURIComponent(name.toLowerCase())}/source/main`;
+  useEffect(() => {
+    if (dialog !== "sapApprove" || approving?.kind !== "program") return;
+    setNewTarget("");
+    setNewPackage(approving.package && !approving.package.startsWith("$") ? approving.package : "");
+    setNewRequestText("");
+    setNewPkgInfo(null);
+    setTransport("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dialog, approving?.token]);
+  useEffect(() => {
+    if (dialog !== "sapApprove" || approving?.kind !== "program" || newTarget !== "transport") return;
+    const pkg = newPackage.trim().toUpperCase();
+    setNewPkgInfo(null);
+    if (!/^[A-Z0-9_/]{1,30}$/.test(pkg) || !services.sapTransportInfo) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      services.sapTransportInfo!(newProgramUri(approving.name), controller.signal, pkg)
+        .then((info) => {
+          if (controller.signal.aborted) return;
+          setNewPkgInfo({ pkg, local: info.local, requests: info.requests || [] });
+          // one request only: it is the obvious choice, still visible before SAP'ye yaz
+          setTransport((current) => current || (info.requests?.length === 1 ? info.requests[0].request : ""));
+        })
+        .catch((e) => !controller.signal.aborted && setNewPkgInfo({ pkg, error: errorText(e) }));
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dialog, approving?.token, newTarget, newPackage]);
   useEffect(() => {
     if (!incomingDeletion) return;
     setApproving({ ...incomingDeletion, path: "" });
@@ -797,6 +848,11 @@ export function MonxDeveloper({
       ));
       return;
     }
+    // ABAP in a tab that is no SAP object (a draft never created, or one whose program was deleted): say plainly
+    // that SAP was not written (25 Nov 2026: "kaydedildi" read as saved in SAP)
+    if (current.mode === "sap" && !meta?.uri && source.language === "abap")
+      setNotice("Bu sekme SAP'deki bir programa bağlı değil: kod yalnız çalışma kopyasına kaydedildi, SAP'ye yazılmadı. " +
+        "SAP'de oluşturmak için sohbetten program taslağı isteyin.");
     save();
   }
   /**
@@ -1499,6 +1555,111 @@ export function MonxDeveloper({
       done(created.request);
     });
   }
+  /**
+   * SAP'ye yaz for a NEW program: the place the user chose (local or a package with a request) is checked here,
+   * another package than the draft's gets a new signed draft from SAP first (no model in between), then SAP
+   * creates the program. Afterwards the tab is that program in SAP.
+   */
+  function approveNewProgram(draft: SapApproval & { path: string }) {
+    if (!services.approveSapProposal) throw new Error("Yazılacak monX beyin taslağı bulunamadı.");
+    if (!newTarget) throw new Error("Programın nereye yazılacağını seçin: Yerel nesne ($TMP) ya da Taşınabilir paket.");
+    let pkg = "$TMP";
+    let request = "";
+    if (newTarget === "transport") {
+      pkg = newPackage.trim().toUpperCase();
+      if (!/^[A-Z0-9_/]{1,30}$/.test(pkg) || pkg.startsWith("$"))
+        throw new Error("Paket adını yazın (ör. ZBC). Yerel program için Yerel nesne'yi seçin.");
+      if (!newPkgInfo || newPkgInfo.pkg !== pkg) throw new Error("Paket SAP'de kontrol ediliyor; birazdan yeniden deneyin.");
+      if (newPkgInfo.error) throw new Error(newPkgInfo.error);
+      if (!newPkgInfo.local) {
+        request = transport.trim().toUpperCase();
+        if (!request) throw new Error("Bir request seçin ya da yeni request oluşturun.");
+        if (request === NEW_REQUEST && !newRequestText.trim()) throw new Error("Yeni request için kısa açıklama yazın.");
+        if (request !== NEW_REQUEST && !newPkgInfo.requests?.some((r) => r.request === request))
+          throw new Error("Request listeden seçilmeli (görev numarası değil, request).");
+      }
+    }
+    if (pkg !== draft.package && !services.redraftSapProgram) throw new Error("Paket değiştirme servisi bağlı değil.");
+    setDialogError("");
+    void run(
+      "SAP'ye yazma",
+      async (signal) => {
+        try {
+          let approval = draft;
+          if (pkg !== draft.package) {
+            const file = wsRef.current.files.find((f) => f.path === draft.path);
+            if (!file) throw new Error("Yazılacak kaynak bulunamadı.");
+            const result = await services.redraftSapProgram!(
+              { name: draft.name, package: pkg, title: draft.title, source: file.content },
+              signal,
+            );
+            if (!result.approval) throw new Error(result.answer || `SAP programı ${pkg} paketinde kabul etmedi.`);
+            const hash = await minraProgramHash(result.approval.name, result.approval.package, result.approval.title, file.content);
+            if (hash !== result.approval.sha256)
+              throw new Error("SAP'nin kontrol ettiği kod ekrandakiyle aynı değil (REPORT satırındaki adı programın adıyla aynı yapın).");
+            approval = { ...result.approval, path: draft.path };
+          }
+          let target = request;
+          if (request === NEW_REQUEST) {
+            target = (
+              await services.createSapTransport!({ uri: newProgramUri(draft.name), text: newRequestText.trim(), package: pkg }, signal)
+            ).request;
+            log(`SAP: yeni request ${target} oluşturuldu.`, "success");
+          }
+          const written = await services.approveSapProposal!({ token: approval.token, sha256: approval.sha256, transport: target }, signal);
+          return { written, approval, target };
+        } catch (e) {
+          setDialogError(errorText(e));
+          throw e;
+        }
+      },
+      ({ written, approval, target }) => {
+        setDialog(null);
+        setApprovals(({ [draft.path]: _written, ...rest }) => rest);
+        log(`SAP: ${approval.name} · ${written.answer || "oluşturuldu"}`, "success");
+        setPublished(target ? `SAP'de oluşturuldu · aktif · ${target}` : "SAP'de oluşturuldu · aktif · yerel ($TMP)");
+        bindToSapProgram(approval.name, approval.package, draft.path);
+      },
+    );
+  }
+  /**
+   * The program SAP just created is what this tab edits from now on: Kaydet saves to SAP, Aktive et appears and
+   * the request is shown (25 Nov 2026: the tab stayed a draft, Kaydet only saved the working copy and said
+   * "kaydedildi", Aktive et never appeared, and after the program was deleted in SAP the copy still "saved").
+   */
+  function bindToSapProgram(name: string, pkg: string, path: string) {
+    const objectUri = newProgramUri(name).slice(0, -"/source/main".length);
+    const fallback = { name: name.toUpperCase(), type: "PROG/P", uri: objectUri, sourceUri: `${objectUri}/source/main`, packageName: pkg };
+    const apply = (meta: Record<string, unknown>) => {
+      const cur = wsRef.current;
+      const old = (() => {
+        try {
+          return JSON.parse(cur.files.find((f) => f.path === "sap-object.json")?.content || "{}");
+        } catch {
+          return {};
+        }
+      })();
+      const content = JSON.stringify({ ...old, ...fallback, ...meta, importedAt: new Date().toISOString() }, null, 2);
+      const files = [
+        ...cur.files.filter((f) => f.path !== "sap-object.json"),
+        { path: "sap-object.json", content, language: "json" as const },
+      ];
+      version.current++;
+      setWorkspace({ ...cur, files });
+      setPath(path);
+      setDirty(false);
+      window.setTimeout(save, 0);
+    };
+    // SAP's own description of the object (package, type, addresses); the tab keeps the source just written
+    void findExact(name, "PROG/P")
+      .then(async (hit) => {
+        if (!hit || !services.openSapObject) return apply({});
+        const opened = await services.openSapObject(hit.uri, AbortSignal.timeout(30000));
+        const meta = JSON.parse(opened.files.find((f) => f.path === "sap-object.json")?.content || "{}");
+        apply(meta && typeof meta === "object" ? meta : {});
+      })
+      .catch(() => apply({}));
+  }
   function submitDialog() {
     try {
       if (dialog === "sapApprove" && approving?.kind === "source") {
@@ -1507,6 +1668,10 @@ export function MonxDeveloper({
           throw new Error("Geçerli bir transport numarası girin (ör. MBPK900123).");
         setDialogError("");
         activate(approving, target);
+        return;
+      }
+      if (dialog === "sapApprove" && approving?.kind === "program") {
+        approveNewProgram(approving);
         return;
       }
       if (dialog === "sapApprove") {
@@ -2732,6 +2897,86 @@ export function MonxDeveloper({
                   {" · Paket: "}
                   {approving.package || "—"}
                 </p>
+                {approving.kind === "program" && (
+                  <fieldset className="new-target" aria-required="true">
+                    <legend>Program nereye yazılsın? *</legend>
+                    <label className="choice">
+                      <input
+                        type="radio"
+                        name="new-target"
+                        checked={newTarget === "local"}
+                        onChange={() => setNewTarget("local")}
+                      />
+                      <span>
+                        <strong>Yerel nesne ($TMP)</strong>
+                        <small>Request istemez; başka sisteme taşınmaz. Deneme programları için.</small>
+                      </span>
+                    </label>
+                    <label className="choice">
+                      <input
+                        type="radio"
+                        name="new-target"
+                        checked={newTarget === "transport"}
+                        onChange={() => setNewTarget("transport")}
+                      />
+                      <span>
+                        <strong>Taşınabilir paket</strong>
+                        <small>Paket ve request gerekir; request ile test ve canlı sisteme taşınır.</small>
+                      </span>
+                    </label>
+                    {newTarget === "transport" && (
+                      <>
+                        <label>
+                          Paket *
+                          <input
+                            value={newPackage}
+                            onChange={(e) => {
+                              setNewPackage(e.target.value.toUpperCase());
+                              setTransport("");
+                            }}
+                            placeholder="ör. ZBC"
+                            maxLength={30}
+                            autoComplete="off"
+                          />
+                        </label>
+                        {newPkgInfo?.error ? (
+                          <p className="form-error" role="alert">{newPkgInfo.error}</p>
+                        ) : !newPkgInfo && /^[A-Z0-9_/]{1,30}$/.test(newPackage.trim()) ? (
+                          <p className="muted">Paket SAP'de kontrol ediliyor…</p>
+                        ) : newPkgInfo?.local ? (
+                          <p className="muted">{newPkgInfo.pkg} değişiklik kaydetmeyen bir paket; request gerekmez.</p>
+                        ) : newPkgInfo ? (
+                          <>
+                            <label>
+                              Request *
+                              <select value={transport} onChange={(e) => setTransport(e.target.value)} required>
+                                <option value="">Seçin…</option>
+                                {(newPkgInfo.requests || []).map((r) => (
+                                  <option key={r.request} value={r.request}>
+                                    {`${r.request} · ${r.text}${r.owner ? ` · ${r.owner}` : ""}`}
+                                  </option>
+                                ))}
+                                <option value={NEW_REQUEST}>Yeni request oluştur…</option>
+                              </select>
+                            </label>
+                            {transport === NEW_REQUEST && (
+                              <label>
+                                Yeni request açıklaması *
+                                <input
+                                  value={newRequestText}
+                                  onChange={(e) => setNewRequestText(e.target.value)}
+                                  maxLength={60}
+                                  placeholder="ör. Onay penceresi denemesi"
+                                />
+                              </label>
+                            )}
+                          </>
+                        ) : null}
+                      </>
+                    )}
+                  </fieldset>
+                )}
+                {approving.kind !== "program" && (
                 <label>
                   Transport *
                   <input
@@ -2753,6 +2998,7 @@ export function MonxDeveloper({
                     </datalist>
                   ) : null}
                 </label>
+                )}
                 {approveRequests?.locked && (
                   <p className="muted">
                     Nesne <strong>{approveRequests.locked.request}</strong> isteğinde kilitli
@@ -2764,6 +3010,8 @@ export function MonxDeveloper({
                     ? "Nesne SAP'den silinir ve silme seçtiğiniz transporta kaydedilir. SAP silmeden önce yetkinizi, kilidi ve nesnenin SAP'ye ait olmadığını yeniden kontrol eder. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."
                     : approving.kind === "source"
                       ? "Kod SAP'ye kaydedilir ve aktive edilir; program bundan sonra bu haliyle çalışır. Transport bu paket için hatırlanır, sonraki Kaydet'lerde yeniden sorulmaz. SAP önce yetkinizi, kilidi, transportu ve sözdizimini kontrol eder; eski kaynak denetim kaydında (YMONX_T_DEVLOG) saklanır. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."
+                      : approving.kind === "program"
+                        ? "Program ekranda gördüğünüz haliyle SAP'de oluşturulur ve aktive edilir; bu sekme o program olur, sonraki Kaydet ve Aktive et doğrudan SAP'ye yazar. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."
                       : "monX beynin önerdiği kod, ekranda gördüğünüz haliyle SAP'ye yazılır. SAP aynı özeti yeniden hesaplar; kod değiştiyse yazmaz. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."}
                 </p>
               </>

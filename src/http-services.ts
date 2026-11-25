@@ -116,8 +116,8 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       return result;
     },
     saveSapSource: (input, signal) => sourceCall("save", input, signal, "Kod SAP'ye kaydedilemedi."),
-    sapTransportInfo: async (uri, signal) => {
-      const response = await fetch(`${base}/sap/transport?${new URLSearchParams({ uri })}`, {
+    sapTransportInfo: async (uri, signal, pkg) => {
+      const response = await fetch(`${base}/sap/transport?${new URLSearchParams({ uri, ...(pkg ? { package: pkg } : {}) })}`, {
         signal,
         credentials: "same-origin",
       });

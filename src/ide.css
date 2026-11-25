@@ -1461,3 +1461,38 @@ body.monx-resizing-rows {
   height: 1rem;
   color: inherit;
 }
+
+/* A new program's place in the approval dialog: local object or a transportable package (SE38's choice) */
+.new-target {
+  border: 1px solid var(--sapGroup_TitleBorderColor, var(--mx-bd-bcc3ca));
+  border-radius: var(--sapElement_BorderCornerRadius, 8px);
+  padding: 8px 12px 12px;
+  margin: 8px 0;
+  display: grid;
+  gap: 8px;
+}
+.new-target legend {
+  font-family: var(--sapFontBoldFamily, var(--sapFontFamily));
+  padding: 0 4px;
+}
+.dialog-body .new-target label.choice {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.new-target label.choice input {
+  margin-top: 3px;
+  width: auto;
+}
+.new-target label.choice span {
+  display: grid;
+  gap: 2px;
+}
+.new-target label.choice small {
+  color: var(--sapContent_LabelColor, #556b82);
+}
+.new-target select {
+  min-height: 2.25rem;
+}

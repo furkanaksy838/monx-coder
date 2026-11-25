@@ -1252,6 +1252,13 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       await call("GET", "/sap/bc/adt/discovery", {}, { Accept: "application/atomsvc+xml" });
       const before = await call("GET", sourcePath, {}, { Accept: "text/plain" });
       const previous = before.status === 200 ? before.text : "";
+      // Deleted in SAP while the working copy stayed open (25 Nov 2026: Kaydet then still said "kaydedildi")
+      if (before.status === 404)
+        throw Object.assign(
+          new Error(`${decodeURIComponent(object.split("/").pop() || "").toUpperCase()} SAP'de yok (silinmiş olabilir); hiçbir şey yazılmadı. ` +
+            "Kod yalnız bu çalışma kopyasında duruyor; yeniden oluşturmak için sohbette yeni program isteyin."),
+          { code: "not_found" },
+        );
       const lock = await call("POST", object, { _action: "LOCK", accessMode: "MODIFY" }, {
         Accept: "application/*,application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result",
       });
@@ -1318,11 +1325,26 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     issueFound(target.uri, target.name);
     return target;
   }
-  async function transportInfo(uri: unknown, signal: AbortSignal): Promise<TransportInfo> {
+  /**
+   * A NEW program has no package of its own yet: Eclipse's "new object" wizard asks SAP with the package the
+   * user typed (R3TR PROG <name> in <package>), and SAP answers whether it records changes and the user's
+   * requests for it (25 Nov 2026: a new program's approval only had a free text field; a task number typed in
+   * there failed with TK 886 "Unclassified Task").
+   */
+  function newObjectFields(source: string, pkg: unknown) {
+    const devclass = typeof pkg === "string" ? pkg.trim().toUpperCase() : "";
+    if (!devclass) return "<PGMID/><OBJECT/><OBJECTNAME/><DEVCLASS/>";
+    if (!/^[A-Z0-9_$/]{1,30}$/.test(devclass)) throw new Error("Geçersiz paket adı.");
+    const match = source.match(/^\/sap\/bc\/adt\/programs\/programs\/([^/]+)\/source\/main$/i);
+    if (!match) throw new Error("Paketle request kontrolü yalnız yeni programlar için yapılır.");
+    const name = decodeURIComponent(match[1]).toUpperCase();
+    return `<PGMID>R3TR</PGMID><OBJECT>PROG</OBJECT><OBJECTNAME>${xmlText(name)}</OBJECTNAME><DEVCLASS>${xmlText(devclass)}</DEVCLASS>`;
+  }
+  async function transportInfo(uri: unknown, signal: AbortSignal, pkg?: unknown): Promise<TransportInfo> {
     const source = programSource(uri);
     const body =
       '<?xml version="1.0" encoding="UTF-8"?><asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values><DATA>' +
-      `<PGMID/><OBJECT/><OBJECTNAME/><DEVCLASS/><SUPER_PACKAGE/><OPERATION>I</OPERATION><URI>${xmlText(source)}</URI>` +
+      `${newObjectFields(source, pkg)}<SUPER_PACKAGE/><OPERATION>I</OPERATION><URI>${xmlText(source)}</URI>` +
       "</DATA></asx:values></asx:abap>";
     const response = await adtPost("/sap/bc/adt/cts/transportchecks", {},
       { Accept: TRANSPORT_CHECK, "Content-Type": TRANSPORT_CHECK }, body, signal);
@@ -1330,11 +1352,11 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     return parseTransportCheck(response.text);
   }
   /** A new Workbench request for the object's package (ADT's "Create a new request"); returns its number. */
-  async function createTransport(input: { uri?: unknown; text?: unknown }, signal: AbortSignal) {
+  async function createTransport(input: { uri?: unknown; text?: unknown; package?: unknown }, signal: AbortSignal) {
     const source = programSource(input.uri);
     const text = typeof input.text === "string" ? input.text.trim() : "";
     if (!text || text.length > 60) throw new Error("Request açıklaması 1-60 karakter olmalı.");
-    const info = await transportInfo(source, signal);
+    const info = await transportInfo(source, signal, input.package);
     if (info.local) throw new Error("Bu program yerel bir pakette; request gerekmez.");
     if (info.locked) throw new Error(`Program zaten ${info.locked.request} request'inde kilitli.`);
     const body =
