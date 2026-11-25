@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { stringify } from "yaml";
 import { agentSettings, dockerArgs, guard, runAgent } from "./agent-runner.ts";
-import { runDiagnostics } from "./agent-routes.ts";
+import { createAgentRoutes, requestOf, runDiagnostics } from "./agent-routes.ts";
+import { mkdtemp, mkdir, writeFile, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Workspace } from "../src/contracts.ts";
 
 /** Code agents run in a container without network; their SDK requests are checked against monx.agent.yaml. */
@@ -19,6 +22,34 @@ try {
   execFileSync("docker", ["version", "--format", "{{.Server.Version}}"], { stdio: "pipe", timeout: 15000 });
   docker = true;
 } catch {}
+
+describe("one request = one agent (26 Nov 2026)", () => {
+  it("knows the request a code agent was made from", () => {
+    const made = (manifest: object) => ({ schemaVersion: 1, id: "a1", name: "x", mode: "agent",
+      files: [{ path: "monx.agent.yaml", language: "yaml", content: stringify(manifest) }] }) as Workspace;
+    expect(requestOf(made({ name: "x", handoff: { id: "a".repeat(32) } }))).toBe("a".repeat(32));
+    expect(requestOf(made({ name: "x", handoff: { id: "../x" } }))).toBe("");
+    expect(requestOf(made({ name: "x" }))).toBe("");
+  });
+
+  it("deletes a code agent in the brain first, then its runs and secrets; someone else's stays", async () => {
+    const home = await mkdtemp(join(tmpdir(), "monx-agent-del-"));
+    await mkdir(join(home, "agent-runs", "ws1"), { recursive: true });
+    await writeFile(join(home, "agent-runs", "ws1", "1.json"), "{}");
+    let answer = { status: 403, body: { code: "not_owner", owner: "MCELEN" } as any };
+    const asked: string[] = [];
+    const routes = createAgentRoutes({ home: () => home, engine: async (method, path) => {
+      asked.push(`${method} ${path}`);
+      return answer;
+    } });
+    await expect(routes.remove("FA-0021", "ws1")).rejects.toThrow("MCELEN");
+    expect(await readdir(join(home, "agent-runs"))).toEqual(["ws1"]);            // the brain said no: nothing gone
+    answer = { status: 204, body: {} };
+    await routes.remove("FA-0021", "ws1");
+    expect(await readdir(join(home, "agent-runs"))).toEqual([]);
+    expect(asked).toEqual(["DELETE /v1/code-agent/ws1", "DELETE /v1/code-agent/ws1"]);
+  });
+});
 
 describe("code agent runner", () => {
   it("allows only what monx.agent.yaml lists, within the budget", () => {

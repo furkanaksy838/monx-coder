@@ -1,4 +1,5 @@
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { parse } from "yaml";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import type { Diagnostic, Workspace } from "../src/contracts.ts";
@@ -12,6 +13,16 @@ import { agentSettings, runAgent, type RunRecord } from "./agent-runner.ts";
 
 type Engine = (method: "GET" | "POST" | "PUT" | "DELETE", path: string, body: unknown, signal: AbortSignal) =>
   Promise<{ status: number; body: any }>;
+
+/** The request (Fiori Şablonlar > Geliştiriciye gönder) a code agent was made from: monx.agent.yaml > handoff.id. */
+export function requestOf(ws: Workspace): string {
+  try {
+    const id = (parse(ws.files.find((f) => f.path === "monx.agent.yaml")?.content || "") || {})?.handoff?.id;
+    return typeof id === "string" && /^[0-9a-f]{32}$/.test(id) ? id : "";
+  } catch {
+    return "";
+  }
+}
 
 export const filesDigest = (ws: Workspace) =>
   createHash("sha256").update(JSON.stringify([...ws.files].sort((a, b) => a.path.localeCompare(b.path))
@@ -102,8 +113,10 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
     const trigger = t.type === "schedule" || t.schedule ? `Zamanlanmış ${t.schedule || ""}`.trim()
       : t.type === "event" ? `Olay ${t.event || ""}`.trim() : "Elle";
     // the agent's definition (monx.agent.yaml) for Ajan Takip > Tanım ve onay kuralları; a failure never fails the run
+    // handoffId (26 Nov 2026): one request = one agent; the request shows this code agent as where it runs
+    const handoffId = requestOf(ws);
     await opts.engine("POST", "/v1/code-agent/definition", {
-      agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`,
+      agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`, ...(handoffId ? { handoffId } : {}),
       definition: { description: settings.description, trigger, approvers: settings.approvers,
         sapActions: settings.sapActions, sapRead: settings.sapRead },
     }, signal()).catch(() => undefined);
@@ -128,9 +141,22 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
     return record;
   }
 
+  /** Kod ajanını sil: off the brain first (Ajan Takip and its request; only the owner may), then its runs and secrets
+   * here. The caller deletes the workspace itself. */
+  async function remove(user: string, id: string) {
+    const out = await opts.engine("DELETE", `/v1/code-agent/${encodeURIComponent(id)}`, undefined,
+      AbortSignal.timeout(30000));
+    if (out.status >= 300)
+      throw new Error(out.body?.code === "not_owner" ? `Bu ajan ${out.body?.owner} kullanıcısına ait; yalnız o silebilir.`
+        : out.body?.message || out.body?.error || out.body?.code || `HTTP ${out.status}`);
+    await rm(runsDir(user, id), { recursive: true, force: true });
+    await rm(secretsFile(user, id), { force: true });
+  }
+
   return {
     execute,
     runs,
+    remove,
     /** The editor's Test et: the workspace as it is in the editor. */
     async test(user: string, ws: Workspace) {
       const r = await execute(user, ws, "test");

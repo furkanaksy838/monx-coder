@@ -459,6 +459,7 @@ export function AgentPanel({
   onExport,
   onAdopt,
   onProposeUpdate,
+  onDeleted,
 }: {
   workspaces: Workspace[];
   currentId: string;
@@ -466,6 +467,8 @@ export function AgentPanel({
   onOpen: OpenWorkspace;
   onCreate: () => void;
   onExport: (ws: Workspace) => void;
+  /** Kod ajanını sil: the workspace is gone (server and brain); the catalog and its tab drop it. */
+  onDeleted?: (ws: Workspace) => void;
   /** A workspace made from a template: added to the catalog and opened. */
   onAdopt: (ws: Workspace) => void;
   onProposeUpdate?: (proposal: CodeProposal) => void;
@@ -480,6 +483,24 @@ export function AgentPanel({
     services.agentApi("GET", "/agents/runs-summary").then(setLastRuns).catch(() => undefined);
   }, [tab, ops, workspaces.length]);
   const rows = workspaces.filter((ws) => ws.mode === "agent" && matches(ws, search));
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState("");
+  // 26 Nov 2026: a code agent is deleted here, also from Fiori > Ajan Takip and from the request it was made from
+  async function remove(ws: Workspace) {
+    if (!services.agentApi) return;
+    if (!window.confirm(`"${ws.name}" kod ajanı silinsin mi? Kodu, koşuları ve secret'ları silinir; Fiori Ajan Takip'ten `
+      + "ve çıktığı talepten de kalkar. Geri alınamaz.")) return;
+    setDeleting(ws.id);
+    setDeleteError("");
+    try {
+      await services.agentApi("DELETE", `/agents/${encodeURIComponent(ws.id)}`);
+      onDeleted?.(ws);
+    } catch (e) {
+      setDeleteError((e as Error).message);
+    } finally {
+      setDeleting("");
+    }
+  }
   return (
     <div className="side-section">
       <Tabs
@@ -499,6 +520,11 @@ export function AgentPanel({
             createLabel="Yeni"
             onCreate={onCreate}
           />
+          {deleteError && (
+            <p className="form-error" role="alert">
+              {deleteError}
+            </p>
+          )}
           {rows.length ? (
             rows.map((ws) => {
               const meta = agentMeta(ws);
@@ -551,6 +577,12 @@ export function AgentPanel({
                       <Icon name="folder-blank" />
                       Dosyalar · {ws.files.length}
                     </button>
+                    {services.agentApi && onDeleted && (
+                      <button disabled={deleting === ws.id} onClick={() => void remove(ws)}>
+                        <Icon name="delete" />
+                        Sil
+                      </button>
+                    )}
                   </div>
                 </article>
               );

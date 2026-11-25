@@ -1,6 +1,6 @@
 import { parse as parseYaml } from "yaml";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { XMLParser } from "fast-xml-parser";
@@ -636,6 +636,28 @@ export function createApi(env: ServerEnv, root: string) {
           if (last) out[ws.id] = { n: last.n, mode: last.mode, status: last.status, startedAt: last.startedAt };
         }
         json(res, 200, out);
+        return;
+      }
+      // Kod ajanını sil (26 Nov 2026): the brain's record (Ajan Takip, its request), its runs and secrets, the workspace
+      const agentDelete = /^\/agents\/([a-zA-Z0-9_-]{1,100})$/.exec(route);
+      if (agentDelete && req.method === "DELETE") {
+        const [, id] = agentDelete;
+        const user = currentUser(env);
+        const store = storeOf(user);
+        const ws = await saved(store, id);
+        if (ws && ws.mode !== "agent") {
+          json(res, 400, { error: "Yalnız kod ajanları buradan silinir." });
+          return;
+        }
+        try {
+          await agents.remove(user, id);
+        } catch (e: any) {
+          json(res, 409, { error: e?.message || String(e) });
+          return;
+        }
+        await serial(`${store.user}/${id}`, () => rm(fileFor(store, id), { force: true }));
+        console.log(`[monx] /agents ${id} deleted ${user}`);
+        json(res, 200, { deleted: true });
         return;
       }
       const agentGet = /^\/agents\/([a-zA-Z0-9_-]{1,100})\/(runs|secrets|diff)$/.exec(route);

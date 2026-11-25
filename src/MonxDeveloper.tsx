@@ -1348,10 +1348,11 @@ export function MonxDeveloper({
     commitWorkspace(same ? same.ws : next);
   }
   /** Closes an editor tab, asking first when it holds unsaved changes. */
-  function closeTab(id: string) {
+  function closeTab(id: string, force = false) {
     const tab = tabsRef.current.find((row) => row.ws.id === id);
     if (!tab) return;
     if (
+      !force &&
       tab.dirty &&
       !window.confirm(`${tab.ws.name} içinde kaydedilmemiş değişiklikler var. Sekme kapatılsın ve değişiklikler kaybolsun mu?`)
     )
@@ -2262,6 +2263,11 @@ export function MonxDeveloper({
               onExport={(ws) => void exportWorkspace(ws)}
               onAdopt={(next) => replaceWorkspace(next)}
               onProposeUpdate={receiveProposal}
+              // Kod ajanını sil (26 Nov 2026): gone from the catalog, its tab closes without asking
+              onDeleted={(gone) => {
+                setCatalog((rows) => rows.filter((row) => row.id !== gone.id));
+                closeTab(gone.id, true);
+              }}
             />
           )}
           {activeMode === "project" && (
