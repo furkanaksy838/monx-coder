@@ -90,9 +90,6 @@ export interface AgentTemplate {
   stage?: AgentTemplate["status"] | "published" | "shadow" | "live" | "paused";
   life?: { agentId: string; version: number | null; publishedAt: string | null;
     systems: { system: string; mode: string; state: string; version: number }[] } | null;
-  messageCount?: number;
-  /** The whole chain's conversation (only when one template is read). */
-  messages?: { id: string; at: string; by: string; side: "business" | "developer"; text: string; version?: number }[];
 }
 
 export interface SapNavigationTarget {
@@ -221,8 +218,6 @@ export interface DeveloperServices {
   engine?: (method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown) => Promise<{ status: number; body: any }>;
   agentTemplate?: (id: string, signal?: AbortSignal) => Promise<AgentTemplate>;
   takeAgentTemplate?: (id: string) => Promise<AgentTemplate>;
-  /** A message to the business user on a request (they hear it in the Fiori bell). */
-  messageAgentTemplate?: (id: string, text: string) => Promise<unknown>;
   /** The developer puts the sent design into its flow agent (the brain makes it on the first version). */
   applyAgentTemplate?: (id: string, agentId?: string) => Promise<{ agentId: string; rev: number; version: number; canTest: boolean;
     issues: { code: string; severity: string; message: string; node?: string }[] }>;

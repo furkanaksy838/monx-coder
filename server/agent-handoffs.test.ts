@@ -34,7 +34,7 @@ let root = "";
 let sid = "";
 let server: Server;
 let base = "";
-function send(path: string, method = "GET", cookie = true, body = "{}") {
+function send(path: string, method = "GET", cookie = true) {
   return new Promise<{ status: number; text: string }>((done, fail) => {
     const req = request(`${base}/api/monx${path}`, {
       method,
@@ -45,7 +45,7 @@ function send(path: string, method = "GET", cookie = true, body = "{}") {
       res.on("end", () => done({ status: res.statusCode || 0, text }));
     });
     req.on("error", fail);
-    req.end(method === "POST" || method === "PUT" ? body : undefined);
+    req.end(method === "POST" || method === "PUT" ? "{}" : undefined);
   });
 }
 beforeAll(async () => {
@@ -91,17 +91,6 @@ describe("agent templates", () => {
     r = await send(`/minra/agent-handoffs/${ID}/take`, "POST");
     expect(r.status).toBe(409);
     expect(JSON.parse(r.text).error).toContain("başka bir geliştirici");
-  });
-
-  it("a message to the business user goes to the brain; an empty one never leaves", async () => {
-    vi.stubGlobal("fetch", fakeSap());
-    expect((await send(`/minra/agent-handoffs/${ID}/messages`, "POST")).status).toBe(400);
-    expect(asked.filter((a) => a.path.includes("/messages"))).toEqual([]);
-    brain = { status: 201, body: { id: "m1", by: "FA-0021", side: "developer", text: "Alıcı kim olsun?" } };
-    const r = await send(`/minra/agent-handoffs/${ID}/messages`, "POST", true, JSON.stringify({ text: " Alıcı kim olsun? " }));
-    expect(r.status, r.text).toBe(200);
-    const call = asked.find((a) => a.path.endsWith(`/v1/agent-handoffs/${ID}/messages`))!;
-    expect(call.method).toBe("POST");
   });
 
   it("a strange id never reaches SAP; no session, no list", async () => {

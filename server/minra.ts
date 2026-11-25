@@ -328,13 +328,6 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       if (!note || note.length > 2000) throw new MinraError("Geri gönderme notu 1-2000 karakter olmalı.", 400);
       return call(`/v1/agent-handoffs/${id}/return`, signal, { note });
     },
-    /** A message on a request, to the business user who sent it (25 Nov 2026). */
-    async handoffMessage(id: unknown, input: { text?: unknown }, signal: AbortSignal) {
-      if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
-      const text = typeof input?.text === "string" ? input.text.trim() : "";
-      if (!text || text.length > 2000) throw new MinraError("Mesaj 1-2000 karakter olmalı.", 400);
-      return call(`/v1/agent-handoffs/${id}/messages`, signal, { text });
-    },
     /** The developer finished a taken template: the business user who sent it is told (Fiori bell). */
     async handoffReady(id: unknown, input: { note?: string; version?: string }, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
