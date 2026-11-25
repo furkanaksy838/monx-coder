@@ -224,6 +224,17 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       if (!response.ok) throw new Error(result.error || "Bildirim gönderilemedi.");
       return result;
     },
+    messageAgentTemplate: async (id, text) => {
+      const response = await fetch(`${base}/minra/agent-handoffs/${encodeURIComponent(id)}/messages`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Mesaj gönderilemedi.");
+      return result;
+    },
     returnAgentTemplate: async (id, note) => {
       const response = await fetch(`${base}/minra/agent-handoffs/${encodeURIComponent(id)}/return`, {
         method: "POST",

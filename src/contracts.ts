@@ -60,7 +60,7 @@ export interface AgentTemplate {
   event: string;
   note: string;
   sourceId: string;
-  status: "new" | "taken" | "returned" | "ready";
+  status: "new" | "taken" | "returned" | "ready" | "rework" | "accepted";
   sentBy: string;
   sentAt: string;
   takenBy: string | null;
@@ -82,6 +82,17 @@ export interface AgentTemplate {
   changes?: string[];
   previousVersion?: number;
   readyNote?: string | null;
+  /** 25 Nov 2026: the business user tries the ready agent, then accepts it (publishing opens) or asks for changes. */
+  reworkNote?: string | null;
+  acceptedBy?: string | null;
+  acceptedAt?: string | null;
+  /** One word for the list: the status, then what became of the agent (published, shadow, live, paused). */
+  stage?: AgentTemplate["status"] | "published" | "shadow" | "live" | "paused";
+  life?: { agentId: string; version: number | null; publishedAt: string | null;
+    systems: { system: string; mode: string; state: string; version: number }[] } | null;
+  messageCount?: number;
+  /** The whole chain's conversation (only when one template is read). */
+  messages?: { id: string; at: string; by: string; side: "business" | "developer"; text: string; version?: number }[];
 }
 
 export interface SapNavigationTarget {

@@ -722,7 +722,7 @@ export function createApi(env: ServerEnv, root: string) {
       // the AI tools have no path to it.
       // Model menu: the user's own model; null goes back to the portal's active model
       // A developer takes a template (one developer each) or sends it back to the consultant with a note
-      const templateAction =/^\/minra\/agent-handoffs\/([0-9a-f]{32})\/(take|return|apply|ready)$/.exec(route);
+      const templateAction =/^\/minra\/agent-handoffs\/([0-9a-f]{32})\/(take|return|apply|ready|messages)$/.exec(route);
       if (templateAction && req.method === "POST") {
         const [, id, action] = templateAction;
         try {
@@ -732,7 +732,9 @@ export function createApi(env: ServerEnv, root: string) {
               ? await minra.applyAgentTemplate(id, input, AbortSignal.timeout(30000))
               : action === "ready"
                 ? await minra.handoffReady(id, { note: String(input?.note || "") }, AbortSignal.timeout(30000))
-                : await minra.returnAgentTemplate(id, input, AbortSignal.timeout(30000));
+                : action === "messages"
+                  ? await minra.handoffMessage(id, input, AbortSignal.timeout(30000))
+                  : await minra.returnAgentTemplate(id, input, AbortSignal.timeout(30000));
           console.log(`[monx] /agent-handoffs ${id.slice(0, 8)} ${action} ${currentUser(env)}`);
           json(res, 200, result);
         } catch (e: any) {

@@ -201,12 +201,71 @@ export function CapabilityPanel({
   );
 }
 
-const TEMPLATE_STATUS: Record<AgentTemplate["status"], string> = {
+const TEMPLATE_STATUS: Record<NonNullable<AgentTemplate["stage"]>, string> = {
   new: "yeni",
   taken: "üstlenildi",
   returned: "geri gönderildi",
-  ready: "kodlandı",
+  ready: "danışman deniyor",
+  rework: "düzeltme istendi",
+  accepted: "onaylandı · yayınlanabilir",
+  published: "yayınlandı",
+  shadow: "deneme modunda",
+  live: "canlıda",
+  paused: "durduruldu",
 };
+
+/** The request's conversation with the business user (25 Nov 2026): read on open, one message at a time. */
+function TemplateMessages({ services, t }: { services: DeveloperServices; t: AgentTemplate }) {
+  const [messages, setMessages] = useState<NonNullable<AgentTemplate["messages"]> | null>(null);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  async function load() {
+    try {
+      setMessages((await services.agentTemplate!(t.id)).messages || []);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [t.id]);
+  async function send() {
+    if (!text.trim() || !services.messageAgentTemplate) return;
+    setSending(true);
+    setError("");
+    try {
+      await services.messageAgentTemplate(t.id, text.trim());
+      setText("");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  }
+  return (
+    <div className="template-messages">
+      {messages === null ? <small className="card-meta">Mesajlar yükleniyor…</small>
+        : messages.length ? messages.map((m) => (
+          <p key={m.id} className="card-text">
+            <strong>{m.side === "business" ? m.by : `${m.by} (geliştirici)`}</strong>
+            {" · "}<small>{new Date(m.at).toLocaleString("tr-TR")}{m.version && m.version > 1 ? ` · sürüm ${m.version}` : ""}</small>
+            <br />{m.text}
+          </p>
+        )) : <small className="card-meta">Henüz mesaj yok. Danışmana soru sorabilirsiniz; zilinden görür.</small>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <textarea aria-label="Danışmana mesaj" rows={2} maxLength={2000} value={text} placeholder="Danışmana yazın…"
+        onChange={(e) => setText(e.target.value)} />
+      <div className="card-links">
+        <button disabled={sending || !text.trim()} onClick={() => void send()}>
+          <Icon name="paper-plane" />
+          Gönder
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function templateTrigger(t: AgentTemplate) {
   return t.trigger === "cron" ? `cron · ${t.schedule}` : t.trigger === "event" ? `olay · ${t.event || "?"}` : "manuel";
@@ -231,6 +290,7 @@ function TemplateList({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [search, setSearch] = useState("");
+  const [talk, setTalk] = useState("");
   async function load() {
     if (!services.agentTemplates) return setError("Şablon servisi bu kurulumda yok.");
     setError("");
@@ -335,7 +395,10 @@ function TemplateList({
               <span className="card-chips">
                 {t.version && t.version > 1 ? <span className="chip">sürüm {t.version}</span> : null}
                 <span className="chip">{templateTrigger(t)}</span>
-                <span className="chip">{TEMPLATE_STATUS[t.status] || t.status}</span>
+                <span className="chip">{TEMPLATE_STATUS[t.stage || t.status] || t.stage || t.status}</span>
+                {(t.life?.systems || []).map((b) => (
+                  <span key={b.system} className="chip">{b.system} · sürüm {b.version}</span>
+                ))}
                 <span className="chip">{t.sentBy}</span>
               </span>
               <small className="card-meta">
@@ -343,6 +406,15 @@ function TemplateList({
                 {t.takenBy ? ` · ${t.takenBy} üstlendi` : ""}
               </small>
               {t.note && <small className="card-meta">Not: {t.note}</small>}
+              {t.status === "rework" && t.reworkNote && (
+                <small className="card-meta">Danışmanın düzeltme isteği: {t.reworkNote}</small>
+              )}
+              {t.status === "ready" && (
+                <small className="card-meta">Danışman deniyor; onaylayınca yayınlayabilirsiniz.</small>
+              )}
+              {t.status === "accepted" && t.acceptedBy && (
+                <small className="card-meta">{t.acceptedBy} onayladı; yayınlayabilirsiniz.</small>
+              )}
               <div className="card-links">
                 {/* someone else's template: the brain answers 409 already_taken and the message is shown */}
                 {!mine && earlier(t) ? (
@@ -359,7 +431,14 @@ function TemplateList({
                     {mine ? "Kod ajanını aç" : "Kod ajanı olarak aç"}
                   </button>
                 )}
+                {services.messageAgentTemplate && (
+                  <button onClick={() => setTalk(talk === t.id ? "" : t.id)} aria-expanded={talk === t.id}>
+                    <Icon name="discussion" />
+                    Mesajlar{t.messageCount ? ` (${t.messageCount})` : ""}
+                  </button>
+                )}
               </div>
+              {talk === t.id && <TemplateMessages services={services} t={t} />}
             </article>
           );
         })
