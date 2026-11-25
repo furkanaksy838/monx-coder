@@ -54,6 +54,18 @@ export function PlanDialog({
       .catch(() => undefined);
     return () => controller.abort();
   }, [services]);
+  // a list field starts on its first value (e.g. program type "1 Yürütülebilir"), as SE38 proposes it
+  useEffect(() => {
+    setRows((current) =>
+      current.map((r) => {
+        const extra = { ...r.extra };
+        for (const f of types[r.type]?.fields || []) {
+          if (f.name !== "title" && f.options?.length && !extra[f.name]) extra[f.name] = f.options[0];
+        }
+        return { ...r, extra };
+      }),
+    );
+  }, [types]);
   const typeText = (t: string) => types[t]?.text || TYPE_TEXT[t] || t;
   const extraFields = (t: string) => (types[t]?.fields || []).filter((f) => f.name !== "title");
   const inactive = rows.filter((r) => types[r.type] && !types[r.type].active);
@@ -312,6 +324,8 @@ export function PlanDialog({
                   <td>
                     {!r.name ? (
                       <Tag design="Neutral" hideStateIcon>Ad yok</Tag>
+                    ) : !pkgOk ? (
+                      <Tag design="Neutral" hideStateIcon>Paket seçin</Tag>
                     ) : !fresh ? (
                       <Tag design="Neutral" hideStateIcon>Kontrol ediliyor</Tag>
                     ) : !c.ok ? (
