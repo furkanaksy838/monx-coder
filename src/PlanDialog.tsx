@@ -11,6 +11,7 @@ import { Text } from "@ui5/webcomponents-react/Text";
 import { TextArea } from "@ui5/webcomponents-react/TextArea";
 import { Title } from "@ui5/webcomponents-react/Title";
 import type { DevPlan, DeveloperServices, NameCheck } from "./contracts";
+import { PackagePicker, recentPackages, rememberPackage } from "./PackagePicker";
 
 const value = (e: unknown) => ((e as { target: { value?: string } }).target.value || "");
 const TYPE_TEXT: Record<string, string> = {
@@ -38,7 +39,8 @@ export function PlanDialog({
   onRevise: (text: string) => void;
   onClose: () => void;
 }) {
-  const [pkg, setPkg] = useState(plan.package);
+  // the package the user named in the request, else the one used last (hand-over: "Son kullanılan paket seçili gelir")
+  const [pkg, setPkg] = useState(plan.package || recentPackages()[0] || "");
   const [rows, setRows] = useState<Row[]>(() => plan.objects.map((o) => ({ ...o, edited: !!o.name })));
   const [checks, setChecks] = useState<Record<string, NameCheck>>({});
   const [busy, setBusy] = useState("");
@@ -139,13 +141,14 @@ export function PlanDialog({
               <Button
                 design="Emphasized"
                 disabled={!ready}
-                onClick={() =>
+                onClick={() => {
+                  rememberPackage(pkg.trim().toUpperCase());
                   onApprove({
                     ...plan,
                     package: pkg.trim().toUpperCase(),
                     objects: rows.map(({ edited: _edited, ...r }) => r),
-                  })
-                }
+                  });
+                }}
               >
                 Onayla, kodu yaz
               </Button>
@@ -177,14 +180,12 @@ export function PlanDialog({
           <Label for="plan-package" required showColon>
             Hangi pakette geliştirilsin
           </Label>
-          <Input
+          <PackagePicker
             id="plan-package"
             value={pkg}
-            maxlength={30}
-            placeholder="ör. ZSD (yerel için $TMP)"
-            valueState={pkg && !pkgOk ? "Negative" : "None"}
-            onInput={(e) => {
-              setPkg(value(e).toUpperCase());
+            services={services}
+            onChange={(next) => {
+              setPkg(next);
               suggested.current = "";
             }}
           />

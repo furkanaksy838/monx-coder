@@ -522,6 +522,16 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      // The customer's naming rules (YMONX_NAMING): read by developers, replaced by a YMONX ADMIN user
+      if (route === "/minra/naming-rules" && req.method === "GET") {
+        try {
+          const result = await minra.namingRules(url.searchParams.get("package") || "", AbortSignal.timeout(60000));
+          json(res, 200, result);
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       if (route === "/minra/models" && req.method === "GET") {
         try {
           const models = await minra.models(AbortSignal.timeout(30000));
@@ -718,6 +728,16 @@ export function createApi(env: ServerEnv, root: string) {
       // A 10 MB attachment arrives as base64; working copies and source writes carry up to 5 MB of source
       const input = await body(req, route === "/minra/files" ? 15_000_000
         : /^\/(?:workspaces\/|publish|validate|sap\/check|sap\/navigation|sap\/source\/)/.test(route) ? 12_000_000 : 2_500_000);
+      if (route === "/minra/naming-rules" && req.method === "PUT") {
+        try {
+          const result = await minra.uploadNamingRules(input, AbortSignal.timeout(120000));
+          console.log(`[monx] /minra/naming-rules PUT ${currentUser(env)} ok=${(result as any).ok !== false}`);
+          json(res, 200, result);
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       // Only the user's explicit "SAP'ye kaydet" confirmation reaches this route;
       // the AI tools have no path to it.
       // Model menu: the user's own model; null goes back to the portal's active model

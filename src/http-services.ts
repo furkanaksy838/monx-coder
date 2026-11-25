@@ -274,6 +274,27 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       return result;
     },
     validateNames: (input, signal) => minraPost("plan/validate", input, signal, "SAP adları kontrol edemedi."),
+    namingRules: async (pkg, signal) => {
+      const response = await fetch(`${base}/minra/naming-rules?${new URLSearchParams({ package: pkg })}`, {
+        signal,
+        credentials: "same-origin",
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(result.rules)) throw new Error(result.error || "Kurallar okunamadı.");
+      return result;
+    },
+    uploadNamingRules: async (content, signal) => {
+      const response = await fetch(`${base}/minra/naming-rules`, {
+        method: "PUT",
+        signal,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ content }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Kural dosyası yüklenemedi.");
+      return result;
+    },
     suggestNames: (input, signal) => minraPost("names/suggest", input, signal, "SAP ad öneremedi."),
     applyWorkcopy: (input, signal) => minraPost("apply", input, signal, "Uygulama SAP'ye yazılamadı."),
     rollbackApply: (input, signal) => minraPost("apply/rollback", input, signal, "Uygulama geri alınamadı."),

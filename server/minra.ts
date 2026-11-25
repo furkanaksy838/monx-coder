@@ -434,6 +434,18 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       if (pkg && !/^\$?[A-Z0-9_/]{1,30}$/.test(pkg)) throw new MinraError("Geçersiz paket.", 400);
       return call("/v1/dev/transport-options", signal, { objects: clean, package: pkg });
     },
+    /** The customer's naming rules as SAP holds them (YMONX DEV or ADMIN in SAP). */
+    async namingRules(pkg: unknown, signal: AbortSignal) {
+      const p = typeof pkg === "string" ? pkg.trim().toUpperCase() : "";
+      if (p && !/^\$?[A-Z0-9_/]{1,30}$/.test(p)) throw new MinraError("Geçersiz paket.", 400);
+      return call(`/v1/dev/naming-rules${p ? `?package=${encodeURIComponent(p)}` : ""}`, signal);
+    },
+    /** Replaces the rule file; SAP requires YMONX ADMIN and refuses the whole file on one bad row. */
+    async uploadNamingRules(input: { content?: unknown }, signal: AbortSignal) {
+      const content = typeof input.content === "string" ? input.content : "";
+      if (!content.trim() || content.length > 1_000_000) throw new MinraError("Kural dosyası boş ya da 1 MB'tan büyük.", 400);
+      return call("/v1/dev/naming-rules", signal, { content }, true, undefined, "PUT");
+    },
     /** SAP's five checks of names (YCL_MONX_NAMING_RULES); read-only. */
     async validateNames(input: { objects?: unknown; package?: unknown }, signal: AbortSignal) {
       const objects = (Array.isArray(input.objects) ? input.objects : []).slice(0, 50).flatMap((o: any) => {

@@ -1536,3 +1536,19 @@ body.monx-resizing-rows {
   min-height: 2.25rem;
   width: 100%;
 }
+
+
+/* Package question: search field and the list under it */
+.package-picker {
+  display: grid;
+  gap: 4px;
+}
+.package-picker ui5-input {
+  width: 100%;
+}
+.package-picker-list {
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: var(--sapElement_BorderCornerRadius, 8px);
+}

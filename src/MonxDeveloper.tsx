@@ -8,6 +8,7 @@ import { TransportDialog } from "./TransportDialog";
 import { NewProgramDialog } from "./NewProgramDialog";
 import { PlanDialog } from "./PlanDialog";
 import { ApplyDialog } from "./ApplyDialog";
+import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import { Toolbar } from "@ui5/webcomponents-react/Toolbar";
 import { EmptyState } from "./EmptyState";
@@ -570,6 +571,30 @@ export function MonxDeveloper({
     }
   })();
   const [applyOpen, setApplyOpen] = useState(false);
+  /** "Yeni geliştirme", "Adı değiştir" (working copy) and "Adlandırma kuralları". */
+  const [devTool, setDevTool] = useState<"" | "new" | "rename" | "rules">("");
+  /** Renames an object of the working copy everywhere it stands as an identifier; no code is written again. */
+  function renameWorkcopyObject(from: string, to: string) {
+    const cur = wsRef.current;
+    const metaFile = cur.files.find((f) => f.path === WORKCOPY_FILE);
+    if (!metaFile) return;
+    const meta = JSON.parse(metaFile.content);
+    const target = meta.objects.find((o: any) => o.name === from);
+    if (!target) return;
+    const newPath = `${to.replace(/[^A-Za-z0-9_]/g, "_")}.abap`;
+    let total = 0;
+    const files = cur.files.map((f) => {
+      if (f.path === WORKCOPY_FILE) return f;
+      const { text, count } = renameInSource(f.content, from, to);
+      total += count;
+      return { ...f, content: text, path: f.path === target.path ? newPath : f.path };
+    });
+    meta.objects = meta.objects.map((o: any) => (o.name === from ? { ...o, name: to, path: newPath } : o));
+    update({ ...cur, files: files.map((f) => (f.path === WORKCOPY_FILE ? { ...f, content: JSON.stringify(meta, null, 2) } : f)) });
+    if (path === target.path) setPath(newPath);
+    setDevTool("");
+    log(`${from} → ${to}: ${total} yerde değişti; kod yeniden yazılmadı.`, "success");
+  }
   /** The objects of the working copy as the editor shows them now (the user may have edited them). */
   function workcopyObjects(): ApplyObject[] {
     const meta = workcopyMeta!;
@@ -2427,6 +2452,16 @@ export function MonxDeveloper({
                         : "Kaydet (Ctrl+S)"
                   }
                 />
+                {workcopyMeta ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="edit"
+                    text="Adı değiştir"
+                    tooltip="Çalışma kopyasındaki bir nesnenin adını her yerde değiştir (kod yeniden yazılmaz)"
+                    onClick={() => setDevTool("rename")}
+                    disabled={!!busy}
+                  />
+                ) : null}
                 {workcopyMeta && services.applyWorkcopy ? (
                   <ToolbarButton
                     design="Emphasized"
@@ -2464,6 +2499,24 @@ export function MonxDeveloper({
                     onClick={() => openDialog("publish")}
                     disabled={!services.publish || !workspace.serverRevision || dirty || !!busy}
                     tooltip={!services.publish ? "Yayın servisi bağlı değil" : dirty ? "Önce kaydedin" : undefined}
+                  />
+                ) : null}
+                {onAskAssistant && services.validateNames ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="add-process"
+                    text="Yeni geliştirme"
+                    overflowPriority="AlwaysOverflow"
+                    onClick={() => setDevTool("new")}
+                  />
+                ) : null}
+                {services.namingRules ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="list"
+                    text="Adlandırma kuralları"
+                    overflowPriority="AlwaysOverflow"
+                    onClick={() => setDevTool("rules")}
                   />
                 ) : null}
                 <ToolbarButton
@@ -3038,6 +3091,30 @@ export function MonxDeveloper({
           }}
         />
       )}
+      {devTool === "new" && (
+        <NewDevelopmentDialog
+          services={services}
+          onClose={() => setDevTool("")}
+          onStart={(pkg, request) => {
+            setDevTool("");
+            onAskAssistant?.(
+              `Yeni geliştirme. Paket: ${pkg}.\nİstek: ${request}\n` +
+                "Kod yazmadan önce sap_dev_plan ile adımları ve nesne planını çıkar (paket bu).",
+            );
+          }}
+        />
+      )}
+      {devTool === "rename" && workcopyMeta && (
+        <RenameDialog
+          objects={workcopyMeta.objects}
+          pkg={workcopyMeta.package}
+          services={services}
+          files={workspace.files.filter((f) => f.path !== WORKCOPY_FILE)}
+          onRename={renameWorkcopyObject}
+          onClose={() => setDevTool("")}
+        />
+      )}
+      {devTool === "rules" && <NamingRulesDialog services={services} onClose={() => setDevTool("")} />}
       {applyOpen && workcopyMeta && (
         <ApplyDialog
           objects={workcopyObjects()}

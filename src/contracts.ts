@@ -246,6 +246,13 @@ export interface DeveloperServices {
     input: { rows: { type: string; hint: string }[]; package: string },
     signal: AbortSignal,
   ) => Promise<{ names: { type: string; name: string; rule: boolean; pattern: string }[] }>;
+  /** The naming rules SAP holds (all, or the most specific of a package). */
+  namingRules?: (pkg: string, signal: AbortSignal) => Promise<{ rules: NamingRule[] }>;
+  /** Replaces the rule file (CSV text); SAP requires YMONX ADMIN. ok=false: the rows SAP refused, nothing loaded. */
+  uploadNamingRules?: (
+    content: string,
+    signal: AbortSignal,
+  ) => Promise<{ ok?: boolean; loaded?: number; errors?: { row: number; message: string }[] }>;
   /** "Uygula": the working copy, approved with one hash over everything the user saw (YCL_MONX_APPLY). */
   applyWorkcopy?: (
     input: { apply_id: string; request: string; objects: ApplyObject[]; sha256: string },
@@ -382,6 +389,17 @@ export interface DevWorkcopy {
   summary: string;
   package: string;
   objects: { type: string; name: string; title: string; existing: boolean; source: string }[];
+}
+/** A row of the customer's naming rule file (YMONX_NAMING). */
+export interface NamingRule {
+  package: string;
+  type: string;
+  pattern: string;
+  chars: string;
+  digits: number;
+  text: string;
+  example: string;
+  severity: "E" | "W";
 }
 /** SAP's five checks of a name (YCL_MONX_NAMING_RULES): step 1 namespace, 2 rule, 3 length, 4 existence, 5 S_DEVELOP. */
 export interface NameCheck {
