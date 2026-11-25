@@ -45,7 +45,7 @@ textarea:focus-visible {
   background: var(--mx-bg-ffffff);
   color: var(--text);
   font-family: var(--sapFontFamily, "72", Arial, sans-serif);
-  font-size: 14px;
+  font-size: var(--sapFontSize);
 }
 .monx-app h1,
 .monx-app h2,
@@ -70,7 +70,7 @@ textarea:focus-visible {
   padding: 0 16px 0 36px;
 }
 .shell-main strong {
-  font-size: 14px;
+  font-size: var(--sapFontSize);
 }
 .wordmark {
   color: var(--mx-fg-1d2d3e);
@@ -82,7 +82,7 @@ textarea:focus-visible {
   color: var(--mx-fg-0070f2);
 }
 .shell-chevron {
-  font-size: 15px;
+  font-size: var(--sapFontLargeSize);
   margin-left: -8px;
 }
 .shell-spacer {
@@ -96,7 +96,7 @@ textarea:focus-visible {
   border-radius: 50%;
   width: 28px;
   height: 28px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .shell-sub {
   height: 36px;
@@ -109,7 +109,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-355b82);
 }
 .system-badge {
@@ -118,7 +118,7 @@ textarea:focus-visible {
   border-radius: 3px;
   padding: 2px 5px;
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .side-nav {
   grid-column: 1;
@@ -132,7 +132,7 @@ textarea:focus-visible {
   background: var(--mx-bg-ffffff);
 }
 .nav-group {
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   font-weight: 600;
   margin: 8px 8px 6px;
 }
@@ -149,7 +149,7 @@ textarea:focus-visible {
   background: none;
   border: 0;
   padding: 7px 11px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-243d56);
 }
 .nav-item ui5-icon {
@@ -180,7 +180,7 @@ textarea:focus-visible {
   height: 32px;
   min-height: 32px;
   padding: 8px 14px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--muted);
   background: var(--canvas);
   overflow: hidden;
@@ -204,7 +204,7 @@ textarea:focus-visible {
   min-width: 140px;
 }
 .page-identity h1 {
-  font-size: 15px;
+  font-size: var(--sapFontLargeSize);
   font-weight: 600;
   max-width: 430px;
   overflow-wrap: anywhere;
@@ -213,7 +213,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   margin-top: 7px;
 }
 .workspace-state > span {
@@ -245,7 +245,7 @@ textarea:focus-visible {
   gap: 1px;
 }
 .header-actions ui5-button {
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .notice {
   padding: 6px 12px;
@@ -287,7 +287,7 @@ textarea:focus-visible {
   min-height: 31px;
 }
 .pane-heading strong {
-  font-size: 14px;
+  font-size: var(--sapFontSize);
 }
 .file-search {
   display: flex;
@@ -302,7 +302,7 @@ textarea:focus-visible {
   background: transparent;
   width: 100%;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   padding: 5px 7px;
 }
 .file-search input::placeholder {
@@ -323,7 +323,7 @@ textarea:focus-visible {
   min-width: 0;
   margin-bottom: 8px;
   color: var(--mx-fg-385c7e);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   font-weight: 600;
 }
 .folder-label span {
@@ -348,7 +348,7 @@ textarea:focus-visible {
   border-left: 2px solid transparent;
   background: transparent;
   padding: 8px 11px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-31516e);
   text-align: left;
 }
@@ -377,12 +377,12 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-5a7795);
   overflow-wrap: anywhere;
 }
 .meta-label {
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   font-weight: 600;
   color: var(--mx-fg-5b7997);
   letter-spacing: 0.2px;
@@ -394,7 +394,7 @@ textarea:focus-visible {
   background: none;
   border: 0;
   color: var(--mx-fg-0070f2);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   padding: 2px 0;
   text-align: left;
 }
@@ -425,7 +425,7 @@ textarea:focus-visible {
   border-radius: 5px;
   background: transparent;
   padding: 3px 12px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-243d56);
   white-space: nowrap;
 }
@@ -450,7 +450,7 @@ textarea:focus-visible {
   border-bottom: 2px solid transparent;
   background: transparent;
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-5b7997);
   white-space: nowrap;
 }
@@ -461,13 +461,13 @@ textarea:focus-visible {
 }
 .dirty-dot {
   color: var(--mx-fg-0070f2);
-  font-size: 10px;
+  font-size: var(--sapFontSmallSize);
 }
 .editor-path {
   display: flex;
   gap: 6px;
   padding: 7px 15px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-5b7997);
   border-bottom: 1px solid var(--mx-bd-f0f1f2);
 }
@@ -477,7 +477,7 @@ textarea:focus-visible {
 }
 .lang-label {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .monaco-container {
   flex: 1;
@@ -511,7 +511,7 @@ textarea:focus-visible {
   height: 18px;
 }
 .ai-header strong {
-  font-size: 14px;
+  font-size: var(--sapFontSize);
 }
 .connection-dot {
   width: 6px;
@@ -532,7 +532,7 @@ textarea:focus-visible {
   background: var(--mx-bg-f5f6f7);
   padding: 4px 9px;
   color: var(--mx-fg-556b82);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   text-align: left;
 }
 .connection-chip.is-connected {
@@ -561,7 +561,7 @@ textarea:focus-visible {
   margin-bottom: 18px;
   padding: 16px;
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 8px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
 }
 .sap-repository-search form {
@@ -573,7 +573,7 @@ textarea:focus-visible {
 .sap-repository-search select {
   min-width: 0;
   border: 1px solid var(--mx-bd-899faf);
-  border-radius: 4px;
+  border-radius: var(--sapField_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
   color: var(--mx-fg-1d2d3e);
   min-height: 32px;
@@ -587,7 +587,7 @@ textarea:focus-visible {
   border: 0;
   border-bottom: 1px solid var(--mx-bd-d9dfe4);
   border-radius: 0;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .sap-repository-search.compact form {
   display: grid;
@@ -628,20 +628,20 @@ textarea:focus-visible {
 }
 .sap-object-result p {
   color: var(--mx-fg-556b82);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .sap-object-result small,
 .sap-read-hint {
   color: var(--mx-fg-556b82);
   line-height: 1.5;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .sap-object-result ui5-button {
   justify-self: start;
 }
 .sap-object-type {
-  font-size: 12px;
-  border-radius: 4px;
+  font-size: var(--sapFontSmallSize);
+  border-radius: var(--sapField_BorderCornerRadius);
   background: var(--mx-bg-edf1f5);
   padding: 2px 4px;
   color: var(--mx-fg-556b82);
@@ -651,11 +651,11 @@ textarea:focus-visible {
   align-items: center;
   gap: 6px;
   color: var(--mx-fg-556b82);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .sap-search-error {
   color: var(--mx-fg-aa0808);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   line-height: 1.5;
 }
 .sap-drafts > .meta-label {
@@ -674,7 +674,7 @@ textarea:focus-visible {
   background: var(--mx-bg-ffffff);
   border-radius: 14px;
   padding: 5px 10px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-0070f2);
 }
 .ai-quick-actions button:hover {
@@ -690,7 +690,7 @@ textarea:focus-visible {
   display: grid;
   gap: 8px;
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 8px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   padding: 14px;
 }
 .connection-card small {
@@ -702,12 +702,12 @@ textarea:focus-visible {
   flex-direction: column;
   gap: 5px;
   border-bottom: 1px solid var(--mx-bd-e5e5e5);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-5b7997);
 }
 .ai-context strong {
   color: var(--mx-fg-1d2d3e);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   overflow-wrap: anywhere;
 }
 .flow-connected {
@@ -737,13 +737,13 @@ textarea:focus-visible {
   margin-bottom: 15px;
 }
 .ai-empty h2 {
-  font-size: 14px;
+  font-size: var(--sapFontSize);
   font-weight: 600;
   margin-bottom: 10px;
 }
 .ai-empty p {
   color: var(--mx-fg-5b7997);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   line-height: 1.7;
 }
 .chat-message {
@@ -758,13 +758,13 @@ textarea:focus-visible {
   padding: 0;
 }
 .chat-message > span {
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   font-weight: 600;
   color: var(--mx-fg-5b7997);
 }
 .chat-message p {
   white-space: pre-wrap;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   line-height: 1.7;
   margin-top: 5px;
 }
@@ -772,7 +772,7 @@ textarea:focus-visible {
   border: 1px solid var(--mx-bd-d9d9d9);
   padding: 10px;
   border-radius: 5px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .proposal-summary > ui5-icon {
   width: 14px;
@@ -797,7 +797,7 @@ textarea:focus-visible {
   min-height: 70px;
   resize: vertical;
   border: 0;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-1d2d3e);
   background: var(--mx-bg-ffffff);
 }
@@ -809,11 +809,11 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   color: var(--mx-fg-5b7997);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .ai-note {
   color: var(--mx-fg-5b7997);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   padding: 9px 15px 12px;
   line-height: 1.5;
   flex-shrink: 0;
@@ -822,7 +822,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-5b7997);
   padding: 3px 14px;
 }
@@ -872,7 +872,7 @@ textarea:focus-visible {
   padding: 7px 12px;
   background: none;
   color: var(--mx-fg-1d2d3e);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .bottom-title ui5-icon {
   width: 12px;
@@ -890,7 +890,7 @@ textarea:focus-visible {
   background: none;
   border-bottom: 2px solid transparent;
   padding: 8px 8px;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   color: var(--mx-fg-1d2d3e);
 }
 .bottom-tabs button.selected {
@@ -905,7 +905,7 @@ textarea:focus-visible {
 }
 .empty-log {
   color: var(--mx-fg-5b7997);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   padding: 17px 0;
 }
 .log-row,
@@ -915,7 +915,7 @@ textarea:focus-visible {
   gap: 10px;
   min-height: 27px;
   padding: 5px 0;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   border: 0;
   border-bottom: 1px solid var(--mx-bd-e5e5e5);
   width: 100%;
@@ -962,7 +962,7 @@ textarea:focus-visible {
   gap: 15px;
   padding: 5px 12px;
   border-top: 1px solid var(--mx-bd-e5e5e5);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   min-height: 25px;
   color: var(--mx-fg-5b7997);
 }
@@ -996,11 +996,11 @@ textarea:focus-visible {
   height: 22px;
 }
 .section-title h2 {
-  font-size: 16px;
+  font-size: var(--sapFontLargeSize);
 }
 .section-title p {
   margin-top: 7px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   color: var(--mx-fg-5b7997);
 }
 .flow-node-list {
@@ -1016,21 +1016,21 @@ textarea:focus-visible {
   background: var(--mx-bg-ffffff);
   padding: 12px;
   border: 1px solid var(--mx-bd-d9d9d9);
-  border-radius: 4px;
+  border-radius: var(--sapField_BorderCornerRadius);
 }
 .node-index {
   background: var(--mx-bg-ebf8ff);
   color: var(--mx-fg-0070f2);
   padding: 5px 8px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .flow-node strong {
   display: block;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .flow-node div > span {
   display: block;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   margin-top: 4px;
   color: var(--mx-fg-5b7997);
 }
@@ -1056,12 +1056,12 @@ textarea:focus-visible {
   margin-bottom: 20px;
 }
 .empty-state h2 {
-  font-size: 16px;
+  font-size: var(--sapFontLargeSize);
   font-weight: 600;
 }
 .empty-state p {
   margin: 12px 0 18px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   line-height: 1.7;
   color: var(--mx-fg-5b7997);
   max-width: 320px;
@@ -1072,7 +1072,7 @@ textarea:focus-visible {
   flex-wrap: wrap;
   gap: 9px;
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   border-bottom: 1px solid var(--mx-bd-e5e5e5);
 }
 .diff-controls label {
@@ -1096,7 +1096,7 @@ textarea:focus-visible {
   background: var(--mx-bg-f5f6f7);
   border-bottom: 1px solid var(--mx-bd-e5e5e5);
   padding: 6px 14px;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   color: var(--mx-fg-5b7997);
 }
 .diff-caption > span {
@@ -1111,17 +1111,17 @@ textarea:focus-visible {
 .inline-warning {
   background: var(--mx-bg-fff4df);
   color: var(--mx-fg-8d4f00);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   padding: 9px 12px;
 }
 .monx-dialog {
   padding: 0;
   width: min(590px, calc(100vw - 32px));
   border: 1px solid var(--mx-bd-d9d9d9);
-  border-radius: 8px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   box-shadow: 0 8px 40px var(--mx-bd-1d2d3e30);
   color: var(--mx-fg-1d2d3e);
-  font-size: 14px;
+  font-size: var(--sapFontSize);
   background: var(--mx-bg-ffffff);
   max-height: calc(100dvh - 40px);
 }
@@ -1148,7 +1148,7 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .dialog-body input,
 .dialog-body textarea,
@@ -1174,7 +1174,7 @@ textarea:focus-visible {
   display: grid;
   grid-template-columns: 150px 1fr;
   gap: 13px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .dialog-body dt {
   color: var(--mx-fg-5b7997);
@@ -1183,7 +1183,7 @@ textarea:focus-visible {
   margin: 0;
 }
 .dialog-body p {
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   line-height: 1.7;
 }
 .dialog-footer {
@@ -1197,14 +1197,14 @@ textarea:focus-visible {
   padding: 8px;
   background: var(--mx-bg-fff0f0);
   color: var(--mx-fg-aa0808);
-  border-radius: 4px;
+  border-radius: var(--sapField_BorderCornerRadius);
 }
 .muted {
   color: var(--mx-fg-5b7997);
 }
 .empty-search {
   padding: 12px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .monx-app.nav-collapsed {
   grid-template-columns: 52px minmax(0, 1fr);
@@ -1241,7 +1241,7 @@ textarea:focus-visible {
   .nav-item {
     gap: 9px;
     padding-inline: 9px;
-    font-size: 13px;
+    font-size: var(--sapFontSize);
   }
   .page-header {
     flex-wrap: wrap;
@@ -1337,7 +1337,7 @@ textarea:focus-visible {
     max-width: 100%;
   }
   .page-identity h1 {
-    font-size: 14px;
+    font-size: var(--sapFontSize);
   }
   .header-actions {
     justify-content: flex-start;
@@ -1350,7 +1350,7 @@ textarea:focus-visible {
     gap: 8px;
   }
   .system-context {
-    font-size: 12px;
+    font-size: var(--sapFontSmallSize);
   }
   .status-bar {
     flex-wrap: wrap;

@@ -123,7 +123,8 @@ export function SapAgentsPanel({ engine, proposed }: { engine: Engine; proposed?
                 <Icon name={open === a.id ? "slim-arrow-down" : "slim-arrow-right"} />
                 <strong>{a.title}</strong>
               </button>
-              <Button design="Emphasized" icon="play" onClick={() => { setRunning(running === a.id ? "" : a.id); setOpen(a.id); }}>
+              {/* one emphasized action per area (Fiori): a row's action is a default button */}
+              <Button design="Default" icon="play" onClick={() => { setRunning(running === a.id ? "" : a.id); setOpen(a.id); }}>
                 Başla
               </Button>
             </div>

@@ -273,6 +273,11 @@ export function MonxDeveloper({
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [published, setPublished] = useState<string | null>(null);
   const [transport, setTransport] = useState("");
+  /** The requests the approved draft may go to (Fiori: suggestions instead of a free text field). */
+  const [approveRequests, setApproveRequests] = useState<{
+    locked?: { request: string; text: string; owner: string };
+    requests: { request: string; text: string; owner: string }[];
+  } | null>(null);
   /** monX brain drafts applied to the working copy, by file path, until written. */
   const [approvals, setApprovals] = useState<Record<string, SapApproval>>({});
   const [approving, setApproving] = useState<
@@ -348,6 +353,37 @@ export function MonxDeveloper({
     setActiveMode("capability");
     setSideOpen(true);
   }, [incomingRegistration]);
+  // The approval dialog of a draft for an existing object: its requests as ADT shows them (locked request
+  // first, else the user's modifiable ones). The object's ADT address is not in the draft: tried as include,
+  // program and class; a new object (or no answer) keeps the plain field.
+  useEffect(() => {
+    setApproveRequests(null);
+    if (dialog !== "sapApprove" || !approving || !services.sapTransportInfo) return;
+    if (approving.kind === "delete" || approving.kind === "program") return;
+    const name = approving.name.toLowerCase();
+    if (!/^[a-z0-9_/]{1,40}$/.test(name)) return;
+    const controller = new AbortController();
+    const candidates = [
+      `/sap/bc/adt/programs/includes/${encodeURIComponent(name)}/source/main`,
+      `/sap/bc/adt/programs/programs/${encodeURIComponent(name)}/source/main`,
+      `/sap/bc/adt/oo/classes/${encodeURIComponent(name)}/source/main`,
+    ];
+    void (async () => {
+      for (const uri of candidates) {
+        try {
+          const info = await services.sapTransportInfo!(uri, controller.signal);
+          if (controller.signal.aborted) return;
+          setApproveRequests({ locked: info.locked, requests: info.requests || [] });
+          if (info.locked) setTransport((current) => current || info.locked!.request);
+          return;
+        } catch {
+          if (controller.signal.aborted) return;
+        }
+      }
+    })();
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dialog, approving?.name, approving?.kind]);
   useEffect(() => {
     if (!incomingDeletion) return;
     setApproving({ ...incomingDeletion, path: "" });
@@ -2582,11 +2618,28 @@ export function MonxDeveloper({
                   <input
                     value={transport}
                     onChange={(e) => setTransport(e.target.value)}
-                    placeholder="ör. MBPK900123"
+                    placeholder={approveRequests?.requests.length ? "Listeden seçin ya da yazın" : "ör. MBPK900123"}
                     maxLength={20}
                     required
+                    list={approveRequests?.requests.length ? "sap-approve-requests" : undefined}
+                    autoComplete="off"
                   />
+                  {approveRequests?.requests.length ? (
+                    <datalist id="sap-approve-requests">
+                      {approveRequests.requests.map((r) => (
+                        <option key={r.request} value={r.request}>
+                          {`${r.text} · ${r.owner}`}
+                        </option>
+                      ))}
+                    </datalist>
+                  ) : null}
                 </label>
+                {approveRequests?.locked && (
+                  <p className="muted">
+                    Nesne <strong>{approveRequests.locked.request}</strong> isteğinde kilitli
+                    {approveRequests.locked.text ? ` (${approveRequests.locked.text})` : ""}; değişiklik bu isteğe yazılır.
+                  </p>
+                )}
                 <p className="muted">
                   {approving.kind === "delete"
                     ? "Nesne SAP'den silinir ve silme seçtiğiniz transporta kaydedilir. SAP silmeden önce yetkinizi, kilidi ve nesnenin SAP'ye ait olmadığını yeniden kontrol eder. Bu işlem için SAP'de YMONX_DEV yetkisi gerekir."
