@@ -65,12 +65,13 @@ export function PlanDialog({
   const [error, setError] = useState("");
   const [revise, setRevise] = useState("");
   const pkgOk = /^\$?[A-Z0-9_/]{1,30}$/.test(pkg.trim());
-  const suggested = useRef("");
+  const suggested = useRef<string | null>(null);
 
   // names from the package's rule for rows the user did not name (SAP builds them; the hint is the variable part)
   useEffect(() => {
     const p = pkg.trim().toUpperCase();
-    if (!pkgOk || p.startsWith("$") || !services.suggestNames || suggested.current === p) return;
+    // also with no package yet or a local one: without a rule SAP answers with the customer namespace (Z + hint)
+    if ((p && !pkgOk) || !services.suggestNames || suggested.current === p) return;
     const todo = rows.filter((r) => !r.edited && !r.existing);
     if (!todo.length) return;
     const controller = new AbortController();
@@ -208,7 +209,7 @@ export function PlanDialog({
             services={services}
             onChange={(next) => {
               setPkg(next);
-              suggested.current = "";
+              suggested.current = null;
             }}
           />
         </div>

@@ -465,7 +465,8 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         return /^[A-Z]{4}$/.test(type) ? [{ type, hint: typeof r?.hint === "string" ? r.hint.slice(0, 60) : "" }] : [];
       });
       const pkg = typeof input.package === "string" ? input.package.trim().toUpperCase() : "";
-      if (!rows.length || !/^[A-Z0-9_/]{1,30}$/.test(pkg)) throw new MinraError("Ad önerisi için paket ve satırlar gerekir.", 400);
+      // the package may be empty (not chosen yet) or local: without a rule SAP builds Z + hint
+      if (!rows.length || !/^[A-Z0-9_/$]{0,30}$/.test(pkg)) throw new MinraError("Ad önerisi için geçerli paket ve satırlar gerekir.", 400);
       return call("/v1/dev/names/suggest", signal, { rows, package: pkg });
     },
     /** Only the user's "Uygula" reaches this; the brain and SAP check the hash of everything he saw. */
