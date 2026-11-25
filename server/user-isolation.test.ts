@@ -58,8 +58,8 @@ function fakeSap() {
     }
     if (url.pathname.endsWith("/v1/models"))
       return new Response(JSON.stringify({ active: "nvidia", models: [
-        { id: "nvidia", name: "NVIDIA", model: "nvidia/nemotron" },
-        { id: "claude", name: "claude", model: "claude-sonnet-5-5" }] }), { status: 200 });
+        { id: "nvidia", name: "NVIDIA", model: "nvidia/nemotron", vendor: "NVIDIA" },
+        { id: "claude", name: "claude", model: "claude-sonnet-5-5", vendor: "Anthropic" }] }), { status: 200 });
     if (url.pathname.endsWith("/v1/conversations"))
       return new Response(JSON.stringify([{ id: `${user}-chat`, title: `${user} sohbeti` }]), { status: 200 });
     if (url.pathname.endsWith("/v1/chat")) {
@@ -188,8 +188,8 @@ describe("each SAP user has their own monX Coder data", () => {
     sapCalls.length = 0;
     chatModels.length = 0;
     expect((await call("FA", "GET", "/minra/models")).data).toEqual({ active: "nvidia", chosen: null, options: [
-      { id: "nvidia", name: "NVIDIA", model: "nvidia/nemotron" },
-      { id: "claude", name: "claude", model: "claude-sonnet-5-5" }] });
+      { id: "nvidia", name: "NVIDIA", model: "nvidia/nemotron", vendor: "NVIDIA" },
+      { id: "claude", name: "claude", model: "claude-sonnet-5-5", vendor: "Anthropic" }] });
     expect((await call("FA", "PUT", "/minra/models", { model: "claude" })).data).toEqual({ chosen: "claude" });
     expect((await call("FA", "GET", "/minra/models")).data.chosen).toBe("claude");
     expect((await call("MC", "GET", "/minra/models")).data.chosen).toBeNull();
