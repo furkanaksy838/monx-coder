@@ -479,6 +479,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         request: typeof input.request === "string" ? input.request : "",
         objects: input.objects,
         sha256: input.sha256,
+        activate: (input as { activate?: unknown }).activate !== false,
       });
     },
     async rollbackApply(input: { apply_id?: unknown; sha256?: unknown }, signal: AbortSignal) {

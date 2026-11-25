@@ -20,8 +20,8 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 /** The approval hash of an apply: the brain (MinraTools.apply_hash) and YCL_MONX_APPLY compute the same. */
-export async function applyHash(request: string, objects: ApplyObject[]): Promise<string> {
-  let text = `monx-apply-v1\n${request}\n`;
+export async function applyHash(request: string, objects: ApplyObject[], inactive = false): Promise<string> {
+  let text = `${inactive ? "monx-apply-v1-inactive" : "monx-apply-v1"}\n${request}\n`;
   for (const o of objects) text += `${o.type}\t${o.name}\t${o.package}\t${o.title}\t${o.kind}\t${await sha256(o.source)}\n`;
   return sha256(text);
 }
@@ -54,6 +54,10 @@ export function ApplyDialog({
   const [error, setError] = useState("");
   const [result, setResult] = useState<ApplyResult | null>(null);
   const [rolledBack, setRolledBack] = useState<string>("");
+  // "Aktive et" (hand-over: default on). Off: the objects are written as their inactive version, as SE38's Save;
+  // function modules are always activated (their source goes straight into the group)
+  const [activate, setActivate] = useState(true);
+  const hasFunction = objects.some((o) => o.type === "FUNC");
   const local = objects.every((o) => o.package.startsWith("$"));
 
   useEffect(() => {
@@ -93,7 +97,7 @@ export function ApplyDialog({
       const chosen = !needsRequest ? "" : request === NEW ? `NEW:${newText.trim()}` : request;
       const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
       const answer = await services.applyWorkcopy!(
-        { apply_id: id, request: chosen, objects, sha256: await applyHash(chosen, objects) },
+        { apply_id: id, request: chosen, objects, sha256: await applyHash(chosen, objects, !activate), activate },
         AbortSignal.timeout(180000),
       );
       setResult(answer);
@@ -183,7 +187,10 @@ export function ApplyDialog({
         {done && (
           <MessageStrip design="Positive" hideCloseButton>
             {result!.objects?.length} nesne {result!.request ? `${result!.request} / ${result!.objects?.[0]?.task || "görev"} altına alındı ve ` : ""}
-            aktive edildi. Denetim kimliği: {result!.correlationId || result!.apply_id}
+            {result!.activated === false
+              ? "etkin olmayan sürüm olarak yazıldı (Aktive et ile ya da SE80'deki etkin olmayan nesneler listesinden aktive edin)."
+              : "aktive edildi."}{" "}
+            Denetim kimliği: {result!.correlationId || result!.apply_id}
           </MessageStrip>
         )}
         {partial && (
@@ -279,9 +286,20 @@ export function ApplyDialog({
               />
             )}
             <label className="apply-activate">
-              <input type="checkbox" checked disabled /> Aktive et
-              <small className="muted"> (bu sürümde her yazma aktive edilir; aktivasyon hatasında nesne etkin olmayan
-                sürüm olarak request&apos;te kalır)</small>
+              <input
+                type="checkbox"
+                checked={activate || hasFunction}
+                disabled={hasFunction}
+                onChange={(e) => setActivate(e.target.checked)}
+              />{" "}
+              Aktive et
+              <small className="muted">
+                {hasFunction
+                  ? " (fonksiyon modülleri her zaman aktive edilir)"
+                  : activate
+                    ? " (nesneler yazılır ve aktive edilir)"
+                    : " (nesneler etkin olmayan sürüm olarak yazılır; çalışan sürüm değişmez)"}
+              </small>
             </label>
             <Text className="transport-dialog-hint">
               Kilitli nesneler kendi request&apos;lerinde kalır; diğerleri seçtiğiniz request&apos;teki görevinize alınır.

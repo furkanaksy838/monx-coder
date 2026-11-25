@@ -252,7 +252,7 @@ export interface DeveloperServices {
   ) => Promise<{ ok?: boolean; loaded?: number; errors?: { row: number; message: string }[] }>;
   /** "Uygula": the working copy, approved with one hash over everything the user saw (YCL_MONX_APPLY). */
   applyWorkcopy?: (
-    input: { apply_id: string; request: string; objects: ApplyObject[]; sha256: string },
+    input: { apply_id: string; request: string; objects: ApplyObject[]; sha256: string; activate?: boolean },
     signal: AbortSignal,
   ) => Promise<ApplyResult>;
   /** "Uygulamayı geri al": deletes what the apply created, restores what it changed. */
@@ -441,6 +441,8 @@ export interface ApplyResult {
   apply_id: string;
   status?: "DONE" | "PARTIAL";
   request?: string;
+  /** false: written as the inactive version (Uygula with "Aktive et" off). */
+  activated?: boolean;
   correlationId?: string;
   precheck?: { type: string; name: string; ok: boolean; errors: { code: string; message: string; line?: number }[] }[];
   objects?: { type: string; name: string; action: string; request: string; task: string; ok: boolean;
