@@ -5,6 +5,7 @@ import { Icon } from "@ui5/webcomponents-react/Icon";
 import { scopedKey } from "./user-scope";
 import type { SapNavigationTarget, TransportInfo } from "./contracts";
 import { TransportDialog } from "./TransportDialog";
+import { NewProgramDialog } from "./NewProgramDialog";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import { Toolbar } from "@ui5/webcomponents-react/Toolbar";
 import { EmptyState } from "./EmptyState";
@@ -632,7 +633,8 @@ export function MonxDeveloper({
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
   useEffect(() => {
-    const generic = !!dialog && dialog !== "sapTransport"; // the request choice is its own Fiori dialog
+    // the request choice and a new program's place are their own Fiori dialogs
+    const generic = !!dialog && dialog !== "sapTransport" && !(dialog === "sapApprove" && approving?.kind === "program");
     if (generic && !formRef.current?.open) formRef.current?.showModal();
     if (!generic && formRef.current?.open) formRef.current.close();
   }, [dialog]);
@@ -2760,6 +2762,35 @@ export function MonxDeveloper({
           onCreate={(next) => replaceWorkspace(next)}
         />
       )}
+      {dialog === "sapApprove" && approving?.kind === "program" && (
+        <NewProgramDialog
+          name={approving.name}
+          title={approving.title}
+          target={newTarget}
+          onTarget={setNewTarget}
+          pkg={newPackage}
+          onPackage={(pkg) => {
+            setNewPackage(pkg);
+            setTransport("");
+          }}
+          info={newPkgInfo}
+          request={transport}
+          onRequest={setTransport}
+          newText={newRequestText}
+          onNewText={setNewRequestText}
+          newRequestValue={NEW_REQUEST}
+          busy={busy}
+          error={dialogError}
+          onCancel={() => !busy && setDialog(null)}
+          onSubmit={() => {
+            try {
+              approveNewProgram(approving);
+            } catch (e) {
+              setDialogError(errorText(e));
+            }
+          }}
+        />
+      )}
       {dialog === "sapTransport" && trChoice && (
         <TransportDialog
           info={trChoice.info}
@@ -2897,85 +2928,6 @@ export function MonxDeveloper({
                   {" · Paket: "}
                   {approving.package || "—"}
                 </p>
-                {approving.kind === "program" && (
-                  <fieldset className="new-target" aria-required="true">
-                    <legend>Program nereye yazılsın? *</legend>
-                    <label className="choice">
-                      <input
-                        type="radio"
-                        name="new-target"
-                        checked={newTarget === "local"}
-                        onChange={() => setNewTarget("local")}
-                      />
-                      <span>
-                        <strong>Yerel nesne ($TMP)</strong>
-                        <small>Request istemez; başka sisteme taşınmaz. Deneme programları için.</small>
-                      </span>
-                    </label>
-                    <label className="choice">
-                      <input
-                        type="radio"
-                        name="new-target"
-                        checked={newTarget === "transport"}
-                        onChange={() => setNewTarget("transport")}
-                      />
-                      <span>
-                        <strong>Taşınabilir paket</strong>
-                        <small>Paket ve request gerekir; request ile test ve canlı sisteme taşınır.</small>
-                      </span>
-                    </label>
-                    {newTarget === "transport" && (
-                      <>
-                        <label>
-                          Paket *
-                          <input
-                            value={newPackage}
-                            onChange={(e) => {
-                              setNewPackage(e.target.value.toUpperCase());
-                              setTransport("");
-                            }}
-                            placeholder="ör. ZBC"
-                            maxLength={30}
-                            autoComplete="off"
-                          />
-                        </label>
-                        {newPkgInfo?.error ? (
-                          <p className="form-error" role="alert">{newPkgInfo.error}</p>
-                        ) : !newPkgInfo && /^[A-Z0-9_/]{1,30}$/.test(newPackage.trim()) ? (
-                          <p className="muted">Paket SAP'de kontrol ediliyor…</p>
-                        ) : newPkgInfo?.local ? (
-                          <p className="muted">{newPkgInfo.pkg} değişiklik kaydetmeyen bir paket; request gerekmez.</p>
-                        ) : newPkgInfo ? (
-                          <>
-                            <label>
-                              Request *
-                              <select value={transport} onChange={(e) => setTransport(e.target.value)} required>
-                                <option value="">Seçin…</option>
-                                {(newPkgInfo.requests || []).map((r) => (
-                                  <option key={r.request} value={r.request}>
-                                    {`${r.request} · ${r.text}${r.owner ? ` · ${r.owner}` : ""}`}
-                                  </option>
-                                ))}
-                                <option value={NEW_REQUEST}>Yeni request oluştur…</option>
-                              </select>
-                            </label>
-                            {transport === NEW_REQUEST && (
-                              <label>
-                                Yeni request açıklaması *
-                                <input
-                                  value={newRequestText}
-                                  onChange={(e) => setNewRequestText(e.target.value)}
-                                  maxLength={60}
-                                  placeholder="ör. Onay penceresi denemesi"
-                                />
-                              </label>
-                            )}
-                          </>
-                        ) : null}
-                      </>
-                    )}
-                  </fieldset>
-                )}
                 {approving.kind !== "program" && (
                 <label>
                   Transport *
