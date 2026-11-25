@@ -3093,13 +3093,19 @@ export function MonxDeveloper({
             setPlanCard(null);
             onAskAssistant?.(`Planı düzelt: ${text}`);
           }}
-          onApprove={(approved) => {
+          onApprove={(approved, extras) => {
             setPlanCard(null);
+            const detail = (key: string) =>
+              Object.entries(extras[key] || {})
+                .filter(([, v]) => v.trim())
+                .map(([k, v]) => `${k}=${v.trim()}`)
+                .join(", ");
             log(`Plan onaylandı: ${approved.objects.length} nesne, paket ${approved.package}. Kod yazılıyor.`, "success");
             onAskAssistant?.(
               `Plan onaylandı. Paket: ${approved.package}. Nesneler (bu adlarla, değiştirmeden):\n` +
                 approved.objects
-                  .map((o) => `- ${o.type} ${o.name} (${o.key}${o.existing ? ", mevcut" : ", yeni"}): ${o.description || o.role}`)
+                  .map((o) => `- ${o.type} ${o.name} (${o.key}${o.existing ? ", mevcut" : ", yeni"}): ${o.description || o.role}` +
+                    (detail(o.key) ? ` [${detail(o.key)}]` : ""))
                   .join("\n") +
                 "\nŞimdi her nesnenin kodunu yaz ve sap_dev_workcopy ile çalışma kopyası olarak ver.",
             );

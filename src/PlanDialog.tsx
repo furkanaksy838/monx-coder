@@ -10,7 +10,7 @@ import { Tag } from "@ui5/webcomponents-react/Tag";
 import { Text } from "@ui5/webcomponents-react/Text";
 import { TextArea } from "@ui5/webcomponents-react/TextArea";
 import { Title } from "@ui5/webcomponents-react/Title";
-import type { DevPlan, DeveloperServices, NameCheck } from "./contracts";
+import type { DevPlan, DeveloperServices, NameCheck, ObjectType } from "./contracts";
 import { PackagePicker, recentPackages, rememberPackage } from "./PackagePicker";
 
 const value = (e: unknown) => ((e as { target: { value?: string } }).target.value || "");
@@ -19,7 +19,7 @@ const TYPE_TEXT: Record<string, string> = {
   FUNC: "Fonksiyon modülü", DOMA: "Domain", DTEL: "Veri öğesi", STRU: "Yapı", TABL: "Tablo", VIEW: "Görünüm",
   SHLP: "Arama yardımı",
 };
-type Row = DevPlan["objects"][number] & { edited: boolean };
+type Row = DevPlan["objects"][number] & { edited: boolean; extra: Record<string, string> };
 
 /**
  * The object plan card (hand-over "Nesne planı kartı"): the package first, then every object with the name SAP
@@ -35,13 +35,31 @@ export function PlanDialog({
 }: {
   plan: DevPlan;
   services: DeveloperServices;
-  onApprove: (plan: DevPlan) => void;
+  /** extras: per object key the type's own fields (YMONX_OBJTYPE), e.g. main program, function group. */
+  onApprove: (plan: DevPlan, extras: Record<string, Record<string, string>>) => void;
   onRevise: (text: string) => void;
   onClose: () => void;
 }) {
   // the package the user named in the request, else the one used last (hand-over: "Son kullanılan paket seçili gelir")
   const [pkg, setPkg] = useState(plan.package || recentPackages()[0] || "");
-  const [rows, setRows] = useState<Row[]>(() => plan.objects.map((o) => ({ ...o, edited: !!o.name })));
+  const [rows, setRows] = useState<Row[]>(() => plan.objects.map((o) => ({ ...o, edited: !!o.name, extra: {} })));
+  // the object types SAP registered: names, whether they are applied, the fields each type asks for
+  const [types, setTypes] = useState<Record<string, ObjectType>>({});
+  useEffect(() => {
+    if (!services.objectTypes) return;
+    const controller = new AbortController();
+    services
+      .objectTypes(controller.signal)
+      .then((answer) => setTypes(Object.fromEntries(answer.types.map((t) => [t.type, t]))))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [services]);
+  const typeText = (t: string) => types[t]?.text || TYPE_TEXT[t] || t;
+  const extraFields = (t: string) => (types[t]?.fields || []).filter((f) => f.name !== "title");
+  const inactive = rows.filter((r) => types[r.type] && !types[r.type].active);
+  const missingExtra = rows.some(
+    (r) => !r.existing && extraFields(r.type).some((f) => f.required && !(r.extra[f.name] || "").trim()),
+  );
   const [checks, setChecks] = useState<Record<string, NameCheck>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -115,8 +133,9 @@ export function PlanDialog({
     () =>
       pkgOk &&
       !busy &&
+      !missingExtra &&
       rows.every((r) => r.name && checks[r.key] && checks[r.key].name === r.name && checks[r.key].ok),
-    [pkgOk, busy, rows, checks],
+    [pkgOk, busy, rows, checks, missingExtra],
   );
   const update = (key: string, change: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...change } : r)));
@@ -143,11 +162,14 @@ export function PlanDialog({
                 disabled={!ready}
                 onClick={() => {
                   rememberPackage(pkg.trim().toUpperCase());
-                  onApprove({
-                    ...plan,
-                    package: pkg.trim().toUpperCase(),
-                    objects: rows.map(({ edited: _edited, ...r }) => r),
-                  });
+                  onApprove(
+                    {
+                      ...plan,
+                      package: pkg.trim().toUpperCase(),
+                      objects: rows.map(({ edited: _edited, extra: _extra, ...r }) => r),
+                    },
+                    Object.fromEntries(rows.map((r) => [r.key, r.extra])),
+                  );
                 }}
               >
                 Onayla, kodu yaz
@@ -200,6 +222,12 @@ export function PlanDialog({
             </ol>
           </div>
         )}
+        {inactive.length > 0 && (
+          <MessageStrip design="Critical" hideCloseButton>
+            {inactive.map((r) => `${typeText(r.type)} ${r.name || r.key}`).join(", ")}: bu tür bu sürümde Uygula ile
+            yazılmaz (YMONX_OBJTYPE&apos;de etkin değil); planda kalabilir, SAP&apos;de elle oluşturulur.
+          </MessageStrip>
+        )}
         {plan.questions.length > 0 && (
           <MessageStrip design="Critical" hideCloseButton>
             {plan.questions.join(" ")}
@@ -222,15 +250,18 @@ export function PlanDialog({
               return (
                 <tr key={r.key}>
                   <td>
-                    {TYPE_TEXT[r.type] || r.type}
+                    {typeText(r.type)}
                     <br />
-                    <small className="muted">{r.existing ? "değişecek" : "yaratılacak"}</small>
+                    <small className="muted">
+                      {r.existing ? "değişecek" : "yaratılacak"}
+                      {types[r.type]?.transaction ? ` · ${types[r.type].transaction}` : ""}
+                    </small>
                   </td>
                   <td>
                     <Input
                       value={r.name}
                       maxlength={40}
-                      accessibleName={`${TYPE_TEXT[r.type] || r.type} adı`}
+                      accessibleName={`${typeText(r.type)} adı`}
                       valueState={fresh && !c.ok ? "Negative" : fresh && c.severity === "W" && c.code ? "Critical" : "None"}
                       onInput={(e) => update(r.key, { name: value(e).toUpperCase(), edited: true })}
                     />
@@ -246,6 +277,36 @@ export function PlanDialog({
                   <td>
                     <small>{r.role}</small>
                     {r.depends_on.length > 0 && <small className="muted"> · kullanır: {r.depends_on.join(", ")}</small>}
+                    {!r.existing &&
+                      extraFields(r.type).map((f) => (
+                        <div key={f.name} className="plan-extra">
+                          <small>
+                            {f.label}
+                            {f.required ? " *" : ""}
+                          </small>
+                          {f.options?.length ? (
+                            <select
+                              className="apply-select"
+                              value={r.extra[f.name] || ""}
+                              onChange={(e) => update(r.key, { extra: { ...r.extra, [f.name]: e.target.value } })}
+                            >
+                              <option value="">Seçin…</option>
+                              {f.options.map((o) => (
+                                <option key={o} value={o}>
+                                  {o}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <Input
+                              value={r.extra[f.name] || ""}
+                              accessibleName={f.label}
+                              maxlength={f.max || 120}
+                              onInput={(e) => update(r.key, { extra: { ...r.extra, [f.name]: value(e) } })}
+                            />
+                          )}
+                        </div>
+                      ))}
                   </td>
                   <td>
                     {!r.name ? (
