@@ -237,6 +237,24 @@ function TemplateList({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [search, setSearch] = useState("");
+  // "Danışmana geri gönder" (25 Nov 2026): the request goes back to the business user with the developer's note
+  const [returning, setReturning] = useState("");
+  const [returnNote, setReturnNote] = useState("");
+  async function giveBack(t: AgentTemplate) {
+    if (!services.returnAgentTemplate || !returnNote.trim()) return;
+    setBusy(t.id);
+    setError("");
+    try {
+      await services.returnAgentTemplate(t.id, returnNote.trim());
+      setReturning("");
+      setReturnNote("");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
   async function load() {
     if (!services.agentTemplates) return setError("Şablon servisi bu kurulumda yok.");
     setError("");
@@ -361,6 +379,9 @@ function TemplateList({
               {t.status === "accepted" && t.acceptedBy && (
                 <small className="card-meta">{t.acceptedBy} onayladı; yayınlayabilirsiniz.</small>
               )}
+              {t.status === "returned" && t.returnedNote && (
+                <small className="card-meta">Danışmana geri gönderildi: {t.returnedNote}</small>
+              )}
               <div className="card-links">
                 {/* someone else's template: the brain answers 409 already_taken and the message is shown */}
                 {!mine && earlier(t) ? (
@@ -377,7 +398,32 @@ function TemplateList({
                     {mine ? "Kod ajanını aç" : "Kod ajanı olarak aç"}
                   </button>
                 )}
+                {services.returnAgentTemplate && ["new", "taken", "rework"].includes(t.status) && (
+                  <button disabled={!!busy} aria-expanded={returning === t.id}
+                    title="Talebi notunuzla danışmana geri gönderir; danışman Fiori'deki zilinden görür"
+                    onClick={() => { setReturning(returning === t.id ? "" : t.id); setReturnNote(""); }}>
+                    <Icon name="undo" />
+                    Danışmana geri gönder
+                  </button>
+                )}
               </div>
+              {returning === t.id && (
+                <div className="template-return">
+                  <textarea aria-label="Geri gönderme notu" rows={3} maxLength={2000} value={returnNote} autoFocus
+                    placeholder="Neden? Örn. Bildirim kime gidecek belli değil / Bu SAP'de yapılamıyor"
+                    onChange={(e) => setReturnNote(e.target.value)} />
+                  <div className="card-links">
+                    <button disabled={!!busy || !returnNote.trim()} onClick={() => void giveBack(t)}>
+                      <Icon name="paper-plane" />
+                      Gönder
+                    </button>
+                    <button disabled={!!busy} onClick={() => setReturning("")}>
+                      <Icon name="decline" />
+                      Vazgeç
+                    </button>
+                  </div>
+                </div>
+              )}
             </article>
           );
         })

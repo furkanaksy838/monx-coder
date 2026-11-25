@@ -293,6 +293,19 @@
 .card-links button:disabled {
   color: var(--mx-fg-9ba8b4);
 }
+/* Şablonlar: "Danışmana geri gönder" note (25 Nov 2026) */
+.template-return {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.template-return textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  font-size: var(--sapFontSmallSize);
+}
 .card-links ui5-icon {
   width: 12px;
   height: 12px;
