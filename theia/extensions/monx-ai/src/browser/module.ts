@@ -177,6 +177,32 @@ class MinraAgent implements ChatAgent {
           note += `\n\n> **${String(r.title)}** için SAP içi ajan formu açıldı. Sınıf SAP'de aktif olunca **SAP'ye kaydet** deyin.`;
           continue;
         }
+        if (draft?.kind === "dev_plan" && Array.isArray(draft.objects)) {
+          // the object plan card: package, names (SAP checks them), approve; no code and nothing in SAP yet
+          this.context.proposeDevPlan({
+            summary: String(draft.summary || ""), package: String(draft.package || ""),
+            steps: Array.isArray(draft.steps) ? draft.steps.map(String) : [],
+            questions: Array.isArray(draft.questions) ? draft.questions.map(String) : [],
+            objects: draft.objects.map((o: any) => ({
+              key: String(o.key), type: String(o.type), name: String(o.name || ""), hint: String(o.hint || ""),
+              description: String(o.description || ""), role: String(o.role || ""),
+              depends_on: Array.isArray(o.depends_on) ? o.depends_on.map(String) : [], existing: !!o.existing,
+            })),
+          });
+          note += "\n\n> **Nesne planı** kartı açıldı. Paketi seçin, adları kontrol edip **Onayla** deyin.";
+          continue;
+        }
+        if (draft?.kind === "dev_workcopy" && Array.isArray(draft.objects)) {
+          this.context.proposeWorkcopy({
+            summary: String(draft.summary || ""), package: String(draft.package || ""),
+            objects: draft.objects.map((o: any) => ({
+              type: String(o.type), name: String(o.name), title: String(o.title || ""), existing: !!o.existing,
+              source: String(o.source || ""),
+            })),
+          });
+          note += "\n\n> **Çalışma kopyası** sekmede açıldı. İnceleyin, gerekirse düzenleyin; SAP'ye **Uygula** yazar.";
+          continue;
+        }
         if (draft?.kind === "sap_action" && draft.card) {
           // An SAP içi ajan that needs approval: nothing ran; the card opens and runs only on Onayla
           this.context.proposeSapAction({ token: String(draft.token), sha256: String(draft.sha256), card: draft.card });

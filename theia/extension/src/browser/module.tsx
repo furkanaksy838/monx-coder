@@ -108,6 +108,16 @@ function Workbench({
     const listener = context.onDeletion(setDeletion);
     return () => listener.dispose();
   }, [context]);
+  const [plan, setPlan] = useState<import("../../../../src/contracts").DevPlan>();
+  useEffect(() => {
+    const listener = context.onPlan(setPlan);
+    return () => listener.dispose();
+  }, [context]);
+  const [workcopy, setWorkcopy] = useState<import("../../../../src/contracts").DevWorkcopy>();
+  useEffect(() => {
+    const listener = context.onWorkcopy(setWorkcopy);
+    return () => listener.dispose();
+  }, [context]);
   const [action, setAction] =
     useState<import("../../../../src/contracts").SapActionCard>();
   useEffect(() => {
@@ -179,6 +189,8 @@ function Workbench({
         )}
         incomingProposal={proposal}
         incomingDeletion={deletion}
+        incomingPlan={plan}
+        incomingWorkcopy={workcopy}
         incomingAction={action}
         incomingRegistration={registration}
         onAskAssistant={(text) => {

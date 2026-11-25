@@ -3,6 +3,8 @@ import { Emitter } from "@theia/core";
 import { applyProposal, parseWorkspace } from "../../../../../src/domain";
 import type {
   CodeProposal,
+  DevPlan,
+  DevWorkcopy,
   SapActionCard,
   SapActionRegistration,
   SapApproval,
@@ -38,6 +40,18 @@ export class MonxCodeContext {
   readonly onAction = this.actions.event;
   private readonly registrations = new Emitter<SapActionRegistration>();
   readonly onRegistration = this.registrations.event;
+  private readonly plans = new Emitter<DevPlan>();
+  readonly onPlan = this.plans.event;
+  private readonly workcopies = new Emitter<DevWorkcopy>();
+  readonly onWorkcopy = this.workcopies.event;
+  /** The chat's object plan: the plan card opens; nothing is in SAP. */
+  proposeDevPlan(plan: Omit<DevPlan, "id">): void {
+    this.plans.fire({ ...plan, id: crypto.randomUUID() });
+  }
+  /** The chat's working copy of an approved plan: opens as a tab; SAP is written only by Uygula. */
+  proposeWorkcopy(copy: Omit<DevWorkcopy, "id">): void {
+    this.workcopies.fire({ ...copy, id: crypto.randomUUID() });
+  }
   /** An SAP içi ajan registration from the chat: the SAP içi ajanlar form opens filled in; nothing is saved here. */
   proposeRegistration(registration: Omit<SapActionRegistration, "key">): void {
     this.registrations.fire({ ...registration, key: crypto.randomUUID() });

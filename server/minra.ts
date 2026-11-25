@@ -427,6 +427,44 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       if (pkg && !/^\$?[A-Z0-9_/]{1,30}$/.test(pkg)) throw new MinraError("Geçersiz paket.", 400);
       return call("/v1/dev/transport-options", signal, { objects: clean, package: pkg });
     },
+    /** SAP's five checks of names (YCL_MONX_NAMING_RULES); read-only. */
+    async validateNames(input: { objects?: unknown; package?: unknown }, signal: AbortSignal) {
+      const objects = (Array.isArray(input.objects) ? input.objects : []).slice(0, 50).flatMap((o: any) => {
+        const type = typeof o?.type === "string" ? o.type.trim().toUpperCase() : "";
+        const name = typeof o?.name === "string" ? o.name.trim().toUpperCase() : "";
+        return /^[A-Z]{4}$/.test(type) && /^[A-Z0-9_/]{1,40}$/.test(name) ? [{ type, name, new: o.new !== false }] : [];
+      });
+      if (!objects.length) throw new MinraError("Kontrol edilecek ad yok.", 400);
+      const pkg = typeof input.package === "string" ? input.package.trim().toUpperCase() : "";
+      return call("/v1/dev/plan/validate", signal, { objects, package: /^\$?[A-Z0-9_/]{0,30}$/.test(pkg) ? pkg : "" });
+    },
+    async suggestNames(input: { rows?: unknown; package?: unknown }, signal: AbortSignal) {
+      const rows = (Array.isArray(input.rows) ? input.rows : []).slice(0, 50).flatMap((r: any) => {
+        const type = typeof r?.type === "string" ? r.type.trim().toUpperCase() : "";
+        return /^[A-Z]{4}$/.test(type) ? [{ type, hint: typeof r?.hint === "string" ? r.hint.slice(0, 60) : "" }] : [];
+      });
+      const pkg = typeof input.package === "string" ? input.package.trim().toUpperCase() : "";
+      if (!rows.length || !/^[A-Z0-9_/]{1,30}$/.test(pkg)) throw new MinraError("Ad önerisi için paket ve satırlar gerekir.", 400);
+      return call("/v1/dev/names/suggest", signal, { rows, package: pkg });
+    },
+    /** Only the user's "Uygula" reaches this; the brain and SAP check the hash of everything he saw. */
+    async applyWorkcopy(input: { apply_id?: unknown; request?: unknown; objects?: unknown; sha256?: unknown }, signal: AbortSignal) {
+      if (typeof input.apply_id !== "string" || !/^[0-9a-f]{32}$/.test(input.apply_id)) throw new MinraError("Geçersiz uygulama.", 400);
+      if (typeof input.sha256 !== "string" || !HASH.test(input.sha256)) throw new MinraError("Geçersiz onay özeti.", 400);
+      if (!Array.isArray(input.objects) || !input.objects.length || input.objects.length > 30)
+        throw new MinraError("1-30 nesne uygulanabilir.", 400);
+      return call("/v1/dev/apply", signal, {
+        apply_id: input.apply_id,
+        request: typeof input.request === "string" ? input.request : "",
+        objects: input.objects,
+        sha256: input.sha256,
+      });
+    },
+    async rollbackApply(input: { apply_id?: unknown; sha256?: unknown }, signal: AbortSignal) {
+      if (typeof input.apply_id !== "string" || !/^[0-9a-f]{32}$/.test(input.apply_id)) throw new MinraError("Geçersiz uygulama.", 400);
+      if (typeof input.sha256 !== "string" || !HASH.test(input.sha256)) throw new MinraError("Geçersiz onay özeti.", 400);
+      return call("/v1/dev/apply/rollback", signal, { apply_id: input.apply_id, sha256: input.sha256 });
+    },
     /** The user's "Yeni request": a Workbench request with his task (TR_INSERT_REQUEST_WITH_TASKS in SAP). */
     async createRequest(input: { text?: unknown; package?: unknown }, signal: AbortSignal) {
       const text = typeof input.text === "string" ? input.text.trim() : "";

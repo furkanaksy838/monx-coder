@@ -210,6 +210,8 @@ export interface DeveloperServices {
   engine?: (method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown) => Promise<{ status: number; body: any }>;
   agentTemplate?: (id: string, signal?: AbortSignal) => Promise<AgentTemplate>;
   takeAgentTemplate?: (id: string) => Promise<AgentTemplate>;
+  /** A message to the business user on a request (they hear it in the Fiori bell). */
+  messageAgentTemplate?: (id: string, text: string) => Promise<unknown>;
   /** The developer puts the sent design into its flow agent (the brain makes it on the first version). */
   applyAgentTemplate?: (id: string, agentId?: string) => Promise<{ agentId: string; rev: number; version: number; canTest: boolean;
     issues: { code: string; severity: string; message: string; node?: string }[] }>;
@@ -223,6 +225,26 @@ export interface DeveloperServices {
     input: { objects: { type: string; name: string; new?: boolean }[]; package?: string },
     signal: AbortSignal,
   ) => Promise<TransportOptions>;
+  /** SAP's five checks of names (plan card and apply card). */
+  validateNames?: (
+    input: { objects: { type: string; name: string; new: boolean }[]; package: string },
+    signal: AbortSignal,
+  ) => Promise<{ valid: boolean; rows: NameCheck[] }>;
+  /** Names SAP builds from the package's naming rule; the hint fills only the variable part. */
+  suggestNames?: (
+    input: { rows: { type: string; hint: string }[]; package: string },
+    signal: AbortSignal,
+  ) => Promise<{ names: { type: string; name: string; rule: boolean; pattern: string }[] }>;
+  /** "Uygula": the working copy, approved with one hash over everything the user saw (YCL_MONX_APPLY). */
+  applyWorkcopy?: (
+    input: { apply_id: string; request: string; objects: ApplyObject[]; sha256: string },
+    signal: AbortSignal,
+  ) => Promise<ApplyResult>;
+  /** "Uygulamayı geri al": deletes what the apply created, restores what it changed. */
+  rollbackApply?: (
+    input: { apply_id: string; sha256: string },
+    signal: AbortSignal,
+  ) => Promise<{ objects: { type: string; name: string; action: string; ok: boolean; message: string }[] }>;
   /** A new Workbench request with the user's task, created by SAP (only on the user's "Yeni request"). */
   createRequest?: (input: { text: string; package: string }, signal: AbortSignal) => Promise<{ request: string; task: string }>;
   /** SE38's Activate, through YCL_MONX_DEV's gates; the inactive version goes. User-confirmed only. */
@@ -302,6 +324,10 @@ export interface DeveloperProps {
   onAskAssistant?: (text: string) => void;
   /** A monX brain deletion draft (no source to diff): goes straight to the approval dialog. */
   incomingDeletion?: SapApproval & { id: string };
+  /** The chat's object plan: the plan card opens (package, names checked by SAP, approve). */
+  incomingPlan?: DevPlan;
+  /** The chat's working copy of an approved plan: opens as a tab with Uygula. */
+  incomingWorkcopy?: DevWorkcopy;
   /** An SAP içi ajan the chat prepared and that needs approval: shown as a card, run on Onayla. */
   incomingAction?: SapActionCard;
   /** An SAP içi ajan registration the chat proposed: the SAP içi ajanlar form opens filled in; the developer saves. */
@@ -321,6 +347,63 @@ export interface SapActionRegistration {
   params: Record<string, { text: string; mode: "ai" | "fixed"; value: string }>;
 }
 /** Request (transport) of an object: local, locked in an open request, or to be chosen. */
+/** The object plan of a development (chat: sap_dev_plan): no code yet, nothing in SAP. */
+export interface DevPlan {
+  id: string;
+  summary: string;
+  package: string;
+  steps: string[];
+  questions: string[];
+  objects: {
+    key: string;
+    type: string;
+    name: string;
+    hint: string;
+    description: string;
+    role: string;
+    depends_on: string[];
+    existing: boolean;
+  }[];
+}
+/** The code of an approved plan (chat: sap_dev_workcopy): a working copy; SAP is written only by Uygula. */
+export interface DevWorkcopy {
+  id: string;
+  summary: string;
+  package: string;
+  objects: { type: string; name: string; title: string; existing: boolean; source: string }[];
+}
+/** SAP's five checks of a name (YCL_MONX_NAMING_RULES): step 1 namespace, 2 rule, 3 length, 4 existence, 5 S_DEVELOP. */
+export interface NameCheck {
+  type: string;
+  name: string;
+  new: boolean;
+  ok: boolean;
+  step: number;
+  code: string;
+  severity: "E" | "W";
+  message: string;
+  rule_text: string;
+  example: string;
+  pattern: string;
+}
+export interface ApplyObject {
+  type: string;
+  name: string;
+  package: string;
+  title: string;
+  kind: "N" | "E";
+  source: string;
+}
+export interface ApplyResult {
+  applied: boolean;
+  apply_id: string;
+  status?: "DONE" | "PARTIAL";
+  request?: string;
+  correlationId?: string;
+  precheck?: { type: string; name: string; ok: boolean; errors: { code: string; message: string; line?: number }[] }[];
+  objects?: { type: string; name: string; action: string; request: string; task: string; ok: boolean;
+    errors: { code: string; message: string; line?: number }[] }[];
+}
 /** SAP's answer for the approval windows (YCL_MONX_TRANSPORT): hand-over cases A-H per object. */
 export interface TransportOptions {
   user: string;

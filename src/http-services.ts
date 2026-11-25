@@ -15,6 +15,19 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
   )
     throw new Error("Backend yolu aynı origin üzerinde göreli olmalı.");
   const base = basePath.replace(/\/$/, "");
+  /** POST to the server's monX brain routes (<base>/minra/<path>); the error text is the server's. */
+  async function minraPost(path: string, input: unknown, signal: AbortSignal, fallback: string): Promise<any> {
+    const response = await fetch(`${base}/minra/${path}`, {
+      method: "POST",
+      signal,
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(input),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || fallback);
+    return result;
+  }
   /** The user's own program source, saved (inactive) or activated in SAP through YCL_MONX_DEV. */
   async function sourceCall(action: "save" | "activate", input: unknown, signal: AbortSignal, failure: string) {
     const response = await fetch(`${base}/sap/source/${action}`, {
@@ -249,6 +262,10 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         throw new Error(result.error || "SAP request bilgisini vermedi.");
       return result;
     },
+    validateNames: (input, signal) => minraPost("plan/validate", input, signal, "SAP adları kontrol edemedi."),
+    suggestNames: (input, signal) => minraPost("names/suggest", input, signal, "SAP ad öneremedi."),
+    applyWorkcopy: (input, signal) => minraPost("apply", input, signal, "Uygulama SAP'ye yazılamadı."),
+    rollbackApply: (input, signal) => minraPost("apply/rollback", input, signal, "Uygulama geri alınamadı."),
     createRequest: async (input, signal) => {
       const response = await fetch(`${base}/minra/requests`, {
         method: "POST",

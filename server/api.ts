@@ -835,6 +835,10 @@ export function createApi(env: ServerEnv, root: string) {
           route === "/minra/programs/draft" ||
           route === "/minra/transport-options" ||
           route === "/minra/requests" ||
+          route === "/minra/plan/validate" ||
+          route === "/minra/names/suggest" ||
+          route === "/minra/apply" ||
+          route === "/minra/apply/rollback" ||
           route === "/sap/source/save" ||
           route === "/sap/source/activate") &&
         req.method === "POST"
@@ -860,7 +864,15 @@ export function createApi(env: ServerEnv, root: string) {
                     ? await minra.transportOptions(input, signal)
                     : route === "/minra/requests"
                       ? await minra.createRequest(input, signal)
-                      : await minra.approve(input, signal);
+                      : route === "/minra/plan/validate"
+                        ? await minra.validateNames(input, signal)
+                        : route === "/minra/names/suggest"
+                          ? await minra.suggestNames(input, signal)
+                          : route === "/minra/apply"
+                            ? await minra.applyWorkcopy(input, signal)
+                            : route === "/minra/apply/rollback"
+                              ? await minra.rollbackApply(input, signal)
+                              : await minra.approve(input, signal);
           trace(
             route === "/sap/source/activate"
               ? `ok ${(result as any).unchanged ? "unchanged" : `written ${(result as any).lines} lines`}`

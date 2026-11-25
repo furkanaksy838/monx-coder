@@ -3,9 +3,11 @@ import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
 import { scopedKey } from "./user-scope";
-import type { SapNavigationTarget, TransportInfo, TransportOptions } from "./contracts";
+import type { ApplyObject, ApplyResult, DevPlan, SapNavigationTarget, TransportInfo, TransportOptions } from "./contracts";
 import { TransportDialog } from "./TransportDialog";
 import { NewProgramDialog } from "./NewProgramDialog";
+import { PlanDialog } from "./PlanDialog";
+import { ApplyDialog } from "./ApplyDialog";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import { Toolbar } from "@ui5/webcomponents-react/Toolbar";
 import { EmptyState } from "./EmptyState";
@@ -82,6 +84,8 @@ const clone = (ws: Workspace) => structuredClone(ws);
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "İşlem tamamlanamadı.";
 
+/** The working copy's own file: what Uygula needs (package, objects, new or existing). */
+const WORKCOPY_FILE = "monx-workcopy.json";
 /** The request dialog's "create a new request" choice (not a request number). */
 const NEW_REQUEST = "__new__";
 
@@ -102,6 +106,8 @@ export function MonxDeveloper({
   renderAssistant,
   incomingProposal,
   incomingDeletion,
+  incomingPlan,
+  incomingWorkcopy,
   incomingAction,
   incomingRegistration,
   onAskAssistant,
@@ -552,6 +558,46 @@ export function MonxDeveloper({
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dialog, approving?.token, approving?.kind]);
+  const workcopyMeta = (() => {
+    try {
+      const file = workspace.files.find((f) => f.path === WORKCOPY_FILE);
+      return file ? (JSON.parse(file.content) as {
+        summary: string; package: string;
+        objects: { type: string; name: string; title: string; existing: boolean; path: string }[];
+      }) : null;
+    } catch {
+      return null;
+    }
+  })();
+  const [applyOpen, setApplyOpen] = useState(false);
+  /** The objects of the working copy as the editor shows them now (the user may have edited them). */
+  function workcopyObjects(): ApplyObject[] {
+    const meta = workcopyMeta!;
+    return meta.objects.map((o) => ({
+      type: o.type === "INCL" ? "PROG" : o.type,
+      name: o.name,
+      package: meta.package,
+      title: o.title || "",
+      kind: o.existing ? "E" : "N",
+      source: (wsRef.current.files.find((f) => f.path === o.path)?.content || "").replace(/\r\n/g, "\n"),
+    }));
+  }
+  /** After a write: created objects are existing from now on, so a second Uygula changes them. */
+  function afterApply(result: ApplyResult) {
+    const written = new Set((result.objects || []).filter((o) => o.ok).map((o) => o.name));
+    const cur = wsRef.current;
+    const metaFile = cur.files.find((f) => f.path === WORKCOPY_FILE);
+    if (metaFile && written.size) {
+      const meta = JSON.parse(metaFile.content);
+      meta.objects = meta.objects.map((o: any) => (written.has(o.name) ? { ...o, existing: true } : o));
+      update({ ...cur, files: cur.files.map((f) => (f.path === WORKCOPY_FILE ? { ...f, content: JSON.stringify(meta, null, 2) } : f)) });
+    }
+    const summary = (result.objects || []).map((o) => `${o.name} ${o.ok ? (o.action === "CREATED" ? "yaratıldı" : "değişti") : "hata"}`).join(", ");
+    log(`SAP: uygulama ${result.status === "DONE" ? "tamamlandı" : "yarıda kaldı"} · ${summary}${result.request ? ` · ${result.request}` : ""}`,
+      result.status === "DONE" ? "success" : "error");
+    setPublished(result.status === "DONE" ? `Uygulandı · aktif${result.request ? ` · ${result.request}` : ""}` : "Uygulama yarıda kaldı");
+    window.setTimeout(save, 0);
+  }
   /** The sentence of a case that stops the write (hand-over "Sorular ve mesajlar"). */
   function blockedText(o: NonNullable<typeof approveOptions>): string {
     if (o.state === "C")
@@ -605,6 +651,36 @@ export function MonxDeveloper({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dialog, approving?.token, newTarget, newPackage]);
+  /** The chat's object plan (hand-over "Nesne planı kartı"): open until approved, revised or closed. */
+  const [planCard, setPlanCard] = useState<DevPlan | null>(null);
+  useEffect(() => {
+    if (incomingPlan) setPlanCard(incomingPlan);
+  }, [incomingPlan]);
+  /** The working copy of an approved plan opens as its own tab; monx-workcopy.json keeps what Uygula needs. */
+  useEffect(() => {
+    if (!incomingWorkcopy) return;
+    const meta = {
+      summary: incomingWorkcopy.summary,
+      package: incomingWorkcopy.package,
+      objects: incomingWorkcopy.objects.map((o) => ({
+        type: o.type, name: o.name, title: o.title, existing: o.existing,
+        path: `${o.name.replace(/[^A-Za-z0-9_]/g, "_")}.abap`,
+      })),
+    };
+    const next = parseWorkspace({
+      schemaVersion: 1,
+      id: crypto.randomUUID(),
+      name: `Çalışma kopyası: ${incomingWorkcopy.summary}`.slice(0, 80),
+      mode: "sap",
+      files: [
+        ...incomingWorkcopy.objects.map((o, i) => ({ path: meta.objects[i].path, content: o.source, language: "abap" as const })),
+        { path: WORKCOPY_FILE, content: JSON.stringify(meta, null, 2), language: "json" as const },
+      ],
+    });
+    replaceWorkspace(next, meta.objects[0]?.path);
+    log(`Çalışma kopyası açıldı: ${incomingWorkcopy.objects.length} nesne. SAP'ye yalnız Uygula yazar.`, "success");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingWorkcopy]);
   useEffect(() => {
     if (!incomingDeletion) return;
     setApproving({ ...incomingDeletion, path: "" });
@@ -652,7 +728,8 @@ export function MonxDeveloper({
       !f.path.startsWith("tests/") &&
       !f.path.startsWith("resources/") &&
       // SAP object metadata is internal; the object bar shows it.
-      f.path !== "sap-object.json",
+      f.path !== "sap-object.json" &&
+      f.path !== WORKCOPY_FILE,
   );
   /** Data elements and domains open as an SE11-like screen; their JSON stays one click away. */
   const ddic: DdicDefinition | undefined = sapMeta?.ddic?.kind ? sapMeta.ddic : undefined;
@@ -975,7 +1052,9 @@ export function MonxDeveloper({
     }
     // ABAP in a tab that is no SAP object (a draft never created, or one whose program was deleted): say plainly
     // that SAP was not written (25 Nov 2026: "kaydedildi" read as saved in SAP)
-    if (current.mode === "sap" && !meta?.uri && source.language === "abap")
+    if (current.files.some((f) => f.path === WORKCOPY_FILE))
+      setNotice("Çalışma kopyası kaydedildi (yalnız burada). SAP'ye yazmak için Uygula.");
+    else if (current.mode === "sap" && !meta?.uri && source.language === "abap")
       setNotice("Bu sekme SAP'deki bir programa bağlı değil: kod yalnız çalışma kopyasına kaydedildi, SAP'ye yazılmadı. " +
         "SAP'de oluşturmak için sohbetten program taslağı isteyin.");
     save();
@@ -2348,6 +2427,16 @@ export function MonxDeveloper({
                         : "Kaydet (Ctrl+S)"
                   }
                 />
+                {workcopyMeta && services.applyWorkcopy ? (
+                  <ToolbarButton
+                    design="Emphasized"
+                    icon="upload-to-cloud"
+                    text="Uygula"
+                    tooltip="Çalışma kopyasını SAP'ye yaz: önce her nesne kontrol edilir, tek hata varsa hiçbir şey yazılmaz"
+                    onClick={() => setApplyOpen(true)}
+                    disabled={!!busy}
+                  />
+                ) : null}
                 {isProgram && services.activateSapSource ? (
                   <ToolbarButton
                     design="Transparent"
@@ -2924,6 +3013,37 @@ export function MonxDeveloper({
           mode={creating}
           onClose={() => setCreating(null)}
           onCreate={(next) => replaceWorkspace(next)}
+        />
+      )}
+      {planCard && (
+        <PlanDialog
+          key={planCard.id}
+          plan={planCard}
+          services={services}
+          onClose={() => setPlanCard(null)}
+          onRevise={(text) => {
+            setPlanCard(null);
+            onAskAssistant?.(`Planı düzelt: ${text}`);
+          }}
+          onApprove={(approved) => {
+            setPlanCard(null);
+            log(`Plan onaylandı: ${approved.objects.length} nesne, paket ${approved.package}. Kod yazılıyor.`, "success");
+            onAskAssistant?.(
+              `Plan onaylandı. Paket: ${approved.package}. Nesneler (bu adlarla, değiştirmeden):\n` +
+                approved.objects
+                  .map((o) => `- ${o.type} ${o.name} (${o.key}${o.existing ? ", mevcut" : ", yeni"}): ${o.description || o.role}`)
+                  .join("\n") +
+                "\nŞimdi her nesnenin kodunu yaz ve sap_dev_workcopy ile çalışma kopyası olarak ver.",
+            );
+          }}
+        />
+      )}
+      {applyOpen && workcopyMeta && (
+        <ApplyDialog
+          objects={workcopyObjects()}
+          services={services}
+          onApplied={afterApply}
+          onClose={() => setApplyOpen(false)}
         />
       )}
       {dialog === "sapApprove" && approving?.kind === "program" && (

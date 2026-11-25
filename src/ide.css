@@ -293,6 +293,23 @@
 .card-links button:disabled {
   color: var(--mx-fg-9ba8b4);
 }
+/* Şablonlar: the request's conversation with the business user (25 Nov 2026) */
+.template-messages {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--sapGroup_TitleBorderColor, rgba(127, 127, 127, 0.25));
+  max-height: 320px;
+  overflow-y: auto;
+}
+.template-messages textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  font-size: var(--sapFontSmallSize);
+}
 .card-links ui5-icon {
   width: 12px;
   height: 12px;
@@ -1473,4 +1490,49 @@ body.monx-resizing-rows {
 }
 .new-program-dialog ui5-label {
   margin-bottom: -6px;
+}
+
+
+/* Object plan and Uygula cards (hand-over "Nesne planı kartı", "Uygula kartı") */
+.plan-dialog,
+.apply-dialog {
+  width: min(980px, calc(100vw - 32px));
+}
+.plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--sapFontSmallSize);
+}
+.plan-table th {
+  text-align: left;
+  font-family: var(--sapFontBoldFamily, var(--sapFontFamily));
+  color: var(--sapContent_LabelColor);
+  border-bottom: 1px solid var(--sapList_BorderColor);
+  padding: 6px 8px;
+}
+.plan-table td {
+  border-bottom: 1px solid var(--sapList_BorderColor);
+  padding: 6px 8px;
+  vertical-align: top;
+}
+.plan-table ui5-input {
+  width: 100%;
+  min-width: 12rem;
+}
+.plan-check {
+  display: grid;
+  gap: 4px;
+}
+.plan-error {
+  display: block;
+  color: var(--sapNegativeTextColor, #aa0808);
+  margin-top: 4px;
+}
+.plan-steps ol {
+  margin: 4px 0 0 18px;
+  padding: 0;
+}
+.apply-select {
+  min-height: 2.25rem;
+  width: 100%;
 }
