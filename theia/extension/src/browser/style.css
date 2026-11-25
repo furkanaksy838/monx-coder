@@ -54,10 +54,10 @@
   margin-bottom: 10px;
   padding: 2px 8px;
   border: 1px solid var(--mx-bd-b8cde3);
-  border-radius: 10px;
+  border-radius: var(--sapPopover_BorderCornerRadius);
   background: var(--mx-bg-eef4fb);
   color: var(--mx-fg-0a6ed1);
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
 }
 /* monX Coder assistant pane: header, context chips and the Theia chat below. */
 .monx-chat-panel {
@@ -79,7 +79,7 @@
   align-items: center;
   gap: 8px;
   margin-right: auto;
-  font-size: 14px;
+  font-size: var(--sapFontSize);
 }
 .chat-brand img {
   width: 22px;
@@ -92,8 +92,8 @@
   gap: 4px;
   height: 26px;
   padding: 0 9px;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--sapButton_BorderCornerRadius);
+  font-size: var(--sapFontSmallSize);
 }
 .chat-new {
   border: 0;
@@ -119,7 +119,7 @@
   gap: 6px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--mx-bd-eaecee);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-system,
 .chat-user,
@@ -189,7 +189,7 @@
 .monx-native-chat .ai-empty p {
   margin: 0 auto 16px;
   max-width: 280px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   line-height: 1.5;
   color: var(--mx-fg-556b82);
 }
@@ -203,10 +203,10 @@
 }
 .monx-native-chat .ai-quick-actions button {
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 12px;
+  border-radius: var(--sapPopover_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
   padding: 4px 11px;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   color: var(--mx-fg-1d2d3e);
   cursor: pointer;
 }
@@ -321,7 +321,7 @@
   height: 100%;
 }
 .monx-voice-status {
-  font-size: 15px;
+  font-size: var(--sapFontLargeSize);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -329,7 +329,7 @@
   max-width: 420px;
   min-height: 3.2em;
   color: var(--theia-descriptionForeground);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   line-height: 1.6;
   overflow: hidden;
   display: -webkit-box;
@@ -348,7 +348,7 @@
   border: 0;
   background: none;
   color: var(--theia-foreground);
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
   cursor: pointer;
 }
 .monx-voice-actions .codicon {
@@ -357,7 +357,7 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  font-size: 20px;
+  font-size: var(--sapFontHeader5Size);
   background: var(--theia-button-secondaryBackground, var(--theia-input-background));
   color: var(--theia-button-secondaryForeground, var(--theia-foreground));
   transition: transform 0.15s ease, background 0.15s ease;
@@ -387,7 +387,7 @@
   display: none;
 }
 .monx-chat-panel .theia-ChatInput-ChatContext-Element {
-  border-radius: 6px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--theia-badge-background, var(--mx-bg-eef0f2));
 }
 .monx-chat-panel .theia-ChatInput-ChatContext-title {
@@ -422,7 +422,7 @@ button.chat-system:hover,
   border-color: var(--mx-bd-b8cde3);
 }
 .chat-system .codicon-chevron-down {
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-theme-button {
   display: inline-grid;
@@ -443,11 +443,11 @@ button.chat-system:hover,
   width: 270px;
   padding: 10px 12px;
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 8px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
   color: var(--mx-fg-1d2d3e);
   box-shadow: 0 6px 18px var(--mx-bd-1d2d3e30);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-pop-anchor.right .chat-popover {
   left: auto;
@@ -461,7 +461,7 @@ button.chat-system:hover,
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--sapFontSize);
   font-weight: 700;
 }
 .chat-popover-sub,
@@ -474,10 +474,8 @@ button.chat-system:hover,
 .chat-popover-label {
   margin-top: 10px;
   color: var(--mx-fg-5b7997);
-  font-size: 10px;
+  font-size: var(--sapFontSmallSize);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 .chat-theme-menu {
   max-height: min(70vh, 560px);
@@ -493,16 +491,16 @@ button.chat-system:hover,
   margin-top: 2px;
   padding: 5px 8px;
   border: 1px solid var(--mx-bd-e5e5e5);
-  border-radius: 6px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-f5f6f7);
   font-family: var(--theia-code-font-family, monospace);
 }
 .chat-role {
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-eef4fb);
   color: var(--mx-fg-0070f2);
-  font-size: 10px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-theme-option {
   display: flex;
@@ -512,7 +510,7 @@ button.chat-system:hover,
   margin-top: 4px;
   padding: 6px 8px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -540,7 +538,7 @@ button.chat-system:hover,
   flex: none;
   width: 34px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: var(--sapField_BorderCornerRadius);
   border: 1px solid rgb(184, 196, 208);
 }
 .swatch-light {
@@ -573,7 +571,7 @@ button.chat-system:hover,
   justify-content: space-between;
   padding: 8px 12px;
   border-bottom: 1px solid var(--mx-bd-eaecee);
-  font-size: 13px;
+  font-size: var(--sapFontSize);
 }
 .chat-history-close {
   border: 0;
@@ -594,7 +592,7 @@ button.chat-system:hover,
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 6px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   color: var(--mx-fg-556b82);
 }
 .chat-history-search:focus-within {
@@ -608,16 +606,16 @@ button.chat-system:hover,
   background: transparent;
   color: var(--mx-fg-1d2d3e);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-history-tools select {
   height: 28px;
   padding: 0 6px;
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 6px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
   color: var(--mx-fg-1d2d3e);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-history-list {
   flex: 1;
@@ -628,7 +626,7 @@ button.chat-system:hover,
 .chat-history-note {
   padding: 16px 8px;
   color: var(--mx-fg-556b82);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-history-note.error {
   color: var(--mx-fg-aa0808);
@@ -637,13 +635,12 @@ button.chat-system:hover,
   padding: 10px 6px 4px;
   color: var(--mx-fg-5b7997);
   font-family: var(--theia-code-font-family, monospace);
-  font-size: 10px;
-  letter-spacing: 0.05em;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-history-item {
   position: relative;
   padding: 6px 64px 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   cursor: pointer;
 }
 .chat-history-item:hover,
@@ -659,14 +656,14 @@ button.chat-system:hover,
   align-items: center;
   gap: 4px;
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .chat-history-title .codicon {
   flex: none;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   color: var(--mx-fg-0070f2);
 }
 .chat-history-meta {
@@ -676,19 +673,19 @@ button.chat-system:hover,
   gap: 6px;
   margin-top: 2px;
   color: var(--mx-fg-556b82);
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-history-tag {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-eaecee);
-  font-size: 10px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-history-tag .codicon {
-  font-size: 10px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-history-actions {
   position: absolute;
@@ -707,10 +704,10 @@ button.chat-system:hover,
   height: 22px;
   max-width: 150px;
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 4px;
+  border-radius: var(--sapField_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
   color: var(--mx-fg-1d2d3e);
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-history-actions button:disabled {
   opacity: 0.4;
@@ -721,10 +718,10 @@ button.chat-system:hover,
   min-width: 22px;
   padding: 0 5px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--sapField_BorderCornerRadius);
   background: transparent;
   color: var(--mx-fg-556b82);
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
   cursor: pointer;
 }
 .chat-history-actions button:hover {
@@ -752,7 +749,7 @@ button.chat-system:hover,
   border-radius: 11px;
   background: var(--mx-bg-f5f6f7);
   color: var(--mx-fg-475e75);
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
   cursor: pointer;
 }
 .monx-model-button:hover {
@@ -764,7 +761,7 @@ button.chat-system:hover,
   color: var(--mx-fg-0070f2);
 }
 .monx-model-button .codicon {
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
 }
 .monx-model-name {
   overflow: hidden;
@@ -779,11 +776,11 @@ button.chat-system:hover,
   overflow: auto;
   padding: 8px;
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 8px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
   color: var(--mx-fg-1d2d3e);
   box-shadow: 0 6px 18px var(--mx-bd-1d2d3e30);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .monx-model-menu .chat-popover-label {
   margin: 0 0 4px 4px;
@@ -795,7 +792,7 @@ button.chat-system:hover,
   width: 100%;
   padding: 5px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -853,12 +850,12 @@ button.chat-system:hover,
   height: 24px;
   padding: 0 6px;
   border: 1px solid var(--mx-bd-0070f2);
-  border-radius: 4px;
+  border-radius: var(--sapField_BorderCornerRadius);
   outline: 0;
   background: var(--mx-bg-ffffff);
   color: var(--mx-fg-1d2d3e);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-project-confirm {
   display: flex;
@@ -868,9 +865,9 @@ button.chat-system:hover,
   margin: 8px 12px 0;
   padding: 8px;
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 6px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-fff4f4);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-project-confirm span {
   flex: 1 1 100%;
@@ -879,7 +876,7 @@ button.chat-system:hover,
   height: 24px;
   padding: 0 10px;
   border: 1px solid var(--mx-bd-d9dfe4);
-  border-radius: 4px;
+  border-radius: var(--sapField_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
   color: var(--mx-fg-1d2d3e);
   cursor: pointer;
@@ -907,7 +904,7 @@ button.chat-system:hover,
   background: transparent;
   color: var(--mx-fg-0070f2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
   letter-spacing: 0;
   cursor: pointer;
 }
@@ -916,8 +913,8 @@ button.chat-system:hover,
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--sapButton_BorderCornerRadius);
+  font-size: var(--sapFontSmallSize);
   cursor: pointer;
 }
 .chat-project-row:hover,
@@ -941,15 +938,15 @@ button.chat-system:hover,
 .chat-project-count {
   min-width: 18px;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-eaecee);
   color: var(--mx-fg-556b82);
-  font-size: 10px;
+  font-size: var(--sapFontSmallSize);
   text-align: center;
 }
 .chat-history-note.small {
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: var(--sapFontSmallSize);
 }
 .chat-project-new-chat {
   display: flex;
@@ -959,10 +956,10 @@ button.chat-system:hover,
   margin: 6px 6px 4px;
   padding: 7px 10px;
   border: 1px dashed var(--mx-bd-b8cde3);
-  border-radius: 6px;
+  border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-eef4fb);
   color: var(--mx-fg-0070f2);
-  font-size: 12px;
+  font-size: var(--sapFontSmallSize);
   font-weight: 600;
   cursor: pointer;
 }
@@ -990,4 +987,51 @@ html.monx-theme-fade *::after {
   outline: 2px dashed var(--mx-bd-0070f2);
   outline-offset: -2px;
   background: var(--mx-bg-eef4fb);
+}
+
+
+/* ---- Fiori Horizon in the chat panel (24/25 Nov 2026) ----------------------------------------------
+   Theia draws the conversation with its own variables; inside monX Coder's panel they follow SAP's 72 font
+   and Horizon sizes, so the chat reads like the rest of the Fiori screen. */
+.monx-chat-panel {
+  --theia-ui-font-family: var(--sapFontFamily);
+  --theia-ui-font-size0: var(--sapFontSmallSize);
+  --theia-ui-font-size1: var(--sapFontSize);
+  --theia-ui-font-size2: var(--sapFontLargeSize);
+  font-family: var(--sapFontFamily);
+  font-size: var(--sapFontSize);
+  color: var(--sapTextColor);
+}
+.monx-chat-panel .chat-header {
+  min-height: 2.75rem;
+  border-bottom: 1px solid var(--sapToolbar_SeparatorColor, var(--sapGroup_ContentBorderColor));
+}
+.monx-chat-panel .chat-brand {
+  font-family: var(--sapFontBoldFamily, var(--sapFontFamily));
+  font-size: var(--sapFontHeader6Size);
+  color: var(--sapTitleColor);
+}
+.monx-native-chat .ai-empty h2 {
+  font-family: var(--sapFontBoldFamily, var(--sapFontFamily));
+  font-size: var(--sapFontHeader4Size);
+  color: var(--sapTitleColor);
+}
+.monx-native-chat .ai-empty p {
+  color: var(--sapContent_LabelColor);
+}
+/* quick actions as Fiori default buttons */
+.monx-native-chat .ai-quick-actions button {
+  border: 1px solid var(--sapButton_BorderColor);
+  border-radius: var(--sapButton_BorderCornerRadius);
+  background: var(--sapButton_Background);
+  color: var(--sapButton_TextColor);
+  font-family: var(--sapFontSemiboldDuplexFamily, var(--sapFontFamily));
+}
+.monx-native-chat .ai-quick-actions button:hover {
+  background: var(--sapButton_Hover_Background);
+  border-color: var(--sapButton_Hover_BorderColor);
+}
+.monx-chat-panel :is(button, [role="button"], a):focus-visible {
+  outline: var(--sapContent_FocusWidth) var(--sapContent_FocusStyle) var(--sapContent_FocusColor);
+  outline-offset: calc(-1 * var(--sapContent_FocusWidth));
 }

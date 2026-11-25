@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { EmptyState } from "./EmptyState";
 import { parse } from "yaml";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
@@ -194,10 +195,7 @@ export function CapabilityPanel({
           );
         })
       ) : (
-        <div className="panel-empty">
-          <Icon name="lightbulb" />
-          <p>{search ? "Eşleşen ajan yok." : "Henüz SAP içi ajan tanımlanmadı."}</p>
-        </div>
+        <EmptyState search={!!search} title={search ? "Eşleşen ajan yok." : "Henüz SAP içi ajan tanımlanmadı."} />
       )}
     </div>
   );
@@ -366,11 +364,11 @@ function TemplateList({
           );
         })
       ) : (
-        <div className="panel-empty">
-          <Icon name="inbox" />
-          <p>{search ? "Eşleşen şablon yok." : "Henüz gönderilmiş şablon yok."}</p>
-          <small>Danışman Fiori'deki Ajanlar ekranında "Geliştiriciye gönder" dediğinde burada görünür.</small>
-        </div>
+        <EmptyState
+          search={!!search}
+          title={search ? "Eşleşen şablon yok." : "Henüz gönderilmiş şablon yok."}
+          text={search ? undefined : "Danışman Fiori'deki Ajanlar ekranında \"Geliştiriciye gönder\" dediğinde burada görünür."}
+        />
       )}
     </>
   );
@@ -494,10 +492,7 @@ export function AgentPanel({
               );
             })
           ) : (
-            <div className="panel-empty">
-              <Icon name="machine" />
-              <p>{search ? "Eşleşen ajan yok." : "Henüz otonom ajan oluşturulmadı."}</p>
-            </div>
+            <EmptyState search={!!search} title={search ? "Eşleşen ajan yok." : "Henüz otonom ajan oluşturulmadı."} />
           )}
         </>
       ) : (
@@ -640,10 +635,7 @@ export function ProjectPanel({
           );
         })
       ) : (
-        <div className="panel-empty">
-          <Icon name="folder-blank" />
-          <p>{search ? "Eşleşen proje yok." : "Henüz proje oluşturulmadı."}</p>
-        </div>
+        <EmptyState search={!!search} title={search ? "Eşleşen proje yok." : "Henüz proje oluşturulmadı."} />
       )}
     </div>
   );
@@ -716,10 +708,7 @@ export function FioriPanel({
               );
             })
           ) : (
-            <div className="panel-empty">
-              <Icon name="iphone" />
-              <p>{search ? "Eşleşen uygulama yok." : "Henüz yerel Fiori uygulaması yok."}</p>
-            </div>
+            <EmptyState search={!!search} title={search ? "Eşleşen uygulama yok." : "Henüz yerel Fiori uygulaması yok."} />
           )}
         </>
       ) : (

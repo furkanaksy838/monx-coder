@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { EmptyState } from "./EmptyState";
 import { Button } from "@ui5/webcomponents-react/Button";
 import type { DeveloperServices, SapObject, Workspace } from "./contracts";
 import { parseWorkspace } from "./domain";
@@ -260,7 +261,7 @@ export function SapRepositorySearch({
           </article>
         ))}
         {searched && !objects.length && !busy && (
-          <p className="muted">Eşleşen nesne bulunamadı.</p>
+          <EmptyState search title="Eşleşen nesne bulunamadı" text="Adı değiştirin ya da * ile arayın (ör. ZSD*)." />
         )}
       </div>
       {!compact && (

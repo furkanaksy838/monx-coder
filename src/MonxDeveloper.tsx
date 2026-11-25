@@ -6,6 +6,9 @@ import { scopedKey } from "./user-scope";
 import type { SapNavigationTarget, TransportInfo } from "./contracts";
 import { TransportDialog } from "./TransportDialog";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
+import { Toolbar } from "@ui5/webcomponents-react/Toolbar";
+import { EmptyState } from "./EmptyState";
+import { ToolbarButton } from "@ui5/webcomponents-react/ToolbarButton";
 import {
   applyProposal,
   createWorkspace,
@@ -1837,40 +1840,35 @@ export function MonxDeveloper({
             </span>
           )}
             <div className="object-actions">
-              {(ddic || shlp || info) && (
-                <Button
-                  design="Transparent"
-                  icon={ddicJson ? "form" : "syntax"}
-                  onClick={() => setDdicJson((v) => !v)}
-                >
-                  {ddicJson ? "Görünüm" : source.language === "json" ? "JSON" : "Kaynak"}
-                </Button>
-              )}
               {busy && !dialog && (
                 <span className="object-busy" role="status">
                   <span className="spinner" />
                   {busy}…
                 </span>
               )}
-              <Button
-                design="Transparent"
-                icon="download"
-                accessibleName="Dışa aktar"
-                tooltip="Dışa aktar"
-                onClick={() => void exportWorkspace()}
-                disabled={!!busy}
-              />
-              <Button
-                design="Transparent"
-                icon="validate"
-                onClick={validate}
-                disabled={!!busy}
-              >
-                Doğrula
-              </Button>
-                <Button
+              {/* Fiori toolbar: actions that do not fit go to the overflow menu; Kaydet and the primary
+                  action never do, the rarely used export always does */}
+              <Toolbar className="object-toolbar" design="Transparent" alignContent="End">
+                {(ddic || shlp || info) ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon={ddicJson ? "form" : "syntax"}
+                    text={ddicJson ? "Görünüm" : source.language === "json" ? "JSON" : "Kaynak"}
+                    onClick={() => setDdicJson((v) => !v)}
+                  />
+                ) : null}
+                <ToolbarButton
+                  design="Transparent"
+                  icon="validate"
+                  text="Doğrula"
+                  onClick={validate}
+                  disabled={!!busy}
+                />
+                <ToolbarButton
                   design="Transparent"
                   icon="save"
+                  text="Kaydet"
+                  overflowPriority="NeverOverflow"
                   onClick={() => void saveOrApprove()}
                   disabled={(!dirty && !Object.keys(approvals).length) || !!busy}
                   tooltip={
@@ -1880,61 +1878,45 @@ export function MonxDeveloper({
                         ? "Kaydet (Ctrl+S) · SAP'ye inaktif kaydeder"
                         : "Kaydet (Ctrl+S)"
                   }
-                >
-                  Kaydet
-                </Button>
-                {isProgram && services.activateSapSource && (
-                  <Button
+                />
+                {isProgram && services.activateSapSource ? (
+                  <ToolbarButton
                     design="Transparent"
                     icon="activate"
+                    text="Aktive et"
                     onClick={activateProgram}
                     disabled={!!busy}
-                  >
-                    Aktive et
-                  </Button>
-                )}
-              {workspace.mode === "agent" && (
-                <>
-              <span
-                title={
-                  !services.test
-                    ? "Deneme testi servisi bağlı değil"
-                    : undefined
-                }
-              >
-                <Button
+                  />
+                ) : null}
+                {workspace.mode === "agent" ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="media-play"
+                    text="Test et"
+                    onClick={test}
+                    disabled={!services.test || !!busy}
+                    tooltip={!services.test ? "Deneme testi servisi bağlı değil" : undefined}
+                  />
+                ) : null}
+                {workspace.mode === "agent" ? (
+                  <ToolbarButton
+                    design="Emphasized"
+                    text={backendKind === "local" ? "Sürüm oluştur" : "Yayınla"}
+                    overflowPriority="NeverOverflow"
+                    onClick={() => openDialog("publish")}
+                    disabled={!services.publish || !workspace.serverRevision || dirty || !!busy}
+                    tooltip={!services.publish ? "Yayın servisi bağlı değil" : dirty ? "Önce kaydedin" : undefined}
+                  />
+                ) : null}
+                <ToolbarButton
                   design="Transparent"
-                  icon="media-play"
-                  onClick={test}
-                  disabled={!services.test || !!busy}
-                >
-                  Test et
-                </Button>
-              </span>
-              <span
-                title={
-                  !services.publish
-                    ? "Yayın servisi bağlı değil"
-                    : dirty
-                      ? "Önce kaydedin"
-                      : undefined
-                }
-              >
-                <Button
-                  design="Emphasized"
-                  onClick={() => openDialog("publish")}
-                  disabled={
-                    !services.publish ||
-                    !workspace.serverRevision ||
-                    dirty ||
-                    !!busy
-                  }
-                >
-                  {backendKind === "local" ? "Sürüm oluştur" : "Yayınla"}
-                </Button>
-              </span>
-                </>
-              )}
+                  icon="download"
+                  text="Dışa aktar"
+                  overflowPriority="AlwaysOverflow"
+                  onClick={() => void exportWorkspace()}
+                  disabled={!!busy}
+                />
+              </Toolbar>
             </div>
         </div>
           {notice && (
@@ -2160,13 +2142,12 @@ export function MonxDeveloper({
                     </div>
                   </>
                 ) : (
-                  <div className="empty-state">
-                    <Icon name="compare" />
-                    <h2>Bekleyen değişiklik yok</h2>
-                    <p>
-                      AI kod önerileri burada kaynak koduyla karşılaştırılır.
-                    </p>
-                  </div>
+                  <EmptyState
+                    size="Dialog"
+                    kind="NoData"
+                    title="Bekleyen değişiklik yok"
+                    text="AI kod önerileri burada kaynak koduyla karşılaştırılır."
+                  />
                 ))}
         </div>
           <section

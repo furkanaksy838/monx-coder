@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EmptyState } from "./EmptyState";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
 import type { DeveloperServices, SapActionCard, SapActionRegistration } from "./contracts";
@@ -162,10 +163,7 @@ export function SapAgentsPanel({ engine, proposed }: { engine: Engine; proposed?
           </article>
         ))
       ) : (
-        <div className="panel-empty">
-          <Icon name="lightbulb" />
-          <p>{search ? "Eşleşen ajan yok." : "Henüz SAP içi ajan yok. Yeni ile bir SAP metodunu ajan yapın."}</p>
-        </div>
+        <EmptyState search={!!search} title={search ? "Eşleşen ajan yok." : "Henüz SAP içi ajan yok. Yeni ile bir SAP metodunu ajan yapın."} />
       )}
     </div>
   );

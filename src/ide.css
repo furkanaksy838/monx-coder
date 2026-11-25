@@ -532,6 +532,17 @@ button.tree-row:hover {
   display: flex;
   align-items: center;
   gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+/* the UI5 toolbar measures the space it gets and moves what does not fit into its overflow menu */
+.object-actions .object-toolbar {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  height: auto;
+  padding: 0;
 }
 .editor-area > .notice {
   padding: 8px 14px 0;
@@ -1370,4 +1381,12 @@ body.monx-resizing-rows {
 }
 .monx-ide :is(button, a, summary, [role="button"], [role="tab"]):focus:not(:focus-visible) {
   outline: none;
+}
+
+/* Illustrated Message (EmptyState): centred, with room around it in the narrow panels */
+.mx-empty {
+  display: flex;
+  justify-content: center;
+  padding: var(--sapContent_Space_S, 1rem) 0.5rem;
+  max-width: 100%;
 }
