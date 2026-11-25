@@ -9,6 +9,7 @@ import { NewProgramDialog } from "./NewProgramDialog";
 import { PlanDialog } from "./PlanDialog";
 import { ApplyDialog } from "./ApplyDialog";
 import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
+import { orderRequests, rememberRequest, requestLabel } from "./requests";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import { Toolbar } from "@ui5/webcomponents-react/Toolbar";
 import { EmptyState } from "./EmptyState";
@@ -548,7 +549,7 @@ export function MonxDeveloper({
           editedBy: object?.edited_by,
           name: object?.name || name,
           pkg: object?.package || answer.package,
-          requests: answer.requests,
+          requests: orderRequests(answer.requests),
           newAllowed: answer.new_request_allowed,
         });
         if (object?.state === "B") setTransport(object.lock.request);
@@ -564,7 +565,7 @@ export function MonxDeveloper({
       const file = workspace.files.find((f) => f.path === WORKCOPY_FILE);
       return file ? (JSON.parse(file.content) as {
         summary: string; package: string;
-        objects: { type: string; name: string; title: string; existing: boolean; path: string }[];
+        objects: { type: string; name: string; title: string; existing: boolean; path: string; base?: string }[];
       }) : null;
     } catch {
       return null;
@@ -599,12 +600,13 @@ export function MonxDeveloper({
   function workcopyObjects(): ApplyObject[] {
     const meta = workcopyMeta!;
     return meta.objects.map((o) => ({
-      type: o.type === "INCL" ? "PROG" : o.type,
+      type: o.type,
       name: o.name,
       package: meta.package,
       title: o.title || "",
       kind: o.existing ? "E" : "N",
       source: (wsRef.current.files.find((f) => f.path === o.path)?.content || "").replace(/\r\n/g, "\n"),
+      ...(o.base && o.existing ? { base: o.base } : {}),
     }));
   }
   /** After a write: created objects are existing from now on, so a second Uygula changes them. */
@@ -688,8 +690,9 @@ export function MonxDeveloper({
       summary: incomingWorkcopy.summary,
       package: incomingWorkcopy.package,
       objects: incomingWorkcopy.objects.map((o) => ({
-        type: o.type, name: o.name, title: o.title, existing: o.existing,
-        path: `${o.name.replace(/[^A-Za-z0-9_]/g, "_")}.abap`,
+        type: o.type, name: o.name, title: o.title, existing: o.existing, base: o.base || "",
+        content: o.content === "json" ? "json" : "abap",
+        path: `${o.name.replace(/[^A-Za-z0-9_]/g, "_")}.${o.content === "json" ? "json" : "abap"}`,
       })),
     };
     const next = parseWorkspace({
@@ -698,7 +701,11 @@ export function MonxDeveloper({
       name: `Çalışma kopyası: ${incomingWorkcopy.summary}`.slice(0, 80),
       mode: "sap",
       files: [
-        ...incomingWorkcopy.objects.map((o, i) => ({ path: meta.objects[i].path, content: o.source, language: "abap" as const })),
+        ...incomingWorkcopy.objects.map((o, i) => ({
+          path: meta.objects[i].path,
+          content: o.source,
+          language: (o.content === "json" ? "json" : "abap") as "json" | "abap",
+        })),
         { path: WORKCOPY_FILE, content: JSON.stringify(meta, null, 2), language: "json" as const },
       ],
     });
@@ -1953,7 +1960,9 @@ export function MonxDeveloper({
                 target = (await services.createRequest!({ text: newText, package: pkg }, signal)).request;
                 log(`SAP: yeni request ${target} görevinizle birlikte oluşturuldu.`, "success");
               }
-              return await services.approveSapProposal!({ token: draft.token, sha256: draft.sha256, transport: target }, signal);
+              const written = await services.approveSapProposal!({ token: draft.token, sha256: draft.sha256, transport: target }, signal);
+              if (target) rememberRequest(target);
+              return written;
             } catch (e) {
               setDialogError(errorText(e));
               throw e;
@@ -3118,6 +3127,7 @@ export function MonxDeveloper({
       {applyOpen && workcopyMeta && (
         <ApplyDialog
           objects={workcopyObjects()}
+          summary={workcopyMeta.summary}
           services={services}
           onApplied={afterApply}
           onClose={() => setApplyOpen(false)}
@@ -3322,7 +3332,7 @@ export function MonxDeveloper({
                         <option value="">Seçin…</option>
                         {approveOptions.requests.map((r) => (
                           <option key={r.request} value={r.request}>
-                            {`${r.request} · ${r.text}${r.owner ? ` · ${r.owner}` : ""}${r.has_task ? "" : " · görev açılacak"}`}
+                            {requestLabel(r)}
                           </option>
                         ))}
                         {approveOptions.newAllowed && <option value={NEW_REQUEST}>Yeni request oluştur…</option>}

@@ -15,6 +15,7 @@ import { Text } from "@ui5/webcomponents-react/Text";
 import { Title } from "@ui5/webcomponents-react/Title";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoEntries.js";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoSearchResults.js";
+import { orderRequests } from "./requests";
 
 export type NewTarget = "" | "local" | "transport";
 export type PackageInfo = {
@@ -71,7 +72,7 @@ export function NewProgramDialog({
   const [query, setQuery] = useState("");
   const pkgValid = /^[A-Z0-9_/]{1,30}$/.test(pkg.trim()) && !pkg.trim().startsWith("$");
   const checking = target === "transport" && pkgValid && !info;
-  const requests = info?.requests || [];
+  const requests = orderRequests(info?.requests || []);
   const shown = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("tr-TR");
     return requests.filter(

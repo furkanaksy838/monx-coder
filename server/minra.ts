@@ -39,6 +39,11 @@ const SOURCE_ERRORS: Record<string, string> = {
 
 const REASONS: Record<string, string> = {
   // requests and locks (YCL_MONX_TRANSPORT / YCL_MONX_DEV, 25 Nov 2026)
+  apply_changed: "Uygulanan içerik onayladığınızdan farklı; kartı yeniden açıp tekrar uygulayın.",
+  already_applied: "Bu uygulama zaten çalıştırıldı.",
+  nothing_to_take_back: "Bu uygulamada geri alınacak bir şey kalmadı.",
+  not_own_apply: "Uygulamayı yalnız onu çalıştıran kullanıcı geri alabilir.",
+  changed_in_sap: "Nesne planlandıktan sonra SAP'de değişti.",
   charm_mode: "Bu sistemde request'ler ChaRM'dan açılıyor; listeden bir request seçin.",
   local_package: "Bu paket değişiklik kaydetmiyor; request gerekmez.",
   request_not_created: "SAP yeni request'i oluşturmadı.",
@@ -91,18 +96,20 @@ export class MinraError extends Error {
 
 function reason(status: number, text: string) {
   let code = "";
+  let cid = "";
   try {
     const body = JSON.parse(text);
+    cid = typeof body?.correlationId === "string" ? body.correlationId : "";
     // flat (agent and admin endpoints: {"code"}) or nested ({"error": {"code"}} / {"detail"})
     const detail = body?.detail ?? body?.error;
     code = typeof body?.code === "string" ? body.code
       : typeof detail === "string" ? detail : String(detail?.code || detail?.error || "");
   } catch {}
-  if (REASONS[code]) return REASONS[code];
+  if (REASONS[code]) return cid ? `${REASONS[code]} (Kimlik: ${cid})` : REASONS[code];
   // Unknown refusals (e.g. an SAP ICF page) are shown verbatim so they can be diagnosed.
   const raw = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
   console.error(`[minra] HTTP ${status}: ${raw}`);
-  return `monX beyin isteği başarısız (HTTP ${status}${code ? `, ${code}` : ""})${raw ? `: ${raw}` : "."}`;
+  return `monX beyin isteği başarısız (HTTP ${status}${code ? `, ${code}` : ""})${raw ? `: ${raw}` : "."}${cid ? ` (Kimlik: ${cid})` : ""}`;
 }
 
 /** What the monX brain accepts as attachments (GET /v1/me limits.files.types); .abap goes as plain text. */
@@ -439,6 +446,8 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       if (!content.trim() || content.length > 1_000_000) throw new MinraError("Kural dosyası boş ya da 1 MB'tan büyük.", 400);
       return call("/v1/dev/naming-rules", signal, { content }, true, undefined, "PUT");
     },
+    /** The object types SAP has registered (YMONX_OBJTYPE): the plan card is drawn from them. */
+    objectTypes: (signal: AbortSignal) => call("/v1/dev/object-types", signal),
     /** SAP's five checks of names (YCL_MONX_NAMING_RULES); read-only. */
     async validateNames(input: { objects?: unknown; package?: unknown }, signal: AbortSignal) {
       const objects = (Array.isArray(input.objects) ? input.objects : []).slice(0, 50).flatMap((o: any) => {

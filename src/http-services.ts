@@ -263,6 +263,12 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       return result;
     },
     validateNames: (input, signal) => minraPost("plan/validate", input, signal, "SAP adları kontrol edemedi."),
+    objectTypes: async (signal) => {
+      const response = await fetch(`${base}/minra/object-types`, { signal, credentials: "same-origin" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(result.types)) throw new Error(result.error || "Nesne türleri okunamadı.");
+      return result;
+    },
     namingRules: async (pkg, signal) => {
       const response = await fetch(`${base}/minra/naming-rules?${new URLSearchParams({ package: pkg })}`, {
         signal,

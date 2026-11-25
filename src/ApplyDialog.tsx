@@ -10,6 +10,7 @@ import { Tag } from "@ui5/webcomponents-react/Tag";
 import { Text } from "@ui5/webcomponents-react/Text";
 import { Title } from "@ui5/webcomponents-react/Title";
 import type { ApplyObject, ApplyResult, DeveloperServices, TransportOptions } from "./contracts";
+import { orderRequests, rememberRequest, requestLabel } from "./requests";
 
 const NEW = "__new__";
 const value = (e: unknown) => ((e as { target: { value?: string } }).target.value || "");
@@ -33,11 +34,14 @@ export const rollbackHash = (applyId: string) => sha256(`monx-rollback-v1\n${app
  */
 export function ApplyDialog({
   objects,
+  summary = "",
   services,
   onApplied,
   onClose,
 }: {
   objects: ApplyObject[];
+  /** The task's title: the default text of a new request (hand-over "Yeni request"). */
+  summary?: string;
   services: DeveloperServices;
   /** After a write (also a partial one): which objects SAP created or changed. */
   onApplied: (result: ApplyResult) => void;
@@ -45,7 +49,7 @@ export function ApplyDialog({
 }) {
   const [options, setOptions] = useState<TransportOptions | null>(null);
   const [request, setRequest] = useState("");
-  const [newText, setNewText] = useState("");
+  const [newText, setNewText] = useState(summary.slice(0, 60));
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<ApplyResult | null>(null);
@@ -65,8 +69,9 @@ export function ApplyDialog({
         controller.signal,
       )
       .then((answer) => {
-        setOptions(answer);
-        if (answer.requests.length === 1) setRequest(answer.requests[0].request);
+        const ordered = { ...answer, requests: orderRequests(answer.requests) };
+        setOptions(ordered);
+        if (ordered.requests.length) setRequest(ordered.requests[0].request);
       })
       .catch((e) => !controller.signal.aborted && setError(e instanceof Error ? e.message : String(e)))
       .finally(() => !controller.signal.aborted && setBusy(""));
@@ -92,6 +97,7 @@ export function ApplyDialog({
         AbortSignal.timeout(180000),
       );
       setResult(answer);
+      if (answer.applied && answer.request) rememberRequest(answer.request);
       if (answer.applied) onApplied(answer);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -259,7 +265,7 @@ export function ApplyDialog({
               <option value="">Seçin…</option>
               {options.requests.map((r) => (
                 <option key={r.request} value={r.request}>
-                  {`${r.request} · ${r.text}${r.owner ? ` · ${r.owner}` : ""}`}
+                  {requestLabel(r)}
                 </option>
               ))}
               {options.new_request_allowed && <option value={NEW}>Yeni request…</option>}
@@ -272,6 +278,11 @@ export function ApplyDialog({
                 onInput={(e) => setNewText(value(e))}
               />
             )}
+            <label className="apply-activate">
+              <input type="checkbox" checked disabled /> Aktive et
+              <small className="muted"> (bu sürümde her yazma aktive edilir; aktivasyon hatasında nesne etkin olmayan
+                sürüm olarak request&apos;te kalır)</small>
+            </label>
             <Text className="transport-dialog-hint">
               Kilitli nesneler kendi request&apos;lerinde kalır; diğerleri seçtiğiniz request&apos;teki görevinize alınır.
               Yeni request yalnız kontroller geçince açılır.

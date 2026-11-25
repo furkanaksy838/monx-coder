@@ -18,6 +18,18 @@ import { MONX_FILE_VARIABLE, MonxCodeContext } from "monx-ai/lib/browser/bridge"
 import type { Workspace } from "../../../../../src/contracts";
 
 /** Attached files show as chips in the chat input; their content stays in MonxCodeContext.files. */
+/** What a tool did, in the user's words (the chat never shows the tool's technical name). */
+const TOOL_TEXT: Record<string, string> = {
+  sap_query: "veri okuma", sap_describe_table: "tablo tanımı", sap_find_views: "görünüm arama",
+  sap_analyze_program: "program analizi", sap_dev_read_source: "kaynak okuma", sap_dev_read_ddic: "sözlük okuma",
+  sap_dev_propose_program: "program taslağı", sap_dev_propose_edit: "değişiklik taslağı",
+  sap_dev_propose_change: "değişiklik taslağı", sap_dev_propose_class: "sınıf taslağı",
+  sap_dev_propose_function: "fonksiyon modülü taslağı", sap_dev_propose_ddic: "sözlük taslağı",
+  sap_dev_plan: "nesne planı", sap_dev_workcopy: "çalışma kopyası", sap_dev_create_program: "program oluşturma",
+  sap_dev_write_source: "kaynak yazma", coder_read_file: "dosya okuma", coder_propose_files: "dosya önerisi",
+  sap_exits_find: "geliştirme noktası arama", sap_agents_list: "SAP içi ajanlar", sap_agent_run: "SAP içi ajan",
+}
+
 /** The brain's "still being prepared" answers of a parked turn (monx_relay WAIT_ANSWER / STILL_ANSWER). */
 function isWaitAnswer(answer: unknown): boolean {
   const text = typeof answer === "string" ? answer.trim() : "";
@@ -148,9 +160,14 @@ class MinraAgent implements ChatAgent {
         body = next;
       }
       if (request.response.isCanceled) return;
-      const tools = (Array.isArray(body.tools) ? body.tools : [])
-        .filter((tool: any) => tool?.tool && tool.tool !== "no_sap_data")
-        .map((tool: any) => `${tool.tool}${tool.ok === false ? " (hata)" : ""}`);
+      // what SAP did, in words (hand-over: technical names such as sap_dev_propose_program are never shown)
+      const counted = new Map<string, number>();
+      for (const tool of Array.isArray(body.tools) ? body.tools : []) {
+        if (!tool?.tool || tool.tool === "no_sap_data") continue;
+        const label = `${TOOL_TEXT[tool.tool] || "SAP işlemi"}${tool.ok === false ? " (hata)" : ""}`;
+        counted.set(label, (counted.get(label) || 0) + 1);
+      }
+      const tools = [...counted].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label));
       let note = "";
       for (const draft of Array.isArray(body.proposals) ? body.proposals : []) {
         if (draft?.kind === "workspace_files" && Array.isArray(draft.files)) {
@@ -197,7 +214,7 @@ class MinraAgent implements ChatAgent {
             summary: String(draft.summary || ""), package: String(draft.package || ""),
             objects: draft.objects.map((o: any) => ({
               type: String(o.type), name: String(o.name), title: String(o.title || ""), existing: !!o.existing,
-              source: String(o.source || ""),
+              source: String(o.source || ""), content: String(o.content || "abap"), base: String(o.base || ""),
             })),
           });
           note += "\n\n> **Çalışma kopyası** sekmede açıldı. İnceleyin, gerekirse düzenleyin; SAP'ye **Uygula** yazar.";

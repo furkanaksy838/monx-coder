@@ -241,6 +241,8 @@ export interface DeveloperServices {
     input: { rows: { type: string; hint: string }[]; package: string },
     signal: AbortSignal,
   ) => Promise<{ names: { type: string; name: string; rule: boolean; pattern: string }[] }>;
+  /** The object types SAP has registered, with their field schema. */
+  objectTypes?: (signal: AbortSignal) => Promise<{ types: ObjectType[] }>;
   /** The naming rules SAP holds (all, or the most specific of a package). */
   namingRules?: (pkg: string, signal: AbortSignal) => Promise<{ rules: NamingRule[] }>;
   /** Replaces the rule file (CSV text); SAP requires YMONX ADMIN. ok=false: the rows SAP refused, nothing loaded. */
@@ -383,7 +385,22 @@ export interface DevWorkcopy {
   id: string;
   summary: string;
   package: string;
-  objects: { type: string; name: string; title: string; existing: boolean; source: string }[];
+  objects: { type: string; name: string; title: string; existing: boolean; source: string;
+    /** "json": a definition (dictionary object, new function module); else ABAP source. */
+    content?: string;
+    /** sha256 of the source in SAP when the working copy was made (existing objects): Uygula stops if it changed. */
+    base?: string }[];
+}
+/** A registered object type (YMONX_OBJTYPE): the plan card's fields come from here, not from code. */
+export interface ObjectType {
+  type: string;
+  active: boolean;
+  rank: number;
+  text: string;
+  transaction: string;
+  content: string;
+  tadir: string;
+  fields: { name: string; label: string; required?: boolean; max?: number; options?: string[] }[];
 }
 /** A row of the customer's naming rule file (YMONX_NAMING). */
 export interface NamingRule {
@@ -417,6 +434,7 @@ export interface ApplyObject {
   title: string;
   kind: "N" | "E";
   source: string;
+  base?: string;
 }
 export interface ApplyResult {
   applied: boolean;

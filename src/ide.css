@@ -1548,3 +1548,10 @@ body.monx-resizing-rows {
   border: 1px solid var(--sapList_BorderColor);
   border-radius: var(--sapElement_BorderCornerRadius, 8px);
 }
+
+.apply-activate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}

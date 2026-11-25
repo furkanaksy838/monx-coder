@@ -532,6 +532,14 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if (route === "/minra/object-types" && req.method === "GET") {
+        try {
+          json(res, 200, await minra.objectTypes(AbortSignal.timeout(60000)));
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       if (route === "/minra/models" && req.method === "GET") {
         try {
           const models = await minra.models(AbortSignal.timeout(30000));
