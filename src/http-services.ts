@@ -236,6 +236,32 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       return result;
     },
     activateSapSource: (input, signal) => sourceCall("activate", input, signal, "Program aktive edilemedi."),
+    transportOptions: async (input, signal) => {
+      const response = await fetch(`${base}/minra/transport-options`, {
+        method: "POST",
+        signal,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(input),
+      });
+      const result = await response.json();
+      if (!response.ok || !Array.isArray(result.objects) || !Array.isArray(result.requests))
+        throw new Error(result.error || "SAP request bilgisini vermedi.");
+      return result;
+    },
+    createRequest: async (input, signal) => {
+      const response = await fetch(`${base}/minra/requests`, {
+        method: "POST",
+        signal,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(input),
+      });
+      const result = await response.json();
+      if (!response.ok || !/^[A-Z0-9]{3}K\d{6}$/.test(String(result.request)))
+        throw new Error(result.error || "Request oluşturulamadı.");
+      return result;
+    },
     redraftSapProgram: async (input, signal) => {
       const response = await fetch(`${base}/minra/programs/draft`, {
         method: "POST",

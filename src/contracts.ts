@@ -218,6 +218,13 @@ export interface DeveloperServices {
   returnAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;
   /** A new Workbench request for the program's package. */
   createSapTransport?: (input: { uri: string; text: string; package?: string }, signal: AbortSignal) => Promise<{ request: string }>;
+  /** SAP's request decision for objects about to be written (hand-over cases A-H). */
+  transportOptions?: (
+    input: { objects: { type: string; name: string; new?: boolean }[]; package?: string },
+    signal: AbortSignal,
+  ) => Promise<TransportOptions>;
+  /** A new Workbench request with the user's task, created by SAP (only on the user's "Yeni request"). */
+  createRequest?: (input: { text: string; package: string }, signal: AbortSignal) => Promise<{ request: string; task: string }>;
   /** SE38's Activate, through YCL_MONX_DEV's gates; the inactive version goes. User-confirmed only. */
   activateSapSource?: (
     input: { name: string; source: string; transport: string; uri?: string; sourceUri?: string; type?: string; package?: string },
@@ -314,6 +321,25 @@ export interface SapActionRegistration {
   params: Record<string, { text: string; mode: "ai" | "fixed"; value: string }>;
 }
 /** Request (transport) of an object: local, locked in an open request, or to be chosen. */
+/** SAP's answer for the approval windows (YCL_MONX_TRANSPORT): hand-over cases A-H per object. */
+export interface TransportOptions {
+  user: string;
+  package: string;
+  target: string;
+  new_request_allowed: boolean;
+  objects: {
+    type: string;
+    name: string;
+    exists: boolean;
+    package: string;
+    local: boolean;
+    /** A not locked, B locked in a request of the user, C locked where he has no task, D new, F edited, H local. */
+    state: "A" | "B" | "C" | "D" | "F" | "H";
+    lock: { request: string; task: string; owner: string; text: string; mine: boolean };
+    edited_by: string;
+  }[];
+  requests: { request: string; text: string; owner: string; date: string; has_task: boolean }[];
+}
 export interface TransportInfo {
   package: string;
   local: boolean;

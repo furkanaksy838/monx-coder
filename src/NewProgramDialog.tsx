@@ -21,6 +21,7 @@ export type PackageInfo = {
   pkg: string;
   local?: boolean;
   requests?: { request: string; text: string; owner: string }[];
+  newAllowed?: boolean;
   error?: string;
 } | null;
 
@@ -253,13 +254,15 @@ export function NewProgramDialog({
                       additionalText={r.owner}
                     />
                   ))}
-                  <ListItemStandard
-                    data-request={newRequestValue}
-                    selected={creating}
-                    icon="add"
-                    text="Yeni request aç"
-                    description={`Paket ${info.pkg} için Workbench request'i; sahibi siz olursunuz.`}
-                  />
+                  {info.newAllowed !== false && (
+                    <ListItemStandard
+                      data-request={newRequestValue}
+                      selected={creating}
+                      icon="add"
+                      text="Yeni request aç"
+                      description={`Paket ${info.pkg} için Workbench request'i ve göreviniz; sahibi siz olursunuz.`}
+                    />
+                  )}
                 </List>
                 {creating && (
                   <div className="transport-dialog-form">

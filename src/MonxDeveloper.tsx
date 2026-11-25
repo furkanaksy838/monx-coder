@@ -3,7 +3,7 @@ import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
 import { scopedKey } from "./user-scope";
-import type { SapNavigationTarget, TransportInfo } from "./contracts";
+import type { SapNavigationTarget, TransportInfo, TransportOptions } from "./contracts";
 import { TransportDialog } from "./TransportDialog";
 import { NewProgramDialog } from "./NewProgramDialog";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
@@ -357,8 +357,10 @@ export function MonxDeveloper({
   /** The open program's request, read from SAP (as Eclipse ADT shows it). */
   const [trInfo, setTrInfo] = useState<{ uri: string; info?: TransportInfo; error?: string } | null>(null);
   /** Request choice for a program that is not locked in a request yet. */
-  const [trChoice, setTrChoice] = useState<{ info: TransportInfo; action: string } | null>(null);
+  const [trChoice, setTrChoice] = useState<{ info: TransportInfo; action: string; allowNew?: boolean } | null>(null);
   const trThen = useRef<((transport: string) => void) | null>(null);
+  /** The package of the object the request dialog is for (a new request is created for it by SAP). */
+  const trPackage = useRef("");
   const [dialogError, setDialogError] = useState("");
   const [dialogName, setDialogName] = useState("");
   const [releaseNote, setReleaseNote] = useState("");
@@ -391,8 +393,26 @@ export function MonxDeveloper({
     pkg: string;
     local?: boolean;
     requests?: { request: string; text: string; owner: string }[];
+    newAllowed?: boolean;
     error?: string;
   } | null>(null);
+  /**
+   * SAP's request decision for the object of a monX draft (YCL_MONX_TRANSPORT, hand-over cases): B locked in a
+   * request of the user (fixed), C locked where he has no task (nothing can be written), F edited by another user,
+   * H local package, A free choice from his requests or a new one.
+   */
+  const [approveOptions, setApproveOptions] = useState<{
+    loading?: boolean;
+    error?: string;
+    state?: TransportOptions["objects"][number]["state"];
+    lock?: TransportOptions["objects"][number]["lock"];
+    editedBy?: string;
+    name?: string;
+    pkg?: string;
+    requests: TransportOptions["requests"];
+    newAllowed: boolean;
+  } | null>(null);
+  const [approveNewText, setApproveNewText] = useState("");
   /** monX brain drafts applied to the working copy, by file path, until written. */
   const [approvals, setApprovals] = useState<Record<string, SapApproval>>({});
   const [approving, setApproving] = useState<
@@ -473,7 +493,7 @@ export function MonxDeveloper({
   // program and class; a new object (or no answer) keeps the plain field.
   useEffect(() => {
     setApproveRequests(null);
-    if (dialog !== "sapApprove" || !approving || !services.sapTransportInfo) return;
+    if (dialog !== "sapApprove" || !approving || !services.sapTransportInfo || services.transportOptions) return;
     if (approving.kind === "delete" || approving.kind === "program") return;
     const name = approving.name.toLowerCase();
     if (!/^[a-z0-9_/]{1,40}$/.test(name)) return;
@@ -499,6 +519,46 @@ export function MonxDeveloper({
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dialog, approving?.name, approving?.kind]);
+  /** Cases B, C, F, H and A for the object of a draft that changes or deletes an existing object. */
+  useEffect(() => {
+    setApproveOptions(null);
+    setApproveNewText("");
+    if (dialog !== "sapApprove" || !approving || !services.transportOptions) return;
+    if (approving.kind === "program" || approving.kind === "source") return;
+    const name = approving.name.toUpperCase();
+    const named = approving.title.replace(/^DELETE\s*/i, "").toUpperCase();
+    const types = /^[A-Z]{4}$/.test(named) ? [named] : ["PROG", "CLAS", "INTF"];
+    const controller = new AbortController();
+    setApproveOptions({ loading: true, requests: [], newAllowed: false });
+    services
+      .transportOptions({ objects: types.map((type) => ({ type, name })), package: approving.package }, controller.signal)
+      .then((answer) => {
+        if (controller.signal.aborted) return;
+        const object = answer.objects.find((o) => o.exists) ?? answer.objects[0];
+        setApproveOptions({
+          state: object?.state,
+          lock: object?.lock,
+          editedBy: object?.edited_by,
+          name: object?.name || name,
+          pkg: object?.package || answer.package,
+          requests: answer.requests,
+          newAllowed: answer.new_request_allowed,
+        });
+        if (object?.state === "B") setTransport(object.lock.request);
+        else if (object?.state === "H") setTransport("");
+        else setTransport((current) => (answer.requests.some((r) => r.request === current) ? current : ""));
+      })
+      .catch((e) => !controller.signal.aborted && setApproveOptions({ error: errorText(e), requests: [], newAllowed: false }));
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dialog, approving?.token, approving?.kind]);
+  /** The sentence of a case that stops the write (hand-over "Sorular ve mesajlar"). */
+  function blockedText(o: NonNullable<typeof approveOptions>): string {
+    if (o.state === "C")
+      return `${o.name}, ${o.lock?.owner} kullanıcısının ${o.lock?.request} request'inde kilitli. Bu request'te görevin yok; request sahibinin sana görev eklemesi gerekiyor.`;
+    if (o.state === "F") return `${o.name} şu an ${o.editedBy} tarafından düzenleniyor; o kapatınca yeniden deneyin.`;
+    return "";
+  }
   const newProgramUri = (name: string) =>
     `/sap/bc/adt/programs/programs/${encodeURIComponent(name.toLowerCase())}/source/main`;
   useEffect(() => {
@@ -517,10 +577,23 @@ export function MonxDeveloper({
     if (!/^[A-Z0-9_/]{1,30}$/.test(pkg) || !services.sapTransportInfo) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      services.sapTransportInfo!(newProgramUri(approving.name), controller.signal, pkg)
+      const ask = services.transportOptions
+        ? services.transportOptions({ objects: [{ type: "PROG", name: approving.name, new: true }], package: pkg }, controller.signal)
+            .then((answer) => {
+              const object = answer.objects[0];
+              if (object?.exists) throw new Error(`${approving.name} SAP'de zaten var; mevcut programı değiştirin ya da başka ad verin.`);
+              return {
+                local: object?.state === "H",
+                requests: answer.requests.map((r) => ({ request: r.request, text: r.text, owner: r.owner })),
+                newAllowed: answer.new_request_allowed,
+              };
+            })
+        : services.sapTransportInfo!(newProgramUri(approving.name), controller.signal, pkg)
+            .then((info) => ({ local: info.local, requests: info.requests || [], newAllowed: true }));
+      ask
         .then((info) => {
           if (controller.signal.aborted) return;
-          setNewPkgInfo({ pkg, local: info.local, requests: info.requests || [] });
+          setNewPkgInfo({ pkg, ...info });
           // one request only: it is the obvious choice, still visible before SAP'ye yaz
           setTransport((current) => current || (info.requests?.length === 1 ? info.requests[0].request : ""));
         })
@@ -731,6 +804,56 @@ export function MonxDeveloper({
    */
   function withTransport(action: string, then: (transport: string) => void) {
     if (!trUri || !services.sapTransportInfo) return then("");
+    const r3tr = ({ "PROG/P": "PROG", "PROG/I": "PROG", "CLAS/OC": "CLAS", "INTF/OI": "INTF" } as Record<string, string>)[
+      String(sapMeta?.type || "")
+    ];
+    const objectName = String(sapMeta?.name || workspace.name).toUpperCase();
+    if (r3tr && services.transportOptions) {
+      // SAP decides as SE38 does (hand-over cases): locked -> that request, no task there or edited -> stop
+      void run(
+        "Request kontrolü",
+        async (signal) => {
+          const [options, info] = await Promise.all([
+            services.transportOptions!({ objects: [{ type: r3tr, name: objectName }] }, signal),
+            services.sapTransportInfo!(trUri, signal).catch(() => null),
+          ]);
+          return { options, info };
+        },
+        ({ options, info }) => {
+          if (info) setTrInfo({ uri: trUri, info });
+          const object = options.objects[0];
+          if (!object?.exists) return then("");      // deleted in SAP: the write says so
+          if (object.state === "F") {
+            const why = `${object.name} şu an ${object.edited_by} tarafından düzenleniyor; ${action.toLocaleLowerCase("tr-TR")} yapılmadı.`;
+            setNotice(why);
+            return log(why, "error");
+          }
+          if (object.state === "C") {
+            const why = `${object.name}, ${object.lock.owner} kullanıcısının ${object.lock.request} request'inde kilitli. ` +
+              "Bu request'te görevin yok; request sahibinin sana görev eklemesi gerekiyor.";
+            setNotice(why);
+            return log(why, "error");
+          }
+          if (object.state === "H") return then("");
+          if (object.state === "B") return then(object.lock.request);
+          trThen.current = then;
+          trPackage.current = object.package;
+          setTrChoice({
+            info: {
+              package: object.package,
+              local: false,
+              requests: options.requests.map((r) => ({ request: r.request, text: r.text, owner: r.owner })),
+              messages: [],
+            },
+            action,
+            allowNew: options.new_request_allowed,
+          });
+          setDialogError("");
+          setDialog("sapTransport");
+        },
+      );
+      return;
+    }
     void run("Request kontrolü", (signal) => services.sapTransportInfo!(trUri, signal), (info) => {
       setTrInfo({ uri: trUri, info });
       if (info.local) return then("");
@@ -1550,6 +1673,27 @@ export function MonxDeveloper({
       then(request);
     };
     if ("request" in choice) return done(choice.request);
+    if (services.createRequest && trPackage.current) {
+      // SAP creates the request together with the user's task (TR_INSERT_REQUEST_WITH_TASKS)
+      setDialogError("");
+      const pkg = trPackage.current;
+      void run(
+        "Request oluşturma",
+        async (signal) => {
+          try {
+            return await services.createRequest!({ text: choice.text, package: pkg }, signal);
+          } catch (e) {
+            setDialogError(errorText(e));
+            throw e;
+          }
+        },
+        (created) => {
+          log(`SAP: yeni request ${created.request} görevinizle (${created.task}) oluşturuldu.`, "success");
+          done(created.request);
+        },
+      );
+      return;
+    }
     if (!services.createSapTransport) return setDialogError("Request oluşturma servisi bağlı değil.");
     setDialogError("");
     void run("Request oluşturma", (signal) => services.createSapTransport!({ uri: trUri, text: choice.text }, signal), (created) => {
@@ -1603,9 +1747,10 @@ export function MonxDeveloper({
           }
           let target = request;
           if (request === NEW_REQUEST) {
-            target = (
-              await services.createSapTransport!({ uri: newProgramUri(draft.name), text: newRequestText.trim(), package: pkg }, signal)
-            ).request;
+            target = services.createRequest
+              ? (await services.createRequest({ text: newRequestText.trim(), package: pkg }, signal)).request
+              : (await services.createSapTransport!({ uri: newProgramUri(draft.name), text: newRequestText.trim(), package: pkg }, signal))
+                  .request;
             log(`SAP: yeni request ${target} oluşturuldu.`, "success");
           }
           const written = await services.approveSapProposal!({ token: approval.token, sha256: approval.sha256, transport: target }, signal);
@@ -1680,17 +1825,36 @@ export function MonxDeveloper({
         const draft = approving;
         if (!draft || !services.approveSapProposal)
           throw new Error("Yazılacak monX beyin taslağı bulunamadı.");
-        const target = transport.trim().toUpperCase();
-        if (!/^[A-Z0-9]{3}K\d{6}$/.test(target))
+        let target = transport.trim().toUpperCase();
+        const opt = approveOptions;
+        const decided = !!opt && !opt.loading && !opt.error && !!opt.state;
+        if (opt?.loading) throw new Error("SAP request bilgisini kontrol ediyor; birazdan yeniden deneyin.");
+        if (decided && blockedText(opt!)) throw new Error(blockedText(opt!));
+        if (decided && opt!.state === "H") target = "";
+        else if (decided && opt!.state === "B") target = opt!.lock!.request;
+        else if (decided && target === NEW_REQUEST) {
+          if (!approveNewText.trim()) throw new Error("Yeni request için kısa açıklama yazın.");
+        } else if (decided && !opt!.requests.some((r) => r.request === target))
+          throw new Error("Request listeden seçilmeli (ya da yeni request oluşturun).");
+        else if (!decided && !/^[A-Z0-9]{3}K\d{6}$/.test(target))
           throw new Error("Geçerli bir transport numarası girin (ör. MBPK900123).");
         setDialogError("");
+        const newText = approveNewText.trim();
+        const pkg = opt?.pkg || draft.package;
         void run(
           "SAP'ye yazma",
-          (signal) =>
-            services.approveSapProposal!(
-              { token: draft.token, sha256: draft.sha256, transport: target },
-              signal,
-            ),
+          async (signal) => {
+            try {
+              if (target === NEW_REQUEST) {
+                target = (await services.createRequest!({ text: newText, package: pkg }, signal)).request;
+                log(`SAP: yeni request ${target} görevinizle birlikte oluşturuldu.`, "success");
+              }
+              return await services.approveSapProposal!({ token: draft.token, sha256: draft.sha256, transport: target }, signal);
+            } catch (e) {
+              setDialogError(errorText(e));
+              throw e;
+            }
+          },
           (result) => {
             setDialog(null);
             setApprovals(({ [draft.path]: _written, ...rest }) => rest);
@@ -2794,6 +2958,7 @@ export function MonxDeveloper({
       {dialog === "sapTransport" && trChoice && (
         <TransportDialog
           info={trChoice.info}
+          allowNew={trChoice.allowNew !== false}
           objectName={String(sapMeta?.name || workspace.name)}
           action={trChoice.action}
           busy={busy}
@@ -2928,7 +3093,58 @@ export function MonxDeveloper({
                   {" · Paket: "}
                   {approving.package || "—"}
                 </p>
-                {approving.kind !== "program" && (
+                {approving.kind !== "program" && approveOptions?.loading && (
+                  <p className="muted" role="status">SAP request ve kilit bilgisini kontrol ediyor…</p>
+                )}
+                {approving.kind !== "program" && approveOptions?.state && blockedText(approveOptions) && (
+                  <MessageStrip design="Negative" hideCloseButton>
+                    {blockedText(approveOptions)}
+                  </MessageStrip>
+                )}
+                {approving.kind !== "program" && approveOptions?.state === "H" && (
+                  <MessageStrip design="Information" hideCloseButton>
+                    Nesne yerel bir pakette ({approveOptions.pkg}); request gerekmez.
+                  </MessageStrip>
+                )}
+                {approving.kind !== "program" && approveOptions?.state === "B" && (
+                  <label>
+                    Request
+                    <input value={approveOptions.lock?.request || ""} readOnly aria-readonly="true" />
+                    <small className="muted">
+                      Kilitli: nesne {approveOptions.lock?.request}
+                      {approveOptions.lock?.text ? ` (${approveOptions.lock.text})` : ""} request&apos;inde; değişiklik
+                      yalnız buraya yazılır.
+                    </small>
+                  </label>
+                )}
+                {approving.kind !== "program" && approveOptions?.state && ["A", "D"].includes(approveOptions.state) && (
+                  <>
+                    <label>
+                      Request *
+                      <select value={transport} onChange={(e) => setTransport(e.target.value)} required>
+                        <option value="">Seçin…</option>
+                        {approveOptions.requests.map((r) => (
+                          <option key={r.request} value={r.request}>
+                            {`${r.request} · ${r.text}${r.owner ? ` · ${r.owner}` : ""}${r.has_task ? "" : " · görev açılacak"}`}
+                          </option>
+                        ))}
+                        {approveOptions.newAllowed && <option value={NEW_REQUEST}>Yeni request oluştur…</option>}
+                      </select>
+                    </label>
+                    {transport === NEW_REQUEST && (
+                      <label>
+                        Yeni request açıklaması *
+                        <input
+                          value={approveNewText}
+                          onChange={(e) => setApproveNewText(e.target.value)}
+                          maxLength={60}
+                          placeholder="ör. ZSD rapor düzeltmesi"
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
+                {approving.kind !== "program" && !approveOptions?.state && !approveOptions?.loading && (
                 <label>
                   Transport *
                   <input

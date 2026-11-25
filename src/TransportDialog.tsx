@@ -26,6 +26,7 @@ import type { TransportInfo } from "./contracts";
  */
 export function TransportDialog({
   info,
+  allowNew = true,
   objectName,
   action,
   busy,
@@ -35,6 +36,8 @@ export function TransportDialog({
   onCreate,
 }: {
   info: TransportInfo;
+  /** False in ChaRM mode: requests come from ChaRM only (hand-over case G). */
+  allowNew?: boolean;
   objectName: string;
   /** Primary action label: "Kaydet" or "Kaydet ve aktive et". */
   action: string;
@@ -45,7 +48,7 @@ export function TransportDialog({
   onPick: (request: string) => void;
   onCreate: (text: string) => void;
 }) {
-  const [mode, setMode] = useState<"existing" | "new">(info.requests.length ? "existing" : "new");
+  const [mode, setMode] = useState<"existing" | "new">(info.requests.length || !allowNew ? "existing" : "new");
   const [picked, setPicked] = useState(info.requests[0]?.request || "");
   const [query, setQuery] = useState("");
   const [text, setText] = useState("");
@@ -131,9 +134,11 @@ export function TransportDialog({
           <SegmentedButtonItem data-mode="existing" selected={mode === "existing"} icon="list">
             Mevcut request ({info.requests.length})
           </SegmentedButtonItem>
-          <SegmentedButtonItem data-mode="new" selected={mode === "new"} icon="add">
-            Yeni request
-          </SegmentedButtonItem>
+          {allowNew && (
+            <SegmentedButtonItem data-mode="new" selected={mode === "new"} icon="add">
+              Yeni request
+            </SegmentedButtonItem>
+          )}
         </SegmentedButton>
 
         {mode === "existing" &&
@@ -188,9 +193,11 @@ export function TransportDialog({
               titleText="Açık request'iniz yok"
               subtitleText={`Paket ${info.package} için yeni bir Workbench request'i oluşturun.`}
             >
-              <Button design="Emphasized" icon="add" onClick={() => setMode("new")}>
-                Yeni request
-              </Button>
+              {allowNew && (
+                <Button design="Emphasized" icon="add" onClick={() => setMode("new")}>
+                  Yeni request
+                </Button>
+              )}
             </IllustratedMessage>
           ))}
 

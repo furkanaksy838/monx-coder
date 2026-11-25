@@ -38,6 +38,13 @@ const SOURCE_ERRORS: Record<string, string> = {
 };
 
 const REASONS: Record<string, string> = {
+  // requests and locks (YCL_MONX_TRANSPORT / YCL_MONX_DEV, 25 Nov 2026)
+  charm_mode: "Bu sistemde request'ler ChaRM'dan açılıyor; listeden bir request seçin.",
+  local_package: "Bu paket değişiklik kaydetmiyor; request gerekmez.",
+  request_not_created: "SAP yeni request'i oluşturmadı.",
+  no_task_in_request: "Bu request'te göreviniz yok; request sahibinin size görev eklemesi gerekiyor.",
+  edited_by_other: "Nesne şu an başka bir kullanıcı tarafından düzenleniyor.",
+  locked_in_other_request: "Nesne başka bir request'te kilitli; değişiklik yalnız o request'e yazılabilir.",
   feature_not_allowed:
     "Bu işlem için monX beyin yetkiniz yok. Program yazmak için SAP'de YMONX_DEV rolü gerekli.",
   not_authorized: "SAP kullanıcınızın monX (YMONX) yetkisi yok.",
@@ -402,6 +409,31 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       if (!title || title.length > 70) throw new MinraError("Program başlığı 1-70 karakter olmalı.", 400);
       if (typeof input.source !== "string" || !input.source.trim()) throw new MinraError("Kaynak boş olamaz.", 400);
       return call("/v1/dev/programs/draft", signal, { name, package: pkg, title, source: input.source });
+    },
+    /**
+     * What SAP decides about the request before a write (YCL_MONX_TRANSPORT, hand-over cases A-H): per object
+     * package, lock (request, task, owner, has the user a task), editor lock; the user's requests for the
+     * package and whether a new request may be created. Read-only.
+     */
+    async transportOptions(input: { objects?: unknown; package?: unknown }, signal: AbortSignal) {
+      const objects = Array.isArray(input.objects) ? input.objects.slice(0, 50) : [];
+      const clean = objects.flatMap((o: any) => {
+        const type = typeof o?.type === "string" ? o.type.trim().toUpperCase() : "";
+        const name = typeof o?.name === "string" ? o.name.trim().toUpperCase() : "";
+        return /^[A-Z]{4}$/.test(type) && /^[A-Z0-9_/]{1,40}$/.test(name) ? [{ type, name, new: o.new === true }] : [];
+      });
+      if (!clean.length) throw new MinraError("Nesne listesi geçersiz.", 400);
+      const pkg = typeof input.package === "string" ? input.package.trim().toUpperCase() : "";
+      if (pkg && !/^\$?[A-Z0-9_/]{1,30}$/.test(pkg)) throw new MinraError("Geçersiz paket.", 400);
+      return call("/v1/dev/transport-options", signal, { objects: clean, package: pkg });
+    },
+    /** The user's "Yeni request": a Workbench request with his task (TR_INSERT_REQUEST_WITH_TASKS in SAP). */
+    async createRequest(input: { text?: unknown; package?: unknown }, signal: AbortSignal) {
+      const text = typeof input.text === "string" ? input.text.trim() : "";
+      const pkg = typeof input.package === "string" ? input.package.trim().toUpperCase() : "";
+      if (!text || text.length > 60) throw new MinraError("Request açıklaması 1-60 karakter olmalı.", 400);
+      if (!/^[A-Z0-9_/]{1,30}$/.test(pkg)) throw new MinraError("Request için taşınabilir bir paket gerekir.", 400);
+      return call("/v1/dev/requests", signal, { text, package: pkg });
     },
     /** Only the user's explicit approval reaches this; the monX brain and SAP re-check the hash. */
     async approve(input: { token: unknown; sha256: unknown; transport: unknown }, signal: AbortSignal) {

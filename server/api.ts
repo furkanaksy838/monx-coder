@@ -833,6 +833,8 @@ export function createApi(env: ServerEnv, root: string) {
           route === "/minra/files" ||
           route === "/minra/approve" ||
           route === "/minra/programs/draft" ||
+          route === "/minra/transport-options" ||
+          route === "/minra/requests" ||
           route === "/sap/source/save" ||
           route === "/sap/source/activate") &&
         req.method === "POST"
@@ -854,7 +856,11 @@ export function createApi(env: ServerEnv, root: string) {
                 ? await writeUserSource(input, route === "/sap/source/activate", signal)
                 : route === "/minra/programs/draft"
                   ? await minra.programDraft(input, signal)
-                  : await minra.approve(input, signal);
+                  : route === "/minra/transport-options"
+                    ? await minra.transportOptions(input, signal)
+                    : route === "/minra/requests"
+                      ? await minra.createRequest(input, signal)
+                      : await minra.approve(input, signal);
           trace(
             route === "/sap/source/activate"
               ? `ok ${(result as any).unchanged ? "unchanged" : `written ${(result as any).lines} lines`}`
