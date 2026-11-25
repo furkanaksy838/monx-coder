@@ -238,7 +238,10 @@ export function createMinraClient(env: Record<string, string | undefined>) {
      * Models the user may pick for their own chats (the brain portal's chat models) and the portal's active one,
      * which answers when the user picked none. Picking changes nothing in the portal.
      */
-    async models(signal: AbortSignal): Promise<{ active: string | null; options: { id: string; name: string; model: string }[] }> {
+    async models(signal: AbortSignal): Promise<{
+      active: string | null;
+      options: { id: string; name: string; model: string; vendor: string }[];
+    }> {
       const result = await call("/v1/models", signal);
       return {
         active: typeof result?.active === "string" ? result.active : null,
@@ -246,6 +249,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
           id: String(m.id),
           name: String(m.name || m.id),
           model: String(m.model || ""),
+          vendor: String(m.vendor || ""), // the Fiori chat's model menu groups by it (25 Nov 2026)
         })),
       };
     },

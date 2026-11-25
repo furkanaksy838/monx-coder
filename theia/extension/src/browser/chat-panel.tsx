@@ -562,7 +562,11 @@ function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-type Models = { active: string | null; chosen: string | null; options: { id: string; name: string; model: string }[] };
+type Models = {
+  active: string | null;
+  chosen: string | null;
+  options: { id: string; name: string; model: string; vendor?: string }[];
+};
 
 /**
  * Model menu in the chat input. The models are the monX brain portal's chat models; the pick applies only to this
@@ -601,7 +605,15 @@ function ModelPicker({ messages }: { messages: MessageService }) {
       document.removeEventListener("keydown", key);
     };
   }, [open]);
-  const name = (id: string | null) => models?.options.find((o) => o.id === id)?.name;
+  // like the Fiori chat's menu (25 Nov 2026): the model's own name, never the portal entry's ("AZURE")
+  const name = (id: string | null) => models?.options.find((o) => o.id === id)?.model;
+  const vendors: { vendor: string; options: Models["options"] }[] = [];
+  for (const o of models?.options || []) {
+    const vendor = o.vendor || "Diğer";
+    const group = vendors.find((g) => g.vendor === vendor);
+    if (group) group.options.push(o);
+    else vendors.push({ vendor, options: [o] });
+  }
   const current = models?.chosen ?? null;
   async function pick(id: string | null) {
     if (id === current) return setOpen(false);
@@ -668,8 +680,13 @@ function ModelPicker({ messages }: { messages: MessageService }) {
             style={{ left: place.left, bottom: place.bottom }}
           >
             <div className="chat-popover-label">Model</div>
-            {option(null, "Portal varsayılanı", name(models?.active ?? null) || "monX portalında aktif olan")}
-            {(models?.options || []).map((o) => option(o.id, o.name, o.model))}
+            {option(null, "Varsayılan", name(models?.active ?? null) || "monX portalında aktif olan")}
+            {vendors.map((g) => (
+              <div key={g.vendor} role="group" aria-label={g.vendor}>
+                <div className="chat-popover-label">{g.vendor}</div>
+                {g.options.map((o) => option(o.id, o.model, ""))}
+              </div>
+            ))}
             {models && !models.options.length && <p className="chat-popover-hint">Seçilebilir model yok.</p>}
             <p className="chat-popover-hint">
               Seçim yalnız sizin sohbetlerinizde geçerlidir; portaldaki aktif model değişmez.
