@@ -1049,6 +1049,17 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if (route === "/sap/unit" && req.method === "POST") {
+        const started = Date.now();
+        try {
+          const result = await repository.unitRun(input, AbortSignal.timeout(170000));
+          console.log(`[monx] /sap/unit ok ${result.methods.length} test ${Date.now() - started} ms`);
+          json(res, 200, result);
+        } catch (e: any) {
+          json(res, 502, { error: e?.message || "ABAP Unit çalışmadı." });
+        }
+        return;
+      }
       if (route === "/sap/prettyprint" && req.method === "POST") {
         try {
           json(res, 200, { source: await repository.prettyPrint(input?.source, AbortSignal.timeout(60000)) });

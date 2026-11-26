@@ -34,6 +34,7 @@ import type {
   DeveloperProps,
   SapApproval,
   Diagnostic,
+  UnitAlert,
   TestResult,
   Workspace,
   WorkspaceMode,
@@ -1920,6 +1921,48 @@ export function MonxDeveloper({
       },
     );
   }
+  /** Eclipse's ABAP Unit on the object's saved version; failures go to Sorunlar (source "ABAP Unit"), with the line. */
+  function runUnit() {
+    if (!sapMeta?.uri || !services.unitRun) return;
+    const objectUri = String(sapMeta.uri);
+    const own = new URL(objectUri, "http://x").pathname.replace(/\/source\/main$/, "");
+    const tabId = wsRef.current.id;
+    const path = source.path;
+    void run(
+      "ABAP Unit",
+      (signal) => services.unitRun!(objectUri, signal),
+      (result) => {
+        const toRow = (a: UnitAlert, where: string): Diagnostic => {
+          const mine = a.uri === `${own}/source/main` || a.uri === own;
+          const name = decodeURIComponent((a.uri || own).split("/").filter((p) => p && p !== "source" && p !== "main").pop() || "").toUpperCase();
+          return {
+            severity: a.severity === "critical" || a.severity === "fatal" ? "error" : "warning",
+            message: `${where}${a.title}${a.details.length ? ` · ${a.details.join(" · ")}` : ""}`,
+            path: mine ? path : `${name}.abap`,
+            line: a.line,
+            source: "ABAP Unit",
+            workspaceId: mine ? tabId : undefined,
+            uri: a.uri || own,
+          };
+        };
+        const rows = [
+          ...result.methods.flatMap((m) => m.alerts.map((a) => toRow(a, `${m.testClass}->${m.method}: `))),
+          ...result.alerts.map((a) => toRow(a, "")),
+        ];
+        setDiagnostics((old) => [...old.filter((d) => !(d.source === "ABAP Unit" && d.workspaceId === tabId)), ...rows]);
+        const failed = result.methods.filter((m) => m.alerts.some((a) => a.severity === "critical" || a.severity === "fatal")).length;
+        if (rows.length) {
+          setBottomOpen(true);
+          setBottomTab("problems");
+        }
+        setInfoBand(
+          !result.methods.length
+            ? `ABAP Unit: test bulunamadı${result.alerts.length ? ` (${result.alerts[0].title})` : ""}.`
+            : `ABAP Unit: ${result.methods.length} test, ${failed ? `${failed} başarısız` : "hepsi başarılı"}${dirty ? " (kaydedilmemiş değişiklikler çalıştırılmadı)" : ""}.`,
+        );
+      },
+    );
+  }
   function discardChanges() {
     const back = savedSnapshot.current;
     if (!back || !dirty) return;
@@ -2781,6 +2824,17 @@ export function MonxDeveloper({
                     text="ATC"
                     tooltip="ABAP Test Cockpit (Ctrl+Shift+F2): SAP'deki kayıtlı sürüm, sistemin denetim varyantıyla"
                     onClick={runAtc}
+                    disabled={!!busy}
+                  />
+                ) : null}
+                {sapMeta?.uri && !workcopyMeta && services.unitRun &&
+                /\/(programs\/programs|oo\/classes|functions\/groups)\//.test(String(sapMeta.uri)) ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="lab"
+                    text="ABAP Unit"
+                    tooltip="ABAP Unit testlerini çalıştır (Ctrl+Shift+F10): SAP'deki kayıtlı sürüm"
+                    onClick={runUnit}
                     disabled={!!busy}
                   />
                 ) : null}

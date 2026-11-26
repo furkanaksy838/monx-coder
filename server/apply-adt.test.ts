@@ -353,3 +353,22 @@ describe("atcFindings", () => {
     ]);
   });
 });
+
+describe("unitResult", () => {
+  it("reads test methods, failed assertions with line, and passes", async () => {
+    const { unitResult } = await import("./sap-repository.ts");
+    const xml = `<aunit:runResult><program adtcore:uri="/p"><testClasses><testClass adtcore:uri="/p#testclass=LTC_DEMO" adtcore:name="LTC_DEMO"><testMethods>`
+      + `<testMethod adtcore:uri="/p#m=FAILS" adtcore:name="FAILS" executionTime="0.02" unit="s"><alerts><alert kind="failedAssertion" severity="critical"><title>Critical Assertion Error: &apos;Bir iki degil&apos;</title><details><detail text="Different values"><details><detail text="Expected [2] Actual [1]"/></details></detail></details><stack><stackEntry adtcore:uri="/sap/bc/adt/programs/programs/zp/source/main#start=12,0" adtcore:name="ZP"/></stack></alert></alerts></testMethod>`
+      + `<testMethod adtcore:uri="/p#m=PASSES" adtcore:name="PASSES" executionTime="0" unit="s"/>`
+      + `</testMethods></testClass></testClasses></program></aunit:runResult>`;
+    expect(unitResult(xml)).toEqual({
+      methods: [
+        { testClass: "LTC_DEMO", method: "FAILS", seconds: 0.02, alerts: [{ kind: "failedAssertion", severity: "critical",
+          title: "Critical Assertion Error: 'Bir iki degil'", details: ["Different values", "Expected [2] Actual [1]"],
+          uri: "/sap/bc/adt/programs/programs/zp/source/main", line: 12 }] },
+        { testClass: "LTC_DEMO", method: "PASSES", seconds: 0, alerts: [] },
+      ],
+      alerts: [],
+    });
+  });
+});

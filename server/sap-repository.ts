@@ -163,6 +163,51 @@ export function atcFindings(xml: string): AtcFinding[] {
     .sort((a, b) => a.priority - b.priority || (a.line ?? 0) - (b.line ?? 0))
     .slice(0, 500);
 }
+/** One ABAP Unit alert: a failed assertion, an exception, a warning, with where SAP stopped (first stack entry). */
+export interface UnitAlert {
+  kind: string;
+  severity: string;
+  title: string;
+  details: string[];
+  uri?: string;
+  line?: number;
+}
+export interface UnitResult {
+  methods: { testClass: string; method: string; seconds: number; alerts: UnitAlert[] }[];
+  /** Alerts not tied to one test method (a class that could not run, no tests found...). */
+  alerts: UnitAlert[];
+}
+/** The result of an ABAP Unit run (aunit:runResult). */
+export function unitResult(xml: string): UnitResult {
+  const unescape = (v: string) => v.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const alertsOf = (part: string): UnitAlert[] =>
+    [...part.matchAll(/<alert\b([^>]*)>([\s\S]*?)<\/alert>/g)].map((a) => {
+      const stack = a[2].match(/<stackEntry\b[^>]*adtcore:uri="([^"]*)"/)?.[1] || "";
+      const at = stack.match(/#start=(\d+)/);
+      return {
+        kind: a[1].match(/kind="([^"]*)"/)?.[1] || "",
+        severity: a[1].match(/severity="([^"]*)"/)?.[1] || "",
+        title: unescape(a[2].match(/<title>([\s\S]*?)<\/title>/)?.[1] || ""),
+        details: [...a[2].matchAll(/<detail text="([^"]*)"/g)].map((d) => unescape(d[1])).slice(0, 20),
+        ...(stack ? { uri: unescape(stack.replace(/#.*$/, "")) } : {}),
+        ...(at ? { line: Number(at[1]) } : {}),
+      };
+    });
+  const methods: UnitResult["methods"] = [];
+  let rest = xml;
+  for (const c of xml.matchAll(/<testClass\b[^>]*adtcore:name="([^"]*)"[^>]*>([\s\S]*?)<\/testClass>/g)) {
+    for (const m of c[2].matchAll(/<testMethod\b([^>]*?)(\/>|>([\s\S]*?)<\/testMethod>)/g)) {
+      methods.push({
+        testClass: unescape(c[1]),
+        method: unescape(m[1].match(/adtcore:name="([^"]*)"/)?.[1] || ""),
+        seconds: Number(m[1].match(/executionTime="([^"]*)"/)?.[1]) || 0,
+        alerts: alertsOf(m[3] || ""),
+      });
+      rest = rest.replace(m[0], "");
+    }
+  }
+  return { methods: methods.slice(0, 1000), alerts: alertsOf(rest) };
+}
 export function activationMessages(xml: string): { text: string; uri: string; line?: number }[] {
   return [...xml.matchAll(/<msg\b([^>]*)>[\s\S]*?<shortText>[\s\S]*?<txt>([^<]*)<\/txt>/g)]
     .filter((m) => /\btype="[EA]"/.test(m[1]))
@@ -1396,6 +1441,18 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       close();
     }
   }
+  /** Eclipse's ABAP Unit run (Ctrl+Shift+F10) on an object's saved (active) version: all its local test classes. */
+  async function unitRun(input: { uri?: unknown }, signal: AbortSignal): Promise<UnitResult> {
+    const object = sameSapTarget(String(input.uri || ""), new URL(env.SAP_ODATA_METADATA_URL!)).pathname.replace(/\/source\/main$/, "");
+    if (!/^\/sap\/bc\/adt\/(programs\/programs|oo\/classes|functions\/groups)\/[^/?#]+$/.test(object))
+      throw new Error("ABAP Unit program, sınıf ya da fonksiyon grubu için çalışır.");
+    const body = `<?xml version="1.0" encoding="UTF-8"?><aunit:runConfiguration xmlns:aunit="http://www.sap.com/adt/aunit"><external><coverage active="false"/></external><options><uriType value="semantic"/><testDeterminationStrategy sameProgram="true" assignedTests="false"/><testRiskLevels harmless="true" dangerous="true" critical="true"/><testDurations short="true" medium="true" long="true"/></options><adtcore:objectSets xmlns:adtcore="http://www.sap.com/adt/core"><objectSet kind="inclusive"><adtcore:objectReferences><adtcore:objectReference adtcore:uri="${object}"/></adtcore:objectReferences></objectSet></adtcore:objectSets></aunit:runConfiguration>`;
+    const response = await adtPost("/sap/bc/adt/abapunit/testruns", {},
+      { "Content-Type": "application/vnd.sap.adt.abapunit.testruns.config.v4+xml", Accept: "application/vnd.sap.adt.abapunit.testruns.result.v2+xml" },
+      body, signal);
+    if (response.status !== 200) throw new Error(adtMessage(response.text) || `ABAP Unit çalışmadı (HTTP ${response.status}).`);
+    return unitResult(response.text);
+  }
   /** Eclipse's Pretty Printer (Shift+F1): SAP formats the source with the user's own settings; nothing is saved. */
   async function prettyPrint(source: unknown, signal: AbortSignal): Promise<string> {
     if (typeof source !== "string" || !source.trim()) throw new Error("Biçimlenecek kaynak boş.");
@@ -1812,6 +1869,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     takeBack,
     prettyPrint,
     atcCheck,
+    unitRun,
     codeCompletion,
     elementInfo,
     async search(query: string, type: string, signal: AbortSignal) {

@@ -97,6 +97,10 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
     codeCompletion: async (input, signal) => (await sapPost("/sap/completion", input, signal)).proposals || [],
     elementInfo: async (input, signal) => (await sapPost("/sap/elementinfo", input, signal)).info ?? null,
     atcCheck: async (uri, signal) => (await sapPost("/sap/atc", { uri }, signal)).findings || [],
+    unitRun: async (uri, signal) => {
+      const result = await sapPost("/sap/unit", { uri }, signal);
+      return { methods: result.methods || [], alerts: result.alerts || [] };
+    },
     prettyPrint: async (source, signal) => {
       const response = await fetch(`${base}/sap/prettyprint`, {
         method: "POST",
