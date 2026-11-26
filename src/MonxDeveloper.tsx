@@ -930,7 +930,7 @@ export function MonxDeveloper({
   const recentSap = [
     ...new Map(
       catalog
-        .filter((row) => row.mode === "sap" && row.name !== workspace.name)
+        .filter((row) => row.mode === "sap" && row.name !== workspace.name && !/\s/.test(row.name))
         .map((row) => [row.name, row] as const),
     ).values(),
   ];

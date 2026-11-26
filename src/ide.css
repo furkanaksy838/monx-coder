@@ -164,7 +164,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--mx-bd-bcc3ca);
+  border: 1px solid var(--mx-bd-5d83ad);
   border-radius: var(--sapButton_BorderCornerRadius);
   padding: 0 8px;
   height: 30px;
@@ -1784,11 +1784,15 @@ body.monx-resizing-rows {
 
 /* SAP Gezgini > Açtığım nesneler: type icon, name, the object's short text */
 .file-item.sap-recent .sap-recent-name {
-  flex-shrink: 0;
-  max-width: 60%;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--sapFontFamily);
 }
 .file-item.sap-recent .sap-recent-desc {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1805,3 +1809,14 @@ body.monx-resizing-rows {
 .panel-tabs button { border-radius: 999px; border-bottom: 0; }
 .panel-tabs button.selected { background: rgba(0, 112, 242, 0.1); }
 .gui-tabs button { border-radius: 999px; }
+
+/* SAP Gezgini (27 Nov 2026): a visible focus on the agents' search fields, the hint before the first search */
+.panel-search:focus-within {
+  outline: var(--sapContent_FocusWidth) var(--sapContent_FocusStyle) var(--sapContent_FocusColor);
+  outline-offset: -1px;
+}
+.sap-search-hint {
+  color: var(--mx-fg-556b82);
+  font-size: var(--sapFontSmallSize);
+  line-height: 1.4;
+}

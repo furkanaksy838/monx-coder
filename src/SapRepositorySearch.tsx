@@ -126,44 +126,44 @@ export function SapRepositorySearch({
           onChange={(event) => setType(event.target.value)}
         >
           <option value="">Tüm nesneler</option>
-          <optgroup label="Repository">
-            <option value="APPL">Application Hierarchy</option>
-            <option value="DEVC">Package</option>
+          <optgroup label="Geliştirmeler">
+            <option value="APPL">Uygulama hiyerarşisi</option>
+            <option value="DEVC">Paket</option>
             <option value="PROG/P">Program</option>
             <option value="PROG/I">Include</option>
-            <option value="FUGR">Function Group</option>
-            <option value="FUGR/FF">Function Module</option>
-            <option value="CLAS/OC">Class</option>
-            <option value="INTF/OI">Interface</option>
-            <option value="TRAN/T">Transaction</option>
-            <option value="MSAG/N">Message Class</option>
-            <option value="XSLT/VT">Transformation</option>
+            <option value="FUGR">Fonksiyon grubu</option>
+            <option value="FUGR/FF">Fonksiyon modülü</option>
+            <option value="CLAS/OC">Sınıf</option>
+            <option value="INTF/OI">Arayüz</option>
+            <option value="TRAN/T">İşlem kodu</option>
+            <option value="MSAG/N">Mesaj sınıfı</option>
+            <option value="XSLT/VT">Dönüşüm (XSLT)</option>
           </optgroup>
-          <optgroup label="ABAP Dictionary">
-            <option value="TABL/DT">Database Table</option>
-            <option value="TABL/DS">Structure</option>
-            <option value="DTEL/DE">Data Element</option>
+          <optgroup label="ABAP Sözlüğü">
+            <option value="TABL/DT">Veritabanı tablosu</option>
+            <option value="TABL/DS">Yapı</option>
+            <option value="DTEL/DE">Veri öğesi</option>
             <option value="DOMA/DD">Domain</option>
-            <option value="TTYP/DA">Table Type</option>
-            <option value="TYPE/DG">Type Group</option>
-            <option value="VIEW/DV">View</option>
-            <option value="DDLS/DF">CDS View (DDL Source)</option>
-            <option value="SHLP/DH">Search Help</option>
-            <option value="ENQU/DL">Lock Object</option>
+            <option value="TTYP/DA">Tablo tipi</option>
+            <option value="TYPE/DG">Tip grubu</option>
+            <option value="VIEW/DV">Görünüm</option>
+            <option value="DDLS/DF">CDS görünümü (DDL)</option>
+            <option value="SHLP/DH">Arama yardımı</option>
+            <option value="ENQU/DL">Kilit nesnesi</option>
           </optgroup>
-          <optgroup label="Enhancements">
-            <option value="ENHO/XHH">Enhancement Implementation</option>
-            <option value="SXCI">BAdI Implementation</option>
+          <optgroup label="Geliştirme noktaları">
+            <option value="ENHO/XHH">Enhancement uygulaması</option>
+            <option value="SXCI">BAdI uygulaması</option>
           </optgroup>
           <optgroup label="Web">
-            <option value="IASP">Internet Service</option>
-            <option value="WDYN">Web Dynpro Components/Interfaces</option>
-            <option value="WAPA">BSP Application</option>
-            <option value="WTAG">BSP Extension</option>
+            <option value="IASP">Internet servisi</option>
+            <option value="WDYN">Web Dynpro bileşenleri</option>
+            <option value="WAPA">BSP uygulaması</option>
+            <option value="WTAG">BSP uzantısı</option>
           </optgroup>
-          <optgroup label="Worklist">
-            <option value="INACTIVE">Inactive Objects</option>
-            <option value="LOCAL">Local Objects</option>
+          <optgroup label="İş listesi">
+            <option value="INACTIVE">İnaktif nesneler</option>
+            <option value="LOCAL">Yerel nesneler ($TMP)</option>
           </optgroup>
         </select>
         )}
@@ -197,6 +197,9 @@ export function SapRepositorySearch({
         <p className="sap-search-error" role="alert">
           {error}
         </p>
+      )}
+      {!searched && !busy && !error && compact && (
+        <small className="sap-search-hint">Adı yazıp Enter&apos;a basın; * ile de arayabilirsiniz (ör. ZSD*).</small>
       )}
       {searched && (
         <span className="meta-label">
