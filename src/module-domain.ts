@@ -50,12 +50,23 @@ export function requestSteps(spec: Record<string, unknown> | undefined): { name:
     .filter((s) => s.text);
 }
 
+/** What a drawn agent does in one line, from its blocks (26 Nov 2026: a design sent without a description left
+ * Ajan Takip > Tanım empty): "Her iş günü 08:30 → VBAK'tan oku → Özetle → Excel raporu → Teams'ten gönder". */
+export function flowSummary(spec: Record<string, unknown> | undefined): string {
+  const nodes = Array.isArray(spec?.nodes) ? (spec!.nodes as Record<string, unknown>[]) : [];
+  const names = nodes
+    .filter((n) => n && n.type !== "end" && n.type !== "note")
+    .map((n) => String(n.name || "").trim())
+    .filter(Boolean);
+  return names.join(" → ").slice(0, 400);
+}
+
 export function createAgentFromTemplate(t: AgentTemplate): Workspace {
   const cron = t.trigger === "cron" && t.schedule.trim();
   const ws = createModuleWorkspace("agent", {
     ...empty,
     name: t.title,
-    description: t.description,
+    description: t.description?.trim() || t.request?.trim() || flowSummary(t.spec),
     owner: t.sentBy,
     trigger: cron ? "cron" : "manual",
     schedule: cron ? t.schedule : "",

@@ -194,3 +194,13 @@ describe("codegenSpec", () => {
     expect(codegenSpec({ ...base, specFormat: "monx.sketch/1", spec: {} })).toBeNull();
   });
 });
+
+describe("flowSummary (26 Nov 2026)", () => {
+  it("says what a drawn agent does when its request has no description", async () => {
+    const { flowSummary } = await import("./module-domain");
+    expect(flowSummary({ nodes: [
+      { id: "start", type: "start", name: "Her iş günü 08:30" }, { id: "read", type: "sap_read", name: "VBAK'tan oku" },
+      { id: "n1", type: "note", name: "Not" }, { id: "end", type: "end", name: "Bitti" },
+    ] })).toBe("Her iş günü 08:30 → VBAK'tan oku");
+  });
+});
