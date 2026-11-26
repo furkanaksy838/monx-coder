@@ -14,7 +14,7 @@ import {
 } from "@theia/ai-chat";
 import type { MutableChatRequestModel } from "@theia/ai-chat";
 import {DefaultChatAgentId,FallbackChatAgentId} from '@theia/ai-chat';
-import { MONX_FILE_VARIABLE, MonxChangeContent, MonxCodeContext, MonxPlanContent } from "monx-ai/lib/browser/bridge";
+import { MONX_FILE_VARIABLE, MonxChangeContent, MonxCodeContext, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
 import type { Workspace } from "../../../../../src/contracts";
 import { isApplyIntent, workcopyFromWorkspace } from "../../../../../src/workcopy";
 
@@ -116,6 +116,12 @@ class MinraAgent implements ChatAgent {
   readonly functions: string[] = [];
   @inject(MonxCodeContext) protected readonly context!: MonxCodeContext;
   async invoke(request: MutableChatRequestModel): Promise<void> {
+    // "Düşünüyor · 0:12" at the top of the answer until it arrives (chat-cards.tsx ticks it every second)
+    const progress = new MonxProgressContent();
+    const finish = () => {
+      progress.phase = "done";
+      progress.doneAt = Date.now();
+    };
     try {
       const text = request.request.text
         .replace(/^@[^\s]+\s*/, "")
@@ -130,6 +136,7 @@ class MinraAgent implements ChatAgent {
         request.response.complete();
         return;
       }
+      request.response.response.addContent(progress as any);
       // the workspace this message is about: a file proposal in the answer is diffed against it
       const sentWorkspace = this.context.workspace ? structuredClone(this.context.workspace) : undefined;
       const { ids: attachments, names } = await this.attachments(request);
@@ -154,6 +161,7 @@ class MinraAgent implements ChatAgent {
       });
       let body = await response.json();
       if (!response.ok) throw new Error(body.error || "monX beyin yanıt vermedi.");
+      if (isWaitAnswer(body.answer)) progress.phase = "waiting";
       this.context.conversations.set(request.session.id, body.conversation_id);
       // A long answer is parked by the brain ("uzun sürüyor ... devam yazın"): Coder fetches it by itself
       // (resume: nothing of the waiting is stored), while the chat shows its in-progress state (25 Nov 2026)
@@ -168,7 +176,9 @@ class MinraAgent implements ChatAgent {
         if (again.status === 409) break;        // nothing waits any more (e.g. the brain restarted): show the note
         if (!again.ok) throw new Error(next.error || "monX beyin yanıt vermedi.");
         body = next;
+        if (isWaitAnswer(body.answer)) progress.phase = "waiting";
       }
+      finish();
       if (request.response.isCanceled) return;
       // what SAP did, in words (hand-over: technical names such as sap_dev_propose_program are never shown)
       const counted = new Map<string, number>();
@@ -275,6 +285,7 @@ class MinraAgent implements ChatAgent {
       request.response.complete();
     } catch (e) {
       // the error is the answer (25 Nov 2026: an empty bubble plus a "Chat request failed" toast before)
+      finish();
       const message = e instanceof Error ? e.message : String(e);
       request.response.response.addContent(new MarkdownChatResponseContentImpl(`> ⚠️ **İstek tamamlanamadı.** ${message}`));
       request.response.complete();

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { inject, injectable } from "@theia/core/shared/inversify";
 import type { ChatResponsePartRenderer } from "@theia/ai-chat-ui/lib/browser/chat-response-part-renderer";
 import type { ResponseNode } from "@theia/ai-chat-ui/lib/browser/chat-tree-view/chat-view-tree-widget";
@@ -7,7 +7,7 @@ import { ChatService } from "@theia/ai-chat";
 import { ThemeProvider } from "@ui5/webcomponents-react/ThemeProvider";
 import { MonxSap } from "monx-sap/lib/common/protocol";
 import { MonxCodeContext } from "monx-ai/lib/browser/bridge";
-import type { MonxChangeContent, MonxPlanContent } from "monx-ai/lib/browser/bridge";
+import type { MonxChangeContent, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
 import { createHttpServices } from "../../../../src/http-services";
 import type { DeveloperServices } from "../../../../src/contracts";
 import { PlanCard } from "../../../../src/PlanCard";
@@ -63,11 +63,13 @@ export class MonxChatCardRenderer implements ChatResponsePartRenderer<ChatRespon
   private services?: DeveloperServices;
 
   canHandle(content: ChatResponseContent): number {
-    return content.kind === "monx-plan" || content.kind === "monx-change" ? 100 : -1;
+    return content.kind === "monx-plan" || content.kind === "monx-change" || content.kind === "monx-progress" ? 100 : -1;
   }
 
   render(content: ChatResponseContent, node: ResponseNode): React.ReactNode {
     const send = (text: string) => void this.chat.sendRequest(node.sessionId, { text });
+    if (content.kind === "monx-progress")
+      return <ProgressLine content={content as unknown as MonxProgressContent} node={node} />;
     if (content.kind === "monx-change")
       return (
         <ChangeCardHost card={content as unknown as MonxChangeContent} services={this.developerServices()}
@@ -193,5 +195,41 @@ function ChangeCardHost({ card, services, context, sessionId, send }: {
       onDiff={() => context.cardCommand({ action: "draft-diff", proposalId: change.proposalId, name: change.approval.name })}
       onShow={() => context.cardCommand({ action: "show", proposalId: change.proposalId, name: change.approval.name })}
     />
+  );
+}
+
+const clock = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+/** "Düşünüyor · 0:12" while the brain works, "Hâlâ hazırlanıyor · 1:05" while a parked answer is fetched; when the
+ *  answer is there a quiet "Düşündü · 0:42" (nothing for a quick one). The agent changes the content's phase. */
+function ProgressLine({ content, node }: { content: MonxProgressContent; node: ResponseNode }) {
+  const [, tick] = useState(0);
+  const finished = () => content.phase === "done" || !!(node as { response?: { isComplete?: boolean } }).response?.isComplete;
+  useEffect(() => {
+    if (finished()) return;
+    const timer = window.setInterval(() => {
+      tick((n) => n + 1);
+      if (finished()) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (finished()) {
+    const took = (content.doneAt || content.startedAt) - content.startedAt;
+    if (took < 3000) return null;
+    return (
+      <div className="mxc-progress done">
+        <span className="codicon codicon-check" /> Düşündü · <time>{clock(took)}</time>
+      </div>
+    );
+  }
+  return (
+    <div className="mxc-progress" role="status" aria-live="off">
+      <span className="codicon codicon-loading codicon-modifier-spin" />
+      <span className="mxc-progress-dots">{content.phase === "waiting" ? "Hâlâ hazırlanıyor" : "Düşünüyor"}</span>
+      <time>{clock(Date.now() - content.startedAt)}</time>
+    </div>
   );
 }
