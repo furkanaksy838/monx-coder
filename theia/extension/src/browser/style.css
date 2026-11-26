@@ -1035,3 +1035,25 @@ html.monx-theme-fade *::after {
   outline: var(--sapContent_FocusWidth) var(--sapContent_FocusStyle) var(--sapContent_FocusColor);
   outline-offset: calc(-1 * var(--sapContent_FocusWidth));
 }
+
+/* Rounder corners everywhere (27 Nov 2026): the SAP theme's radius variables (used by the workbench and UI5) and
+   Theia's own inputs, buttons, menus and the chat input. html:root outranks the theme's :root. */
+html:root {
+  --sapButton_BorderCornerRadius: 10px;
+  --sapField_BorderCornerRadius: 10px;
+  --sapElement_BorderCornerRadius: 10px;
+  --sapPopover_BorderCornerRadius: 14px;
+  --sapTile_BorderCornerRadius: 14px;
+  --sapButton_Emphasized_BorderCornerRadius: 10px;
+}
+.theia-input, .theia-button, .theia-select, select.theia-select, .monaco-inputbox, .monaco-select-box,
+.theia-ChatInput, .theia-ChatInput-Editor-Box, .chat-input-widget .theia-ChatInput {
+  border-radius: 10px !important;
+}
+.lm-Menu, .p-Menu, .monaco-menu-container, .quick-input-widget, .monaco-hover, .theia-hover,
+.suggest-widget, .editor-widget.find-widget {
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+.lm-Menu-item, .p-Menu-item { border-radius: 8px; }
+.theia-ChatNode .theia-ChatNodeToolbar, .theia-ChatInputOptions { border-radius: 10px; }

@@ -1796,3 +1796,12 @@ body.monx-resizing-rows {
   color: var(--mx-fg-5b7997);
   font-size: 12px;
 }
+
+/* Rounded tabs (27 Nov 2026) */
+.editor-tabs { gap: 4px; padding: 4px 6px 0; }
+.editor-tab { border-right: 0; border-radius: 10px 10px 0 0; }
+.editor-tab:hover:not(.selected) { background: rgba(0, 112, 242, 0.06); }
+.panel-tabs { gap: 4px; padding: 4px; border-bottom: 0; }
+.panel-tabs button { border-radius: 999px; border-bottom: 0; }
+.panel-tabs button.selected { background: rgba(0, 112, 242, 0.1); }
+.gui-tabs button { border-radius: 999px; }

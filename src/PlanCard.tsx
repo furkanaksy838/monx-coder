@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { DevPlan, DeveloperServices } from "./contracts";
 import { recentPackages } from "./PackagePicker";
 import { usePlan } from "./PlanDialog";
@@ -132,7 +132,9 @@ function OpenPlan({ plan, services, initialPackage, onApprove, onReject, onRevis
                   {r.description || r.role || "Kısa tanım"}
                 </button>
               )}
-              {st.detail && <div className={`mxc-msg ${st.state}`}>{st.detail}</div>}
+              {st.detail && (st.state === "Positive"
+                ? <div className="mxc-note"><span className="codicon codicon-info" />{st.detail}</div>
+                : <div className={`mxc-msg ${st.state}`}>{st.detail}</div>)}
               {missing.map((f) => (
                 <Extra key={f.name} label={f.label} options={f.options} value={p.extraOf(r, f.name)}
                   onChange={(v) => p.update(r.key, { extra: { ...r.extra, [f.name]: v } })} />
@@ -153,7 +155,7 @@ function OpenPlan({ plan, services, initialPackage, onApprove, onReject, onRevis
       )}
 
       <div className="mxc-field">
-        <span className="mxc-label">Paket:</span>
+        <span className="mxc-label">Paket</span>
         <PackageSelect value={pkg} module={p.module} services={services} onChange={(next) => { p.setPkg(next); p.suggested.current = null; }} />
         {pkg.startsWith("$") && <div className="mxc-info"><span className="codicon codicon-info" />Bu nesneler $TMP paketinde; transport gerekmez, başka sisteme taşınmaz.</div>}
       </div>
@@ -212,23 +214,31 @@ function OpenPlan({ plan, services, initialPackage, onApprove, onReject, onRevis
   );
 }
 
+type Pkg = { name: string; description: string };
+type Group = { title: string; items: Pkg[] };
+
 /**
- * One package choice, like VexHub's: the plan's / remembered package, the module's packages (Z<mod>*, Y<mod>*), the
- * last used ones, $TMP (Lokal), and "Paket ara…" that turns the list into a search box.
+ * The package choice (27 Nov 2026): a field that shows the chosen package with its description; a click opens a list
+ * with a search box on top and the groups Önerilen (the plan's / remembered package), the module's packages
+ * (Z<mod>*, Y<mod>*), Son kullanılan and Lokal ($TMP). Typing searches SAP; arrows, Enter and Esc work.
  */
 function PackageSelect({ value, module, services, onChange }: {
   value: string; module: string; services: DeveloperServices; onChange: (pkg: string) => void;
 }) {
-  const [ofModule, setOfModule] = useState<{ name: string; description: string }[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [ofModule, setOfModule] = useState<Pkg[]>([]);
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<{ name: string; description: string }[]>([]);
+  const [found, setFound] = useState<Pkg[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [active, setActive] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const known = useRef<Record<string, string>>({});
   useEffect(() => {
     const m = module.trim().toUpperCase();
     if (!/^[A-Z]{2,4}$/.test(m) || !services.searchSapObjects) return;
     const controller = new AbortController();
     Promise.all([`Z${m}*`, `Y${m}*`].map((q) => services.searchSapObjects!(q, "DEVC", controller.signal)
-      .then((a) => a.objects).catch(() => [])))
+      .then((r) => r.objects).catch(() => [])))
       .then((lists) => !controller.signal.aborted && setOfModule(lists.flat().slice(0, 12)
         .map((o) => ({ name: o.name, description: o.description || "" }))));
     return () => controller.abort();
@@ -236,57 +246,116 @@ function PackageSelect({ value, module, services, onChange }: {
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => {
     const q = query.trim().toUpperCase();
-    if (!searching || q.length < 2 || !services.searchSapObjects) return setFound([]);
+    if (!open || q.length < 2 || !services.searchSapObjects) { setFound([]); setSearching(false); return; }
     const controller = new AbortController();
     window.clearTimeout(timer.current);
+    setSearching(true);
     timer.current = window.setTimeout(() => {
       services.searchSapObjects!(q.includes("*") ? q : `${q}*`, "DEVC", controller.signal)
-        .then((a) => setFound(a.objects.slice(0, 10).map((o) => ({ name: o.name, description: o.description || "" }))))
-        .catch(() => undefined);
-    }, 300);
-    return () => controller.abort();
-  }, [query, searching, services]);
+        .then((r) => setFound(r.objects.slice(0, 12).map((o) => ({ name: o.name, description: o.description || "" }))))
+        .catch(() => undefined)
+        .finally(() => !controller.signal.aborted && setSearching(false));
+    }, 250);
+    return () => { controller.abort(); window.clearTimeout(timer.current); };
+  }, [query, open, services]);
+  // a click outside closes the list
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
+  for (const p of [...ofModule, ...found]) if (p.description) known.current[p.name] = p.description;
 
-  if (searching)
-    return (
-      <div className="mxc-search">
-        <input className="mxc-input" autoFocus placeholder="Paket ara (ör. ZSD)" value={query}
-          onChange={(e) => setQuery(e.target.value.toUpperCase())}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setSearching(false);
-            if (e.key === "Enter" && /^\$?[A-Z0-9_/]{1,30}$/.test(query)) { onChange(query); setSearching(false); }
-          }} />
-        {found.length > 0 && (
-          <div className="mxc-results" role="listbox">
-            {found.map((f) => (
-              <button key={f.name} role="option" onClick={() => { onChange(f.name); setSearching(false); setQuery(""); }}>
-                <code>{f.name}</code><span>{f.description}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        <button className="mxc-link" onClick={() => setSearching(false)}>Vazgeç</button>
-      </div>
-    );
-  const recent = recentPackages().filter((r) => r !== value && r !== "$TMP" && !ofModule.some((m) => m.name === r));
+  const q = query.trim().toUpperCase();
+  const match = (p: Pkg) => !q || p.name.includes(q.replace(/\*/g, "")) || p.description.toUpperCase().includes(q);
+  const local: Pkg = { name: "$TMP", description: "Lokal: transport yok, başka sisteme taşınmaz" };
+  const recent = recentPackages().filter((r) => r !== "$TMP" && !ofModule.some((m) => m.name === r))
+    .map((r) => ({ name: r, description: known.current[r] || "" }));
+  const suggested = value && value !== "$TMP" && !ofModule.some((m) => m.name === value) && !recent.some((r) => r.name === value)
+    ? [{ name: value, description: known.current[value] || "" }] : [];
+  const groups: Group[] = (q.length >= 2
+    ? [{ title: "SAP'de bulunan", items: found }, { title: "Lokal", items: [local].filter(match) }]
+    : [
+      { title: "Önerilen", items: suggested },
+      { title: `${module.toUpperCase() || "Modül"} modülü`, items: ofModule },
+      { title: "Son kullanılan", items: recent.slice(0, 5) },
+      { title: "Lokal", items: [local] },
+    ]).filter((g) => g.items.length);
+  const flat = groups.flatMap((g) => g.items);
+  const typed = /^\$?[A-Z][A-Z0-9_/]{0,29}$/.test(q) && !flat.some((p) => p.name === q) ? q : "";
+
+  const pick = (name: string) => { onChange(name); setOpen(false); setQuery(""); setActive(0); };
+  const show = () => { setOpen(true); setActive(Math.max(0, flat.findIndex((p) => p.name === value))); };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); if (!open) show(); else setActive((i) => Math.min(i + 1, flat.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+    else if (e.key === "Enter" && open) {
+      e.preventDefault();
+      if (typed && (!flat.length || active < 0)) pick(typed);
+      else if (flat[active]) pick(flat[active].name);
+      else if (typed) pick(typed);
+    } else if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); setQuery(""); }
+  };
+  const current = value ? { name: value, description: value === "$TMP" ? local.description : known.current[value] || "" } : null;
+  let index = -1;
   return (
-    <select className="mxc-select" value={value || ""} aria-label="Paket"
-      onChange={(e) => (e.target.value === "__search__" ? setSearching(true) : onChange(e.target.value))}>
-      {!value && <option value="">Paket seçin…</option>}
-      {value && value !== "$TMP" && !ofModule.some((m) => m.name === value) && <option value={value}>{value}</option>}
-      {ofModule.length > 0 && (
-        <optgroup label={`${module.toUpperCase()} modülü`}>
-          {ofModule.map((m) => <option key={m.name} value={m.name}>{m.name}{m.description ? ` — ${m.description}` : ""}</option>)}
-        </optgroup>
+    <div className={`mxc-pkg ${open ? "open" : ""}`} ref={box} onKeyDown={onKey}>
+      {!open ? (
+        <button type="button" className="mxc-pkg-field" aria-haspopup="listbox" aria-expanded={false} onClick={show}>
+          <span className={`codicon ${value === "$TMP" ? "codicon-home" : "codicon-package"} mxc-pkg-icon`} />
+          {current ? (
+            <span className="mxc-pkg-text">
+              <b>{current.name}</b>
+              {current.description && <small>{current.description}</small>}
+            </span>
+          ) : <span className="mxc-pkg-text placeholder">Paket seçin</span>}
+          <span className="codicon codicon-chevron-down mxc-pkg-caret" />
+        </button>
+      ) : (
+        <div className="mxc-pkg-search">
+          <span className="codicon codicon-search" />
+          <input autoFocus value={query} spellCheck={false} placeholder="Paket ara ya da adını yazın (ör. ZSD)"
+            role="combobox" aria-expanded aria-controls="mxc-pkg-list" aria-label="Paket"
+            onChange={(e) => { setQuery(e.target.value.toUpperCase()); setActive(0); }} />
+          {searching && <span className="codicon codicon-loading codicon-modifier-spin" />}
+          <button type="button" className="mxc-pkg-close" aria-label="Kapat" onClick={() => { setOpen(false); setQuery(""); }}>
+            <span className="codicon codicon-close" />
+          </button>
+        </div>
       )}
-      {recent.length > 0 && (
-        <optgroup label="Son kullanılan">
-          {recent.map((r) => <option key={r} value={r}>{r}</option>)}
-        </optgroup>
+      {open && (
+        <div className="mxc-pkg-list" id="mxc-pkg-list" role="listbox">
+          {groups.map((g) => (
+            <div key={g.title} className="mxc-pkg-group" role="group" aria-label={g.title}>
+              <div className="mxc-pkg-group-title">{g.title}</div>
+              {g.items.map((p) => {
+                index += 1;
+                const i = index;
+                return (
+                  <button type="button" key={p.name} role="option" aria-selected={p.name === value}
+                    className={`mxc-pkg-option ${i === active ? "active" : ""} ${p.name === value ? "selected" : ""}`}
+                    onMouseEnter={() => setActive(i)} onClick={() => pick(p.name)}>
+                    <span className={`codicon ${p.name === "$TMP" ? "codicon-home" : "codicon-package"}`} />
+                    <span className="mxc-pkg-text"><b>{p.name}</b>{p.description && <small>{p.description}</small>}</span>
+                    {p.name === value && <span className="codicon codicon-check mxc-pkg-check" />}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          {!flat.length && !searching && (
+            <div className="mxc-pkg-empty">{q.length >= 2 ? "SAP'de bu adla paket bulunamadı." : "Aramak için en az 2 harf yazın."}</div>
+          )}
+          {typed && (
+            <button type="button" className="mxc-pkg-option typed" onClick={() => pick(typed)}>
+              <span className="codicon codicon-arrow-right" />
+              <span className="mxc-pkg-text"><b>{typed}</b><small>Bu adı kullan (Enter)</small></span>
+            </button>
+          )}
+        </div>
       )}
-      <option value="$TMP">$TMP (Lokal)</option>
-      <option value="__search__">Paket ara…</option>
-    </select>
+    </div>
   );
 }
 

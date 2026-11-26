@@ -27,5 +27,11 @@ export function friendlyModel(raw: string | null | undefined): string {
   if (m) return `o${m[1]}${m[2] ? ` ${m[2]}` : ""}`;
   m = /^gemini-(\d+(?:\.\d+)?)-(pro|flash)(?:-(lite))?/.exec(bare);
   if (m) return `Gemini ${m[1]} ${cap(m[2])}${m[3] ? " Lite" : ""}`;
+  // open models behind a vendor path: nvidia/nemotron-3-ultra-253b-v1, meta-llama/llama-3.3-70b-instruct
+  if (/^(nemotron|llama|qwen|deepseek|mistral|mixtral|gemma|phi|kimi|glm)/.test(bare)) {
+    const words = bare.replace(/-(instruct|chat|it|fp8|awq)$/g, "").split(/[-_]/).filter(Boolean)
+      .map((w) => (/^\d+(\.\d+)?[bm]$/.test(w) ? w.toUpperCase() : /^\d/.test(w) ? w : cap(w)));
+    return words.join(" ");
+  }
   return id;
 }

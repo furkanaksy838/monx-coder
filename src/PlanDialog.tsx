@@ -197,6 +197,8 @@ export function usePlan(
               ? "Bu nesne SAP'de var. Mevcut nesneyi değiştirin ya da başka ad verin."
               : c.message,
       };
+    // "ZFURKAN paketi için PROG adlandırma kuralı tanımlı değil": the name is fine, only a note (27 Nov 2026)
+    if (c.code && /kuralı tanımlı değil/.test(c.message || "")) return { state: "Positive", text: "Uygun", detail: c.message };
     if (c.code) return { state: "Critical", text: "Uyarı", detail: c.message };
     return { state: "Positive", text: "Uygun" };
   };
@@ -426,7 +428,7 @@ export function PlanDialog({
                   )}
                 </div>
                 {st.detail && (
-                  <MessageStrip design={st.state === "Negative" ? "Negative" : "Critical"} hideCloseButton>
+                  <MessageStrip design={st.state === "Negative" ? "Negative" : st.state === "Positive" ? "Information" : "Critical"} hideCloseButton>
                     {st.detail}
                     {c?.code === "already_exists" && !c.ok && !r.existing && (
                       <Button design="Transparent" onClick={() => update(r.key, { existing: true })}>

@@ -71,11 +71,30 @@ import { nls } from "@theia/core/lib/common/nls";
  */
 const TURKISH_TEXTS: Record<string, string> = {
   "theia/ai/chat-ui/askQuestion": "Bir soru sorun",
+  "theia/ai/chat-ui/chat-view-tree-widget/you": "Siz",
+  "theia/ai/chat-ui/chat-view-tree-widget/generating": "Yazıyor",
+  "theia/ai/chat-ui/chat-view-tree-widget/waitingForInput": "Cevabınız bekleniyor",
+  "theia/ai/chat-ui/chat-view-tree-widget/scrollToBottom": "Son mesaja git",
+  "theia/ai/chat-ui/send": "Gönder (Enter)",
+  "theia/ai/chat-ui/cancel": "Durdur (Esc)",
+  "theia/ai/chat-ui/attachToContext": "Dosya ya da nesne ekle",
+  "theia/ai/chat-ui/chatInputAriaLabel": "Mesajınızı yazın",
+  "theia/ai/chat-ui/chatResponses": "Sohbet cevapları",
+  "theia/ai/chat-ui/yourMessage": "Mesajınız",
+  "theia/ai/chat-ui/edited": "düzenlendi",
+  "theia/ai/chat-ui/responseFrom": "{0} cevabı",
+  "theia/ai/chat-ui/modelBadgeTooltip": "Bu cevabı yazan model: {0}",
+  "theia/ai/chat-ui/sessionModel": "Bu sohbetin modeli",
+  "theia/ai/chat-ui/sessionModelDefault": "Bu sohbetin modeli ({0})",
+  "theia/ai/chat-ui/manageModels": "Modelleri yönet…",
+  "theia/ai/chat-ui/aiDisabled": "Yapay zekâ özellikleri kapalı",
 };
+const fill = (text: string, args: unknown[]) => text.replace(/\{(\d+)\}/g, (m, i) => (args[+i] === undefined ? m : String(args[+i])));
 (() => {
   const target = nls as unknown as { localize: (key: string, defaultValue: string, ...args: unknown[]) => string };
   const original = target.localize;
-  target.localize = (key, defaultValue, ...args) => TURKISH_TEXTS[key] ?? original(key, defaultValue, ...args);
+  target.localize = (key, defaultValue, ...args) =>
+    key in TURKISH_TEXTS ? fill(TURKISH_TEXTS[key], args) : original(key, defaultValue, ...args);
 })();
 
 function Workbench({

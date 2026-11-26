@@ -16,6 +16,8 @@ describe("friendlyModel", () => {
     ["o3-mini", "o3 mini"],
     ["gemini-2.5-pro", "Gemini 2.5 Pro"],
     ["gemini-2.0-flash-lite", "Gemini 2.0 Flash Lite"],
+    ["nvidia/nemotron-3-ultra-253b-v1", "Nemotron 3 Ultra 253B"],
+    ["meta-llama/llama-3.3-70b-instruct", "Llama 3.3 70B"],
   ])("%s → %s", (raw, name) => expect(friendlyModel(raw)).toBe(name));
   it("keeps display names and unknown ids", () => {
     expect(friendlyModel("Claude Sonnet 5.5")).toBe("Claude Sonnet 5.5");
