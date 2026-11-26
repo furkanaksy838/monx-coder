@@ -87,8 +87,12 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
     const signal = () => AbortSignal.timeout(240000);
     const call = async (op: string, args: any) => {
       const path = op === "sap.read" ? "/v1/code-agent/sap-read" : op === "ai.ask" ? "/v1/code-agent/ai"
+        : op === "notify" ? "/v1/code-agent/notify"
         : `/v1/sap-actions/${encodeURIComponent(String(args?.id || ""))}/prepare`;
-      const body = op === "agent.call" ? { params: args?.params || {} } : args;
+      // monx.notify: the brain puts it in the Fiori bell (and Teams); a test run goes to the developer only
+      const body = op === "agent.call" ? { params: args?.params || {} }
+        : op === "notify" ? { ...args, agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`, test: mode === "test" }
+        : args;
       const out = await opts.engine("POST", path, body, signal());
       if (out.status >= 300) throw new Error(out.body?.message || out.body?.error || out.body?.code || `HTTP ${out.status}`);
       return out.body;

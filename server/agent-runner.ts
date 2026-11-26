@@ -20,6 +20,8 @@ const MAX_FILES_BYTES = 2_000_000;
 const MAX_CALLS = 200;
 /** monx.record(...) per run: kept here and posted to the brain at the end (Fiori > Ajan Takip > Kayıtlar). */
 export const MAX_RECORDS = 1000;
+/** monx.notify calls of one run (26 Nov 2026): a loop must not flood the bell or the Teams channel. */
+export const MAX_NOTIFY = 10;
 /** SAP's agent read answers at most this many rows per call (YMINRA_DATA_HANDLER, agent_read). */
 export const MAX_READ_ROWS = 100;
 
@@ -78,9 +80,16 @@ export function agentSettings(ws: Workspace): AgentSettings {
 }
 
 /** The checks between the code and the brain: what monx.agent.yaml allows, and the budget of the run. */
-export function guard(settings: AgentSettings, op: string, args: any, spent: { tokens: number; calls: number }) {
+export function guard(settings: AgentSettings, op: string, args: any,
+  spent: { tokens: number; calls: number; notify?: number }) {
   if (op === "record") return;                       // local: counted against MAX_RECORDS by the runner
   if (++spent.calls > MAX_CALLS) throw new Error(`Bir koşuda en fazla ${MAX_CALLS} monX çağrısı yapılabilir.`);
+  if (op === "notify") {
+    spent.notify = (spent.notify || 0) + 1;
+    if (spent.notify > MAX_NOTIFY) throw new Error(`Bir koşuda en fazla ${MAX_NOTIFY} bildirim gönderilebilir.`);
+    if (!String(args?.subject || "").trim()) throw new Error("monx.notify: konu boş olamaz.");
+    return;
+  }
   if (op === "sap.read") {
     const table = String(args?.table || "").toUpperCase();
     if (!settings.sapRead.includes(table) && !settings.sapRead.includes("*"))
@@ -101,7 +110,7 @@ export function guard(settings: AgentSettings, op: string, args: any, spent: { t
 }
 
 /** The `monx` module the agent imports (and the entry that runs main()). */
-export const SDK = String.raw`"""monX ajan kütüphanesi: SAP okuma, yapay zekâ, SAP içi ajanlar. Ajan dış dünyaya yalnız bunun üzerinden ulaşır."""
+export const SDK = String.raw`"""monX ajan kütüphanesi: SAP okuma, yapay zekâ, SAP içi ajanlar, bildirim. Ajan dış dünyaya yalnız bunun üzerinden ulaşır."""
 import itertools, json, sys
 
 _ids = itertools.count(1)
@@ -168,6 +177,13 @@ def record(key, status, message="", label=None, type="", plant="", info=None, no
     Aynı anahtarın sonraki kaydı öncekinin yerine geçer. info: ek alanlar (sözlük), note: ajanın notu."""
     _rpc("record", key=str(key), status=str(status), message=str(message or ""), label=label, type=str(type or ""),
          plant=str(plant or ""), info=info or {}, note=note)
+
+
+def notify(subject, body="", channel="teams", user=None, role=None):
+    """Bildirim gönderir: alıcının Fiori ziline düşer; channel="teams" ve monX'te Teams bağlantısı varsa Teams'e de gider.
+    Alıcı: user="KULLANICI" ya da role="PFCG_ROLU"; ikisi de yoksa ajan sahibi. Test koşusunda yalnız size [TEST] diye gelir."""
+    to = {"kind": "user", "user": str(user)} if user else {"kind": "role", "role": str(role)} if role else {"kind": "owner"}
+    return _rpc("notify", subject=str(subject), body=str(body or ""), channel=str(channel or "teams"), to=to)
 
 
 def log(*parts):

@@ -152,3 +152,13 @@ describe("code agent runner", () => {
     expect(diag[0].message).toMatch(/ZeroDivisionError/);
   }, 180000);
 });
+
+describe("monx.notify (26 Nov 2026)", () => {
+  it("is allowed without a permission, needs a subject and stops at ten per run", () => {
+    const settings = agentSettings({ files: [] } as any);
+    const spent = { tokens: 0, calls: 0 };
+    for (let i = 0; i < 10; i++) expect(() => guard(settings, "notify", { subject: "Konu" }, spent)).not.toThrow();
+    expect(() => guard(settings, "notify", { subject: "Konu" }, spent)).toThrow(/en fazla 10 bildirim/);
+    expect(() => guard(settings, "notify", { subject: " " }, { tokens: 0, calls: 0 })).toThrow(/konu boş/);
+  });
+});
