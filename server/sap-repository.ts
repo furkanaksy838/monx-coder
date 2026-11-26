@@ -135,6 +135,34 @@ export function takeBackThroughAdt(o: { type: string; action: string }): boolean
 }
 
 /** Errors of an ADT activation answer with the object and line they name (#start=line,col in their link). */
+/** One ATC finding: where (source address and line when SAP gives one) and what (check and message). */
+export interface AtcFinding {
+  priority: number;
+  checkTitle: string;
+  messageTitle: string;
+  uri: string;
+  line?: number;
+  column?: number;
+}
+/** The findings of an ATC worklist (atcworklist:worklist), most important first. */
+export function atcFindings(xml: string): AtcFinding[] {
+  const unescape = (v: string) => v.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return [...xml.matchAll(/<atcfinding:finding\b[^>]*>/g)]
+    .map((m) => {
+      const attr = (name: string) => unescape(m[0].match(new RegExp(`atcfinding:${name}="([^"]*)"`))?.[1] || "");
+      const location = attr("location");
+      const at = location.match(/#start=(\d+),(\d+)/);
+      return {
+        priority: Number(attr("priority")) || 3,
+        checkTitle: attr("checkTitle"),
+        messageTitle: attr("messageTitle"),
+        uri: location.replace(/#.*$/, ""),
+        ...(at ? { line: Number(at[1]), column: Number(at[2]) + 1 } : {}),
+      };
+    })
+    .sort((a, b) => a.priority - b.priority || (a.line ?? 0) - (b.line ?? 0))
+    .slice(0, 500);
+}
 export function activationMessages(xml: string): { text: string; uri: string; line?: number }[] {
   return [...xml.matchAll(/<msg\b([^>]*)>[\s\S]*?<shortText>[\s\S]*?<txt>([^<]*)<\/txt>/g)]
     .filter((m) => /\btype="[EA]"/.test(m[1]))
@@ -1340,6 +1368,34 @@ export function createSapRepository(env: Record<string, string | undefined>) {
         .map((m) => ({ key: unescape(m[1]), value: unescape(m[2]) })),
     };
   }
+  /**
+   * Eclipse's ATC run (Ctrl+Shift+F2) on an object's saved (active) version with the system's check variant:
+   * worklist -> run -> findings. Priority 1 is an error, 2 a warning, 3 a note.
+   */
+  async function atcCheck(input: { uri?: unknown }, signal: AbortSignal): Promise<AtcFinding[]> {
+    const object = sameSapTarget(String(input.uri || ""), new URL(env.SAP_ODATA_METADATA_URL!)).pathname.replace(/\/source\/main$/, "");
+    if (!/^\/sap\/bc\/adt\/(programs\/(programs|includes)|oo\/(classes|interfaces)|functions\/groups|ddic\/[a-z]+)\/[^/?#]+(\/fmodules\/[^/?#]+)?$/.test(object))
+      throw new Error("ATC yalnız SAP'deki bir nesne için çalışır.");
+    const { call, close } = adtSession(signal);
+    try {
+      await call("GET", "/sap/bc/adt/discovery", {}, { Accept: "application/atomsvc+xml" });
+      const customizing = await call("GET", "/sap/bc/adt/atc/customizing", {}, { Accept: "application/xml" });
+      const variant = customizing.text.match(/name="systemCheckVariant" value="([^"]*)"/)?.[1] || "DEFAULT";
+      const worklist = await call("POST", "/sap/bc/adt/atc/worklists", { checkVariant: variant }, { Accept: "text/plain" });
+      const id = worklist.text.trim();
+      if (worklist.status >= 300 || !/^[0-9A-F]{32}$/i.test(id))
+        throw new Error(adtMessage(worklist.text) || `ATC başlatılamadı (HTTP ${worklist.status}).`);
+      const run = await call("POST", "/sap/bc/adt/atc/runs", { worklistId: id }, { Accept: "application/xml", "Content-Type": "application/xml" },
+        `<?xml version="1.0" encoding="UTF-8"?><atc:run maximumVerdicts="500" xmlns:atc="http://www.sap.com/adt/atc"><objectSets xmlns:adtcore="http://www.sap.com/adt/core"><objectSet kind="inclusive"><adtcore:objectReferences><adtcore:objectReference adtcore:uri="${object}"/></adtcore:objectReferences></objectSet></objectSets></atc:run>`);
+      if (run.status >= 300) throw new Error(adtMessage(run.text) || `ATC çalışmadı (HTTP ${run.status}).`);
+      const result = await call("GET", `/sap/bc/adt/atc/worklists/${id}`, { includeExemptedFindings: "false" },
+        { Accept: "application/atc.worklist.v1+xml" });
+      if (result.status >= 300) throw new Error(adtMessage(result.text) || `ATC sonucu okunamadı (HTTP ${result.status}).`);
+      return atcFindings(result.text);
+    } finally {
+      close();
+    }
+  }
   /** Eclipse's Pretty Printer (Shift+F1): SAP formats the source with the user's own settings; nothing is saved. */
   async function prettyPrint(source: unknown, signal: AbortSignal): Promise<string> {
     if (typeof source !== "string" || !source.trim()) throw new Error("Biçimlenecek kaynak boş.");
@@ -1755,6 +1811,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     applyObjects,
     takeBack,
     prettyPrint,
+    atcCheck,
     codeCompletion,
     elementInfo,
     async search(query: string, type: string, signal: AbortSignal) {

@@ -338,3 +338,18 @@ describe("activationMessages", () => {
     expect(activationMessages(xml)).toEqual([{ text: 'Feld "X" unbekannt', uri: `${INCL}/source/main`, line: 12 }]);
   });
 });
+
+describe("atcFindings", () => {
+  it("reads findings with line, most important first", async () => {
+    const { atcFindings } = await import("./sap-repository.ts");
+    const xml = `<atcworklist:worklist><atcworklist:objects><atcobject:object><atcobject:findings>`
+      + `<atcfinding:finding adtcore:uri="/x/1" atcfinding:location="/sap/bc/adt/programs/programs/zp" atcfinding:priority="3" atcfinding:checkTitle="GUI" atcfinding:messageTitle="Menu bar not created"></atcfinding:finding>`
+      + `<atcfinding:finding adtcore:uri="/x/2" atcfinding:location="/sap/bc/adt/programs/programs/zp/source/main#start=489,0" atcfinding:priority="2" atcfinding:checkTitle="Extended Program Check (SLIN)" atcfinding:messageTitle="Undefined &quot;TITLE0100&quot;"></atcfinding:finding>`
+      + `</atcobject:findings></atcobject:object></atcworklist:objects></atcworklist:worklist>`;
+    expect(atcFindings(xml)).toEqual([
+      { priority: 2, checkTitle: "Extended Program Check (SLIN)", messageTitle: 'Undefined "TITLE0100"',
+        uri: "/sap/bc/adt/programs/programs/zp/source/main", line: 489, column: 1 },
+      { priority: 3, checkTitle: "GUI", messageTitle: "Menu bar not created", uri: "/sap/bc/adt/programs/programs/zp" },
+    ]);
+  });
+});

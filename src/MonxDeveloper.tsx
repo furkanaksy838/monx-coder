@@ -1883,6 +1883,43 @@ export function MonxDeveloper({
       },
     );
   }
+  /** Eclipse's ATC on the object's saved version in SAP; findings go to Sorunlar (source "ATC"), replacing older ones. */
+  function runAtc() {
+    if (!sapMeta?.uri || !services.atcCheck) return;
+    const objectUri = String(sapMeta.uri);
+    const own = new URL(objectUri, "http://x").pathname.replace(/\/source\/main$/, "");
+    const tabId = wsRef.current.id;
+    const path = source.path;
+    void run(
+      "ATC denetimi",
+      (signal) => services.atcCheck!(objectUri, signal),
+      (findings) => {
+        const rows: Diagnostic[] = findings.map((f) => {
+          const mine = f.uri === own || f.uri === `${own}/source/main`;
+          const objectName = decodeURIComponent(f.uri.replace(/\/source\/main$/, "").split("/").pop() || "").toUpperCase();
+          return {
+            severity: f.priority === 1 ? "error" : f.priority === 2 ? "warning" : "info",
+            message: `${f.messageTitle}${f.checkTitle ? ` (${f.checkTitle})` : ""}`,
+            path: mine ? path : `${objectName}.abap`,
+            line: f.line,
+            column: f.column,
+            source: "ATC",
+            workspaceId: mine ? tabId : undefined,
+            uri: f.uri,
+          };
+        });
+        setDiagnostics((old) => [...old.filter((d) => !(d.source === "ATC" && d.workspaceId === tabId)), ...rows]);
+        setBottomOpen(true);
+        setBottomTab("problems");
+        const count = (p: number) => findings.filter((f) => f.priority === p).length;
+        setInfoBand(
+          findings.length
+            ? `ATC: ${count(1)} hata, ${count(2)} uyarı, ${count(3)} not${dirty ? " (kaydedilmemiş değişiklikler denetlenmedi)" : ""}.`
+            : `ATC: bulgu yok${dirty ? " (kaydedilmemiş değişiklikler denetlenmedi)" : ""}.`,
+        );
+      },
+    );
+  }
   function discardChanges() {
     const back = savedSnapshot.current;
     if (!back || !dirty) return;
@@ -2734,6 +2771,16 @@ export function MonxDeveloper({
                     text="Pretty Print"
                     tooltip="SAP Pretty Printer (Shift+F1), SAP'deki kendi ayarlarınızla; kaydedilmez"
                     onClick={prettyPrint}
+                    disabled={!!busy}
+                  />
+                ) : null}
+                {sapMeta?.uri && !workcopyMeta && services.atcCheck ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="quality-issue"
+                    text="ATC"
+                    tooltip="ABAP Test Cockpit (Ctrl+Shift+F2): SAP'deki kayıtlı sürüm, sistemin denetim varyantıyla"
+                    onClick={runAtc}
                     disabled={!!busy}
                   />
                 ) : null}

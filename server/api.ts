@@ -1038,6 +1038,17 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if (route === "/sap/atc" && req.method === "POST") {
+        const started = Date.now();
+        try {
+          const findings = await repository.atcCheck(input, AbortSignal.timeout(170000));
+          console.log(`[monx] /sap/atc ok ${findings.length} bulgu ${Date.now() - started} ms`);
+          json(res, 200, { findings });
+        } catch (e: any) {
+          json(res, 502, { error: e?.message || "ATC çalışmadı." });
+        }
+        return;
+      }
       if (route === "/sap/prettyprint" && req.method === "POST") {
         try {
           json(res, 200, { source: await repository.prettyPrint(input?.source, AbortSignal.timeout(60000)) });

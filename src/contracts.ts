@@ -194,6 +194,9 @@ export interface DeveloperServices {
   /** Eclipse's element info (F2): what the name at the position is (ADT); null when SAP knows nothing there. */
   elementInfo?: (input: { sourceUri: string; source: string; line: number; column: number }, signal: AbortSignal) =>
     Promise<{ name: string; type: string; properties: { key: string; value: string }[] } | null>;
+  /** Eclipse's ATC run on an SAP object's saved version (system check variant); priority 1 error, 2 warning, 3 note. */
+  atcCheck?: (uri: string, signal: AbortSignal) =>
+    Promise<{ priority: number; checkTitle: string; messageTitle: string; uri: string; line?: number; column?: number }[]>;
   /** Eclipse's Pretty Printer through ADT, with the user's SAP settings; the formatted source, nothing saved. */
   prettyPrint?: (source: string, signal: AbortSignal) => Promise<string>;
   /** SE38's syntax check (Ctrl+F2) on unsaved source; SAP writes nothing. */
