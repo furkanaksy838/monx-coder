@@ -170,3 +170,47 @@ export async function ddicSource(type: "TABL" | "STRU", name: string, def: DdicD
   lines.push("", "}");
   return lines.join("\n");
 }
+
+/**
+ * An existing table's or structure's change through ADT: SAP's DDL source stays as it is (annotations, .INCLUDE /
+ * .APPEND lines, every field it has) and only the fields of monX's definition it does not have yet are added, in
+ * the form ddicSource writes them (a new key field after the last key). YCL_MONX_APPLY's check already refused a
+ * removed or retyped field; a new description replaces the label.
+ */
+export function mergeDdlSource(current: string, generated: string, description?: string): string {
+  const lines = current.replace(/\r\n/g, "\n").split("\n");
+  const fieldName = (line: string) => line.match(/^\s*(?:key\s+)?([a-z0-9_/]+)\s*:/i)?.[1]?.toLowerCase();
+  const open = lines.findIndex((l) => /^\s*define\s+(table|structure)\b.*\{\s*$/i.test(l));
+  const close = lines.map((l) => l.trim()).lastIndexOf("}");
+  if (open < 0 || close <= open) throw new Error("SAP'deki tablo kaynağı okunamadı (define … { … } yok).");
+  const have = new Set(lines.slice(open + 1, close).map(fieldName).filter(Boolean));
+  // the definition's fields as ddicSource writes them: each with the annotation lines above it
+  const blocks: { name: string; key: boolean; lines: string[] }[] = [];
+  let pending: string[] = [];
+  const gen = generated.split("\n");
+  const genOpen = gen.findIndex((l) => /^\s*define\s/i.test(l));
+  for (const line of gen.slice(genOpen + 1)) {
+    if (/^\s*@/.test(line)) pending.push(line);
+    else if (fieldName(line)) {
+      blocks.push({ name: fieldName(line)!, key: /^\s*key\s/i.test(line), lines: [...pending, line] });
+      pending = [];
+    }
+  }
+  const added = blocks.filter((b) => !have.has(b.name));
+  if (!added.length && description === undefined) return lines.join("\n");
+  const body = lines.slice(open + 1, close);
+  const lastKey = body.map((l) => /^\s*key\s/i.test(l)).lastIndexOf(true);
+  const keys = added.filter((b) => b.key).flatMap((b) => b.lines);
+  const rest = added.filter((b) => !b.key).flatMap((b) => b.lines);
+  // the rest after the last non-empty line (an include stays where it is)
+  let end = body.length;
+  while (end > 0 && !body[end - 1].trim()) end--;
+  const merged = [...body.slice(0, lastKey + 1), ...keys, ...body.slice(lastKey + 1, end), ...rest, ...body.slice(end)];
+  let head = lines.slice(0, open + 1);
+  if (description !== undefined && description.trim()) {
+    const label = `@EndUserText.label : '${description.trim().slice(0, 60).replace(/'/g, "''")}'`;
+    head = head.some((l) => /^\s*@EndUserText\.label\s*:/.test(l))
+      ? head.map((l) => (/^\s*@EndUserText\.label\s*:/.test(l) ? label : l)) : [label, ...head];
+  }
+  return [...head, ...merged, ...lines.slice(close)].join("\n");
+}

@@ -114,6 +114,32 @@ export function adtTarget(o: AdtApplyObject): { uri: string; collection: string;
   }[o.type as "PROG" | "INCL" | "CLAS"];
   return { uri: `${kind.collection}/${name}`, ...kind, source: o.source.replace(/\r\n/g, "\n") };
 }
+/**
+ * An existing function module's change through ADT. ADT keeps the interface in the FUNCTION statement; a source in
+ * SE37's form ("FUNCTION name." and the interface as *" comments, which SAP regenerates) gets SAP's current FUNCTION
+ * statement with the new body, so the parameters stay (YCL_MONX_DEV's include write kept them the same way). A source
+ * that already has its interface in the FUNCTION statement is written as it is.
+ */
+export function functionKeepingInterface(current: string, incoming: string): string {
+  const statement = (lines: string[]) => {
+    const start = lines.findIndex((l) => /^\s*function\s+/i.test(l));
+    if (start < 0) return null;
+    let end = start;
+    while (end < lines.length && !/\.\s*(".*)?$/.test(lines[end].replace(/'[^']*'/g, "''"))) end++;
+    return { start, end: Math.min(end, lines.length - 1) };
+  };
+  const mine = incoming.replace(/\r\n/g, "\n").split("\n");
+  const own = statement(mine);
+  if (!own) throw new Error("Fonksiyon modülü kaynağında FUNCTION satırı yok.");
+  const header = mine.slice(own.start, own.end + 1).join(" ");
+  if (/\b(IMPORTING|EXPORTING|CHANGING|TABLES|EXCEPTIONS|RAISING)\b/i.test(header)) return mine.join("\n");
+  const sap = current.replace(/\r\n/g, "\n").split("\n");
+  const theirs = statement(sap);
+  if (!theirs) throw new Error("SAP'deki fonksiyon modülü kaynağı okunamadı.");
+  let body = own.end + 1;
+  while (body < mine.length && /^\*"/.test(mine[body])) body++;
+  return [...sap.slice(0, theirs.end + 1), ...mine.slice(body)].join("\n");
+}
 /** A take-back through ADT: what an apply created is deleted, what it changed gets its source / definition back. */
 export interface AdtTakeBackObject {
   seq: number;
@@ -252,7 +278,7 @@ export function activationErrors(xml: string): string[] {
     (m) => m[2].replace(/&quot;/g, '"').replace(/&amp;/g, "&").trim(),
   );
 }
-import { DDIC_ADT, ddicCreateXml, ddicSource, mergeDdicDocument, type DdicDefinition, type DdicType } from "./adt-ddic.ts";
+import { DDIC_ADT, ddicCreateXml, ddicSource, mergeDdicDocument, mergeDdlSource, type DdicDefinition, type DdicType } from "./adt-ddic.ts";
 import { createODataClient } from "./odata-client.ts";
 
 const parser = new XMLParser({
@@ -1747,7 +1773,19 @@ export function createSapRepository(env: Record<string, string | undefined>) {
         const corr: Record<string, string> = o.request ? { corrNr: o.request } : {};
         let newGroup = false;
         try {
-          const target = adtTarget(o);
+          // an existing function module: found in its group, its interface kept from SAP's source
+          const target = o.type === "FUNC" && o.kind !== "N" ? await (async () => {
+            const hit = await call("GET", "/sap/bc/adt/repository/informationsystem/search",
+              { operation: "quickSearch", query: o.name.toUpperCase(), maxResults: "20", objectType: "FUGR/FF" }, { Accept: "application/xml" });
+            const fm = [...hit.text.matchAll(/<adtcore:objectReference\b[^>]*>/g)].map((m) => m[0])
+              .find((r) => r.match(/adtcore:name="([^"]*)"/)?.[1]?.toUpperCase() === o.name.toUpperCase());
+            const fmUri = fm?.match(/adtcore:uri="([^"]*)"/)?.[1] || "";
+            if (!/^\/sap\/bc\/adt\/functions\/groups\/[^/]+\/fmodules\/[^/]+$/.test(fmUri)) throw new Error(`${o.name} fonksiyon modülü SAP'de bulunamadı.`);
+            const current = await call("GET", `${fmUri}/source/main`, {}, { Accept: "text/plain" });
+            if (current.status !== 200) throw new Error(adtMessage(current.text) || `${o.name} okunamadı (HTTP ${current.status}).`);
+            return { uri: fmUri, collection: "", contentType: "", xml: "",
+              source: functionKeepingInterface(current.text, o.source) } as ReturnType<typeof adtTarget>;
+          })() : adtTarget(o);
           const uri = target.uri;
           if (target.group) {
             // a new function module's group: created with it when it does not exist yet (SE37 does the same)
@@ -1780,6 +1818,12 @@ export function createSapRepository(env: Record<string, string | undefined>) {
                   { Accept: "application/vnd.sap.adt.dataelements.v2+xml" });
                 return r.text.match(/<dtel:dataType>([^<]*)<\/dtel:dataType>/)?.[1] || "";
               });
+              if (o.kind !== "N") {
+                // an existing one: SAP's DDL kept (includes, appends, annotations), the new fields added
+                const current = await call("GET", path, {}, { Accept: "text/plain" });
+                if (current.status !== 200) throw new Error(adtMessage(current.text) || `${o.name} okunamadı (HTTP ${current.status}).`);
+                body = mergeDdlSource(current.text, body, def.description);
+              }
             } else {
               // SAP's document (of the object just created, or the existing one) with monX's definition merged in
               path = uri;
