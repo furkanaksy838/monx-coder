@@ -1,7 +1,10 @@
 import { injectable } from "@theia/core/shared/inversify";
 import { Emitter } from "@theia/core";
 import { applyProposal, parseWorkspace } from "../../../../../src/domain";
+import { WORKCOPY_FILE } from "../../../../../src/workcopy";
 import type {
+  ApplyResult,
+  ChatCardCommand,
   CodeProposal,
   DevPlan,
   DevWorkcopy,
@@ -31,6 +34,33 @@ export class MonxPlanContent {
   }
 }
 
+/** A change to write to SAP, as a card in the chat answer (26 Nov 2026): a working copy (Uygula's objects) or a
+ *  monX brain program / change draft (Kaydet's approval). Its answer stays on the object, so a re-render shows it. */
+export type MonxChange =
+  | { kind: "workcopy"; copy: DevWorkcopy }
+  | { kind: "draft"; proposalId: string; approval: SapApproval; source: string; before?: string; type: string; ddic: boolean };
+export class MonxChangeContent {
+  readonly kind = "monx-change";
+  state: "open" | "applied" | "partial" | "rejected" | "revise" = "open";
+  /** "MBPK900728 · aktif" of a write, or why it was closed. */
+  result = "";
+  applyResult?: ApplyResult;
+  constructor(readonly change: MonxChange) {}
+  asString(): string | undefined {
+    return undefined;
+  }
+}
+/** The line at the top of an answer while the brain works: "Düşünüyor · 0:12", "Hâlâ hazırlanıyor · 1:05". */
+export class MonxProgressContent {
+  readonly kind = "monx-progress";
+  phase: "thinking" | "waiting" | "done" = "thinking";
+  readonly startedAt = Date.now();
+  doneAt = 0;
+  asString(): string | undefined {
+    return undefined;
+  }
+}
+
 @injectable()
 export class MonxCodeContext {
   /** Attached files by name until the message is sent: base64 content. */
@@ -40,6 +70,14 @@ export class MonxCodeContext {
   active: { path: string; line: number; selection: string } | undefined;
   /** The errors in the Sorunlar list of the open tab; sent with every chat message. */
   problems: { path?: string; line?: number; message: string }[] = [];
+  /** The working copy tabs as the editor last reported them (id → workspace): a card writes what the tab shows. */
+  readonly workcopies = new Map<string, Workspace>();
+  private readonly cardCommands = new Emitter<ChatCardCommand>();
+  readonly onCardCommand = this.cardCommands.event;
+  /** A button of a chat card for the editor (Diff Göster, Kod, a write the card did). */
+  cardCommand(command: Omit<ChatCardCommand, "at">): void {
+    this.cardCommands.fire({ ...command, at: Date.now() });
+  }
   /** What the model was last shown; proposals are diffed against it. */
   promptSnapshot: Workspace | undefined;
   /** Theia chat session id → monX brain conversation id, so a reopened chat continues there. */
@@ -56,15 +94,17 @@ export class MonxCodeContext {
   readonly onRegistration = this.registrations.event;
   private readonly plans = new Emitter<DevPlan>();
   readonly onPlan = this.plans.event;
-  private readonly workcopies = new Emitter<DevWorkcopy>();
-  readonly onWorkcopy = this.workcopies.event;
+  private readonly workcopyEvents = new Emitter<DevWorkcopy>();
+  readonly onWorkcopy = this.workcopyEvents.event;
   /** The chat's object plan: the plan card opens; nothing is in SAP. */
   proposeDevPlan(plan: Omit<DevPlan, "id">): void {
     this.plans.fire({ ...plan, id: crypto.randomUUID() });
   }
   /** The chat's working copy of an approved plan: opens as a tab; SAP is written only by Uygula. */
-  proposeWorkcopy(copy: Omit<DevWorkcopy, "id">): void {
-    this.workcopies.fire({ ...copy, id: crypto.randomUUID() });
+  proposeWorkcopy(copy: Omit<DevWorkcopy, "id">): DevWorkcopy {
+    const full = { ...copy, id: crypto.randomUUID() };
+    this.workcopyEvents.fire(full);
+    return full;
   }
   /** An SAP içi ajan registration from the chat: the SAP içi ajanlar form opens filled in; nothing is saved here. */
   proposeRegistration(registration: Omit<SapActionRegistration, "key">): void {
@@ -96,15 +136,18 @@ export class MonxCodeContext {
   }
   setWorkspace(workspace: Workspace): void {
     this.workspace = parseWorkspace(structuredClone(workspace));
+    if (this.workspace.files.some((f) => f.path === WORKCOPY_FILE)) this.workcopies.set(this.workspace.id, this.workspace);
   }
-  propose(proposal: CodeProposal): void {
+  propose(proposal: CodeProposal): string {
     const target = proposal.workspace ?? this.workspace;
     if (!target) throw new Error("Önce bir çalışma alanı açın.");
     applyProposal(target, proposal); // Validate paths, full before content and limits; never apply here.
     this.proposals.fire(structuredClone(proposal));
+    return proposal.id;
   }
-  /** A monX brain draft is shown as a diff; the approval travels with it to Kaydet. */
-  proposeSapDraft(draft: SapApproval & { source: string; before?: string }): void {
+  /** A monX brain draft is shown as a diff; the approval travels with it to Kaydet (or the chat card's Onayla).
+   *  Returns what the card needs: the proposal's id, the object type and whether it is a dictionary definition. */
+  proposeSapDraft(draft: SapApproval & { source: string; before?: string }): { proposalId: string; type: string; ddic: boolean } {
     const name = draft.name.toUpperCase();
     const safe = name.replace(/[^A-Z0-9_]/g, "_");
     // Programs and classes are ABAP source; DDIC drafts (data element, table, …) are a JSON definition.
@@ -141,7 +184,7 @@ export class MonxCodeContext {
           ],
         });
     const { source, before: sapBefore, ...approval } = draft;
-    this.propose({
+    const proposalId = this.propose({
       id: crypto.randomUUID(),
       summary: `monX beyin önerisi: ${draft.name}${draft.package ? ` · ${draft.package}` : ""}`,
       workspace,
@@ -155,6 +198,7 @@ export class MonxCodeContext {
         },
       ],
     });
+    return { proposalId, type, ddic };
   }
 }
 

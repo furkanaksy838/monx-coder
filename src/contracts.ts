@@ -375,6 +375,8 @@ export interface DeveloperProps {
   incomingPlan?: DevPlan;
   /** The chat's working copy of an approved plan: opens as a tab with Uygula. */
   incomingWorkcopy?: DevWorkcopy;
+  /** A button of a chat card (Diff Göster, Kod, a write done from the card): the editor follows it. */
+  incomingCardCommand?: ChatCardCommand;
   /** An SAP içi ajan the chat prepared and that needs approval: shown as a card, run on Onayla. */
   incomingAction?: SapActionCard;
   /** An SAP içi ajan registration the chat proposed: the SAP içi ajanlar form opens filled in; the developer saves. */
@@ -413,6 +415,26 @@ export interface DevPlan {
     depends_on: string[];
     existing: boolean;
   }[];
+}
+/**
+ * What a chat card asks of the editor (26 Nov 2026): show a working copy's code or its diff against SAP, take over
+ * the result of a write the card did (Sorunlar, "existing" from now on), or follow a draft the card wrote to SAP.
+ */
+export interface ChatCardCommand {
+  /** Event time: the same command again is a new click. */
+  at: number;
+  action: "show" | "diff" | "applied" | "draft-diff" | "draft-written";
+  /** The working copy tab (its id is the working copy's id). */
+  workspaceId?: string;
+  /** The working copy itself: a closed tab opens again from it. */
+  workcopy?: DevWorkcopy;
+  result?: ApplyResult;
+  /** A draft card: the proposal shown in Değişiklikler, and the object's name. */
+  proposalId?: string;
+  name?: string;
+  approval?: SapApproval;
+  /** draft-written: the request it went to ("" local). */
+  request?: string;
 }
 /** The code of an approved plan (chat: sap_dev_workcopy): a working copy; SAP is written only by Uygula. */
 export interface DevWorkcopy {

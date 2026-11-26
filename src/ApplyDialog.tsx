@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Bar } from "@ui5/webcomponents-react/Bar";
 import { BusyIndicator } from "@ui5/webcomponents-react/BusyIndicator";
 import { Button } from "@ui5/webcomponents-react/Button";
@@ -9,28 +8,18 @@ import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import { Tag } from "@ui5/webcomponents-react/Tag";
 import { Text } from "@ui5/webcomponents-react/Text";
 import { Title } from "@ui5/webcomponents-react/Title";
-import type { ApplyObject, ApplyResult, DeveloperServices, TransportOptions } from "./contracts";
-import { orderRequests, rememberRequest, requestLabel } from "./requests";
+import type { ApplyObject, ApplyResult, DeveloperServices } from "./contracts";
+import { requestLabel } from "./requests";
+import { NEW_REQUEST as NEW, useApply } from "./apply-flow";
+export { applyHash, rollbackHash } from "./apply-flow";
 
-const NEW = "__new__";
 const value = (e: unknown) => ((e as { target: { value?: string } }).target.value || "");
-
-async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-/** The approval hash of an apply: the brain (MinraTools.apply_hash) and YCL_MONX_APPLY compute the same. */
-export async function applyHash(request: string, objects: ApplyObject[], inactive = false): Promise<string> {
-  let text = `${inactive ? "monx-apply-v1-inactive" : "monx-apply-v1"}\n${request}\n`;
-  for (const o of objects) text += `${o.type}\t${o.name}\t${o.package}\t${o.title}\t${o.kind}\t${await sha256(o.source)}\n`;
-  return sha256(text);
-}
-export const rollbackHash = (applyId: string) => sha256(`monx-rollback-v1\n${applyId}`);
 
 /**
  * "Uygula" (hand-over "Uygula kartı"): the objects of the working copy, the request SAP allows for them, and the
  * write. SAP checks everything first and writes nothing on a single error; the answer is shown per object. A
- * partial write can be taken back ("Uygulamayı geri al") or fixed and applied again.
+ * partial write can be taken back ("Uygulamayı geri al") or fixed and applied again. The logic is useApply's,
+ * shared with the chat's change card (26 Nov 2026).
  */
 export function ApplyDialog({
   objects,
@@ -50,91 +39,11 @@ export function ApplyDialog({
   onIssues?: (result: ApplyResult) => void;
   onClose: () => void;
 }) {
-  const [options, setOptions] = useState<TransportOptions | null>(null);
-  const [request, setRequest] = useState("");
-  const [newText, setNewText] = useState(summary.slice(0, 60));
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-  const [result, setResult] = useState<ApplyResult | null>(null);
-  const [rolledBack, setRolledBack] = useState<string>("");
-  // "Aktive et" (hand-over: default on). Off: the objects are written as their inactive version, as SE38's Save;
-  // function modules are always activated (their source goes straight into the group)
-  const [activate, setActivate] = useState(true);
-  const hasFunction = objects.some((o) => o.type === "FUNC");
-  const local = objects.every((o) => o.package.startsWith("$"));
-
-  useEffect(() => {
-    if (local || !services.transportOptions) return;
-    const controller = new AbortController();
-    setBusy("SAP request ve kilitleri kontrol ediyor");
-    services
-      .transportOptions(
-        {
-          objects: objects.map((o) => ({ type: o.type, name: o.name, new: o.kind === "N" })),
-          package: objects.find((o) => o.kind === "N")?.package || objects[0].package,
-        },
-        controller.signal,
-      )
-      .then((answer) => {
-        const ordered = { ...answer, requests: orderRequests(answer.requests) };
-        setOptions(ordered);
-        if (ordered.requests.length) setRequest(ordered.requests[0].request);
-      })
-      .catch((e) => !controller.signal.aborted && setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => !controller.signal.aborted && setBusy(""));
-    return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const blocked = (options?.objects || []).filter((o) => o.state === "C" || o.state === "F");
-  const lockedOnly = !!options && options.objects.every((o) => o.state === "B" || o.state === "H");
-  const needsRequest = !local && !lockedOnly;
-  const ready =
-    !busy && !result?.applied && !blocked.length &&
-    (!needsRequest || (request === NEW ? !!newText.trim() : !!options?.requests.some((r) => r.request === request)));
-
-  async function apply() {
-    setError("");
-    setBusy("SAP önce her nesneyi kontrol ediyor, sonra yazıyor");
-    try {
-      const chosen = !needsRequest ? "" : request === NEW ? `NEW:${newText.trim()}` : request;
-      const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-      const answer = await services.applyWorkcopy!(
-        { apply_id: id, request: chosen, objects, sha256: await applyHash(chosen, objects, !activate), activate },
-        AbortSignal.timeout(180000),
-      );
-      setResult(answer);
-      onIssues?.(answer);
-      if (answer.applied && answer.request) rememberRequest(answer.request);
-      if (answer.applied) onApplied(answer);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy("");
-    }
-  }
-  async function rollback() {
-    if (!result?.apply_id || !window.confirm("Bu uygulamada yaratılan nesneler SAP'den silinsin, değişenler eski haline dönsün mü?"))
-      return;
-    setBusy("Uygulama geri alınıyor");
-    setError("");
-    try {
-      const answer = await services.rollbackApply!(
-        { apply_id: result.apply_id, sha256: await rollbackHash(result.apply_id) },
-        AbortSignal.timeout(180000),
-      );
-      const failed = answer.objects.filter((o) => !o.ok);
-      setRolledBack(
-        failed.length
-          ? `Geri alınamayanlar: ${failed.map((o) => `${o.name} (${o.message})`).join(", ")}`
-          : `Geri alındı: ${answer.objects.map((o) => `${o.name} ${o.action === "CREATED" ? "silindi" : "eski haline döndü"}`).join(", ")}.`,
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy("");
-    }
-  }
+  const a = useApply({ objects, services, summary, onApplied, onIssues });
+  const { busy, error, result, rolledBack, activate, setActivate, hasFunction, local, ready } = a;
+  const { options, request, setRequest, newText, setNewText, blocked, needsRequest } = a.choice;
+  const apply = () => a.apply();
+  const rollback = () => a.rollback();
 
   const done = result?.applied && result.status === "DONE";
   const partial = result?.applied && result.status === "PARTIAL";

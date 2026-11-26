@@ -6,12 +6,15 @@ import type { ChatResponseContent } from "@theia/ai-chat";
 import { ChatService } from "@theia/ai-chat";
 import { ThemeProvider } from "@ui5/webcomponents-react/ThemeProvider";
 import { MonxSap } from "monx-sap/lib/common/protocol";
-import type { MonxPlanContent } from "monx-ai/lib/browser/bridge";
+import { MonxCodeContext } from "monx-ai/lib/browser/bridge";
+import type { MonxChangeContent, MonxPlanContent } from "monx-ai/lib/browser/bridge";
 import { createHttpServices } from "../../../../src/http-services";
 import type { DeveloperServices } from "../../../../src/contracts";
 import { PlanCard } from "../../../../src/PlanCard";
 import { planApprovalText } from "../../../../src/PlanDialog";
 import { rememberPackage } from "../../../../src/PackagePicker";
+import { DraftCard, WorkcopyCard, type ChangeState } from "../../../../src/ChangeCard";
+import { workcopyFromWorkspace } from "../../../../src/workcopy";
 
 /** "Bu görev için hatırla": the package of a chat session, until the browser tab closes. */
 const rememberedKey = (sessionId: string) => `monx.planPackage.${sessionId}`;
@@ -31,6 +34,23 @@ function remember(sessionId: string, pkg: string | null) {
   }
 }
 
+/** The request a change card wrote to last in a chat session: the next card of that chat preselects it. */
+const requestKey = (sessionId: string) => `monx.cardRequest.${sessionId}`;
+function sessionRequest(sessionId: string): string {
+  try {
+    return sessionStorage.getItem(requestKey(sessionId)) || "";
+  } catch {
+    return "";
+  }
+}
+function keepSessionRequest(sessionId: string, request: string) {
+  try {
+    if (request) sessionStorage.setItem(requestKey(sessionId), request);
+  } catch {
+    /* storage off */
+  }
+}
+
 /**
  * The monX chat cards (26 Nov 2026): the object plan renders as a card in the chat answer instead of a window over
  * the editor. Onayla, Reddet and Revize answer in the same conversation; the card then shrinks to one line.
@@ -39,13 +59,20 @@ function remember(sessionId: string, pkg: string | null) {
 export class MonxChatCardRenderer implements ChatResponsePartRenderer<ChatResponseContent> {
   @inject(ChatService) protected readonly chat!: ChatService;
   @inject(MonxSap) protected readonly sap!: MonxSap;
+  @inject(MonxCodeContext) protected readonly context!: MonxCodeContext;
   private services?: DeveloperServices;
 
   canHandle(content: ChatResponseContent): number {
-    return content.kind === "monx-plan" ? 100 : -1;
+    return content.kind === "monx-plan" || content.kind === "monx-change" ? 100 : -1;
   }
 
   render(content: ChatResponseContent, node: ResponseNode): React.ReactNode {
+    const send = (text: string) => void this.chat.sendRequest(node.sessionId, { text });
+    if (content.kind === "monx-change")
+      return (
+        <ChangeCardHost card={content as unknown as MonxChangeContent} services={this.developerServices()}
+          context={this.context} sessionId={node.sessionId} send={send} />
+      );
     const card = content as unknown as MonxPlanContent;
     return (
       <ThemeProvider>
@@ -102,6 +129,69 @@ function PlanCardHost({ card, services, sessionId, send }: {
         close("rejected", "Revize istendi");
         send(`Planı düzelt: ${text}`);
       }}
+    />
+  );
+}
+
+/** A working copy or a draft as a card; its answer stays on the content object (a re-render shows it closed). */
+function ChangeCardHost({ card, services, context, sessionId, send }: {
+  card: MonxChangeContent;
+  services: DeveloperServices;
+  context: MonxCodeContext;
+  sessionId: string;
+  send: (text: string) => void;
+}) {
+  const [state, setState] = useState<ChangeState>(card.state);
+  const update = (next: ChangeState, result: string) => {
+    card.state = next;
+    card.result = result;
+    setState(next);
+  };
+  const change = card.change;
+  if (change.kind === "workcopy") {
+    const id = change.copy.id;
+    return (
+      <WorkcopyCard
+        copy={change.copy}
+        live={() => workcopyFromWorkspace(context.workcopies.get(id)) || change.copy}
+        services={services}
+        state={state}
+        result={card.result}
+        applyResult={card.applyResult}
+        initialRequest={sessionRequest(sessionId)}
+        onState={(next, result, applyResult) => {
+          if (applyResult) card.applyResult = applyResult;
+          update(next, result);
+        }}
+        onApplied={(result) => {
+          if (result.applied && result.request) keepSessionRequest(sessionId, result.request);
+          context.cardCommand({ action: "applied", workspaceId: id, workcopy: change.copy, result });
+        }}
+        send={send}
+        onDiff={() => context.cardCommand({ action: "diff", workspaceId: id, workcopy: change.copy })}
+        onShow={() => context.cardCommand({ action: "show", workspaceId: id, workcopy: change.copy })}
+      />
+    );
+  }
+  return (
+    <DraftCard
+      approval={change.approval}
+      source={change.source}
+      type={change.type}
+      ddic={change.ddic}
+      services={services}
+      state={state}
+      result={card.result}
+      initialRequest={sessionRequest(sessionId)}
+      onState={update}
+      onWritten={(request) => {
+        keepSessionRequest(sessionId, request);
+        context.cardCommand({ action: "draft-written", proposalId: change.proposalId, name: change.approval.name,
+          approval: change.approval, request });
+      }}
+      send={send}
+      onDiff={() => context.cardCommand({ action: "draft-diff", proposalId: change.proposalId, name: change.approval.name })}
+      onShow={() => context.cardCommand({ action: "show", proposalId: change.proposalId, name: change.approval.name })}
     />
   );
 }

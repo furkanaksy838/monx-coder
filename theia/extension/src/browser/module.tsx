@@ -120,6 +120,11 @@ function Workbench({
     const listener = context.onWorkcopy(setWorkcopy);
     return () => listener.dispose();
   }, [context]);
+  const [cardCommand, setCardCommand] = useState<import("../../../../src/contracts").ChatCardCommand>();
+  useEffect(() => {
+    const listener = context.onCardCommand(setCardCommand);
+    return () => listener.dispose();
+  }, [context]);
   const [action, setAction] =
     useState<import("../../../../src/contracts").SapActionCard>();
   useEffect(() => {
@@ -193,6 +198,7 @@ function Workbench({
         incomingDeletion={deletion}
         incomingPlan={plan}
         incomingWorkcopy={workcopy}
+        incomingCardCommand={cardCommand}
         incomingAction={action}
         incomingRegistration={registration}
         onAskAssistant={(text) => {

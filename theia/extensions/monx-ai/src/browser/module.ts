@@ -14,7 +14,7 @@ import {
 } from "@theia/ai-chat";
 import type { MutableChatRequestModel } from "@theia/ai-chat";
 import {DefaultChatAgentId,FallbackChatAgentId} from '@theia/ai-chat';
-import { MONX_FILE_VARIABLE, MonxCodeContext, MonxPlanContent } from "monx-ai/lib/browser/bridge";
+import { MONX_FILE_VARIABLE, MonxChangeContent, MonxCodeContext, MonxPlanContent } from "monx-ai/lib/browser/bridge";
 import type { Workspace } from "../../../../../src/contracts";
 
 /** Attached files show as chips in the chat input; their content stays in MonxCodeContext.files. */
@@ -169,7 +169,7 @@ class MinraAgent implements ChatAgent {
       }
       const tools = [...counted].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label));
       let note = "";
-      const cards: MonxPlanContent[] = [];
+      const cards: (MonxPlanContent | MonxChangeContent)[] = [];
       for (const draft of Array.isArray(body.proposals) ? body.proposals : []) {
         if (draft?.kind === "workspace_files" && Array.isArray(draft.files)) {
           // files of the open workspace: a diff to review and apply; nothing is published or written to SAP
@@ -212,14 +212,15 @@ class MinraAgent implements ChatAgent {
           continue;
         }
         if (draft?.kind === "dev_workcopy" && Array.isArray(draft.objects)) {
-          this.context.proposeWorkcopy({
+          // 26 Nov 2026: the change card in this answer writes it (Onayla); the tab still opens for manual edits
+          const copy = this.context.proposeWorkcopy({
             summary: String(draft.summary || ""), package: String(draft.package || ""),
             objects: draft.objects.map((o: any) => ({
               type: String(o.type), name: String(o.name), title: String(o.title || ""), existing: !!o.existing,
               source: String(o.source || ""), content: String(o.content || "abap"), base: String(o.base || ""),
             })),
           });
-          note += "\n\n> **Çalışma kopyası** sekmede açıldı. İnceleyin, gerekirse düzenleyin; SAP'ye **Uygula** yazar.";
+          cards.push(new MonxChangeContent({ kind: "workcopy", copy }));
           continue;
         }
         if (draft?.kind === "sap_action" && draft.card) {

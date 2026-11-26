@@ -3,7 +3,8 @@ import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
 import { scopedKey } from "./user-scope";
-import type { ApplyObject, ApplyResult, DevPlan, SapNavigationTarget, TransportInfo, TransportOptions } from "./contracts";
+import type { ApplyObject, ApplyResult, ChatCardCommand, DevPlan, SapNavigationTarget, TransportInfo, TransportOptions } from "./contracts";
+import { workcopyWorkspace } from "./workcopy";
 import { TransportDialog } from "./TransportDialog";
 import { NewProgramDialog } from "./NewProgramDialog";
 import { PlanDialog } from "./PlanDialog";
@@ -112,6 +113,7 @@ export function MonxDeveloper({
   incomingDeletion,
   incomingPlan,
   incomingWorkcopy,
+  incomingCardCommand,
   incomingAction,
   incomingRegistration,
   onAskAssistant,
@@ -749,34 +751,113 @@ export function MonxDeveloper({
   /** The working copy of an approved plan opens as its own tab; monx-workcopy.json keeps what Uygula needs. */
   useEffect(() => {
     if (!incomingWorkcopy) return;
-    const meta = {
-      summary: incomingWorkcopy.summary,
-      package: incomingWorkcopy.package,
-      objects: incomingWorkcopy.objects.map((o) => ({
-        type: o.type, name: o.name, title: o.title, existing: o.existing, base: o.base || "",
-        content: o.content === "json" ? "json" : "abap",
-        path: `${o.name.replace(/[^A-Za-z0-9_]/g, "_")}.${o.content === "json" ? "json" : "abap"}`,
-      })),
-    };
-    const next = parseWorkspace({
-      schemaVersion: 1,
-      id: crypto.randomUUID(),
-      name: `Çalışma kopyası: ${incomingWorkcopy.summary}`.slice(0, 80),
-      mode: "sap",
-      files: [
-        ...incomingWorkcopy.objects.map((o, i) => ({
-          path: meta.objects[i].path,
-          content: o.source,
-          language: (o.content === "json" ? "json" : "abap") as "json" | "abap",
-        })),
-        { path: WORKCOPY_FILE, content: JSON.stringify(meta, null, 2), language: "json" as const },
-      ],
-    });
+    // the tab's id is the working copy's id: the chat's change card finds it (Kod, Diff Göster, its write)
+    const next = workcopyWorkspace(incomingWorkcopy);
     autoCheck.current = true;
-    replaceWorkspace(next, meta.objects[0]?.path);
-    log(`Çalışma kopyası açıldı: ${incomingWorkcopy.objects.length} nesne. SAP'ye yalnız Uygula yazar.`, "success");
+    replaceWorkspace(next, next.files[0]?.path);
+    log(`Çalışma kopyası açıldı: ${incomingWorkcopy.objects.length} nesne. SAP'ye sohbetteki kartın Onayla'sı ya da Uygula yazar.`, "success");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incomingWorkcopy]);
+  /** The working copy against SAP's active version (a chat card's Diff Göster); read-only. */
+  const [wcDiff, setWcDiff] = useState<{
+    wsId: string;
+    pick: string;
+    items: { path: string; name: string; original: string; modified: string; language: "abap" | "json" }[];
+  } | null>(null);
+  async function showWorkcopyDiff() {
+    const cur = wsRef.current;
+    const meta = workcopyMeta;
+    if (!meta) return setView("code");
+    log("Diff: SAP'deki sürüm okunuyor…");
+    const items = await Promise.all(
+      meta.objects.map(async (o) => {
+        const language = o.path.endsWith(".json") ? ("json" as const) : ("abap" as const);
+        const modified = cur.files.find((f) => f.path === o.path)?.content || "";
+        let original = "";
+        if (o.existing && services.openSapObject) {
+          try {
+            const hit = await findExact(o.name, "");
+            if (hit) {
+              const opened = await services.openSapObject(hit.uri, AbortSignal.timeout(30000));
+              original = opened.files.find((f) => f.path !== "sap-object.json" && f.language === language)?.content || "";
+            }
+          } catch (e) {
+            log(`${o.name}: SAP'deki sürüm okunamadı (${errorText(e)}).`, "error");
+          }
+        }
+        return { path: o.path, name: o.name, original, modified, language };
+      }),
+    );
+    setWcDiff({ wsId: cur.id, pick: items.find((i) => i.original)?.path || items[0]?.path || "", items });
+    setView("diff");
+  }
+  /** A chat card's button (26 Nov 2026): show a working copy or its diff, take over a write the card did. */
+  const pendingCard = useRef<ChatCardCommand | null>(null);
+  function runCardCommand(c: ChatCardCommand) {
+    if (c.action === "applied" && c.result) {
+      applyIssues(c.result);
+      if (c.result.applied) afterApply(c.result);
+    } else if (c.action === "diff") void showWorkcopyDiff();
+    else setView("code");
+  }
+  /** A draft card: Diff Göster opens it in Değişiklikler; after its Onayla the tab holds what SAP has now. */
+  function draftCommand(c: ChatCardCommand) {
+    const current = proposal?.id === c.proposalId ? proposal : null;
+    if (c.action === "draft-diff") {
+      if (current) return setView("diff");
+      if (queuedProposals.current.some((p) => p.id === c.proposalId))
+        return setNotice("Bu taslak sırada: önce Değişiklikler'deki açık öneriyi uygulayın ya da reddedin.");
+      return runShow({ ...c, action: "show" });
+    }
+    // draft-written: the card wrote the draft with its own approval
+    queuedProposals.current = queuedProposals.current.filter((p) => p.id !== c.proposalId);
+    setApprovals((rows) => Object.fromEntries(Object.entries(rows).filter(([, a]) => a.token !== c.approval?.token)));
+    log(`SAP: ${c.name} sohbetteki karttan yazıldı${c.request ? ` · ${c.request}` : " · yerel"}.`, "success");
+    if (!current) return;
+    try {
+      update(applyProposal(wsRef.current, current));
+    } catch (e) {
+      log(errorText(e), "error");
+    }
+    setProposal(null);
+    setView("code");
+    const path = current.changes[0]?.path;
+    if (c.approval?.kind === "program" && path) bindToSapProgram(c.approval.name, c.approval.package, path);
+    else {
+      setDirty(false);
+      window.setTimeout(() => setPublished(`SAP'ye yazıldı${c.request ? ` · ${c.request}` : ""}`), 0);
+    }
+  }
+  function runShow(c: ChatCardCommand) {
+    const tab =
+      tabsRef.current.find((row) => row.ws.id === c.workspaceId) ??
+      (c.name ? tabsRef.current.find((row) => row.ws.mode === "sap" && row.ws.name.toUpperCase() === c.name!.toUpperCase()) : undefined);
+    if (!tab) {
+      if (c.action === "applied") return; // the tab was closed: nothing to update
+      if (c.workcopy) {
+        pendingCard.current = { ...c, workspaceId: c.workcopy.id };
+        return replaceWorkspace(workcopyWorkspace(c.workcopy));
+      }
+      return setNotice("Bu nesnenin sekmesi kapatılmış; SAP Gezgini'nden açabilirsiniz.");
+    }
+    if (tab.ws.id === wsRef.current.id) return runCardCommand(c);
+    pendingCard.current = { ...c, workspaceId: tab.ws.id };
+    commitWorkspace(tab.ws);
+  }
+  useEffect(() => {
+    const c = incomingCardCommand;
+    if (!c) return;
+    if (c.action === "draft-diff" || c.action === "draft-written") draftCommand(c);
+    else runShow(c);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingCardCommand]);
+  useEffect(() => {
+    const c = pendingCard.current;
+    if (!c || c.workspaceId !== workspace.id) return;
+    pendingCard.current = null;
+    runCardCommand(c);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace.id]);
   useEffect(() => {
     if (!incomingDeletion) return;
     setApproving({ ...incomingDeletion, path: "" });
@@ -2963,6 +3044,54 @@ export function MonxDeveloper({
                       </Button>
                     </div>
                   </>
+                ) : wcDiff && wcDiff.wsId === workspace.id && wcDiff.items.length ? (
+                  (() => {
+                    // a chat card's Diff Göster: SAP's active version against the working copy, read-only
+                    const item = wcDiff.items.find((i) => i.path === wcDiff.pick) ?? wcDiff.items[0];
+                    return (
+                      <>
+                        <div className="diff-controls">
+                          <label>
+                            Nesne{" "}
+                            <select value={item.path} onChange={(e) => setWcDiff({ ...wcDiff, pick: e.target.value })}>
+                              {wcDiff.items.map((i) => (
+                                <option key={i.path} value={i.path}>{i.name}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <span>{item.original ? "SAP'deki aktif sürüm ↔ çalışma kopyası" : "Yeni nesne: SAP'de yok"}</span>
+                          <Button design="Transparent" onClick={() => { setWcDiff(null); setView("code"); }}>
+                            Koda dön
+                          </Button>
+                        </div>
+                        <div className="diff-caption">
+                          <span>SAP (aktif)</span>
+                          <span>Çalışma kopyası · salt okunur</span>
+                        </div>
+                        <div className="monaco-container">
+                          {renderDiffEditor ? (
+                            renderDiffEditor({
+                              path: `wcdiff-${item.path}`,
+                              original: item.original,
+                              modified: item.modified,
+                              language: item.language,
+                              onChange: () => undefined,
+                            })
+                          ) : (
+                            <DiffEditor
+                              key={`wcdiff:${wcDiff.wsId}:${item.path}`}
+                              original={item.original}
+                              modified={item.modified}
+                              language={item.language}
+                              theme="monx-fiori"
+                              options={{ automaticLayout: true, readOnly: true, renderSideBySide: true, minimap: { enabled: false },
+                                scrollBeyondLastLine: false, fontSize: 13 }}
+                            />
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()
                 ) : (
                   <EmptyState
                     size="Dialog"
