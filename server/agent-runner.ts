@@ -91,6 +91,11 @@ export function guard(settings: AgentSettings, op: string, args: any,
     spent.notify = (spent.notify || 0) + 1;
     if (spent.notify > MAX_NOTIFY) throw new Error(`Bir koşuda en fazla ${MAX_NOTIFY} bildirim gönderilebilir.`);
     if (!String(args?.subject || "").trim()) throw new Error("monx.notify: konu boş olamaz.");
+    if (args?.channel === "email") {
+      const to = Array.isArray(args?.emails) ? args.emails.filter((e: unknown) => String(e || "").trim()) : [];
+      if (!to.length) throw new Error("monx.notify: e-posta için emails=[\"ad@firma.com\"] verin.");
+      if (to.length > 20) throw new Error("monx.notify: en fazla 20 e-posta adresi.");
+    }
     return;
   }
   if (op === "report") {
@@ -190,16 +195,22 @@ def record(key, status, message="", label=None, type="", plant="", info=None, no
          plant=str(plant or ""), info=info or {}, note=note)
 
 
-def notify(subject, body="", channel="teams", user=None, role=None, files=None):
+def notify(subject, body="", channel="teams", user=None, role=None, files=None, emails=None):
     """Bildirim gönderir: alıcının Fiori ziline düşer; channel="teams" ve monX'te Teams bağlantısı varsa Teams'e de gider.
     Alıcı: user="KULLANICI" ya da role="PFCG_ROLU"; ikisi de yoksa ajan sahibi. Test koşusunda yalnız size [TEST] diye gelir.
-    files: monx.report'un döndürdükleri; Teams kartında "indir" düğmesi, zilde bağlantı olur."""
+    E-posta: emails=["ad@firma.com", ...] (channel kendiliğinden "email"); yalnız izinli alan adlarına gider, rapor
+    dosyası ek olarak gider. Test koşusunda gerçek alıcılara gitmez.
+    files: monx.report'un döndürdükleri; Teams kartında "indir" düğmesi, zilde bağlantı, e-postada ek olur."""
     to = {"kind": "user", "user": str(user)} if user else {"kind": "role", "role": str(role)} if role else {"kind": "owner"}
+    if isinstance(emails, str):
+        emails = [emails]
+    if emails:
+        channel = "email"
     if isinstance(files, dict):
         files = [files]
     linked = [{"fileId": f["fileId"]} for f in files or [] if isinstance(f, dict) and f.get("fileId")]
     return _rpc("notify", subject=str(subject), body=str(body or ""), channel=str(channel or "teams"), to=to,
-                files=linked)
+                files=linked, emails=[str(e) for e in emails or []])
 
 
 def _column(c):

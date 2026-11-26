@@ -173,3 +173,16 @@ describe("monx.report (26 Nov 2026)", () => {
     expect(() => guard(settings, "report", { title: "R", rows: "x" }, { tokens: 0, calls: 0 })).toThrow(/liste/);
   });
 });
+
+describe("monx.notify e-posta (26 Nov 2026)", () => {
+  it("needs at least one address and at most twenty", () => {
+    const settings = agentSettings({ files: [] } as any);
+    expect(() => guard(settings, "notify", { subject: "K", channel: "email", emails: ["a@monotis.com"] },
+      { tokens: 0, calls: 0 })).not.toThrow();
+    expect(() => guard(settings, "notify", { subject: "K", channel: "email", emails: [] }, { tokens: 0, calls: 0 }))
+      .toThrow(/emails/);
+    const many = Array.from({ length: 21 }, (_, i) => `k${i}@monotis.com`);
+    expect(() => guard(settings, "notify", { subject: "K", channel: "email", emails: many }, { tokens: 0, calls: 0 }))
+      .toThrow(/20/);
+  });
+});
