@@ -158,7 +158,7 @@ describe("Uygula through ADT", () => {
 
   it("an apply with another type keeps YCL_MONX_APPLY's own write", async () => {
     vi.stubGlobal("fetch", fakeSap());
-    const r = await post("/minra/apply", { ...input, objects: [...objects, { ...objects[1], type: "TABL", name: "ZTAB_X" }] });
+    const r = await post("/minra/apply", { ...input, objects: [...objects, { ...objects[1], type: "VIEW", name: "ZV_X" }] });
     expect(r.data.via).toBe("sap");
     const brain = calls.filter((c) => c.path.endsWith("/v1/dev/apply")).map((c) => JSON.parse(c.body!));
     expect(brain.map((b) => b.mode)).toEqual([undefined]);

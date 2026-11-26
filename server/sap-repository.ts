@@ -18,8 +18,9 @@ export function adtMessage(text: string): string {
 /** The objects "Uygula" writes through ADT (26 Nov 2026); the other types still go through YCL_MONX_APPLY. */
 export interface AdtApplyObject {
   seq: number;
-  /** FUNC only new (its source is the monX definition JSON); an existing function module keeps YCL_MONX_APPLY. */
-  type: "PROG" | "INCL" | "CLAS" | "FUNC";
+  /** FUNC only new (its source is the monX definition JSON); an existing function module keeps YCL_MONX_APPLY.
+   *  Dictionary types carry monX's definition JSON too; an existing table / structure / table type keeps it as well. */
+  type: "PROG" | "INCL" | "CLAS" | "FUNC" | DdicType;
   name: string;
   kind: "N" | "E";
   package: string;
@@ -72,8 +73,15 @@ export function functionSource(name: string, def: FunctionDefinition): string {
  * document, and the source ADT keeps (a function module's from monX's definition).
  */
 export function adtTarget(o: AdtApplyObject): { uri: string; collection: string; contentType: string; xml: string; source: string;
-  group?: { name: string; uri: string; xml: string } } {
+  group?: { name: string; uri: string; xml: string }; ddic?: { type: DdicType; def: DdicDefinition } } {
   const name = encodeURIComponent(o.name.toLowerCase());
+  if (o.type in DDIC_ADT) {
+    const type = o.type as DdicType;
+    const def = JSON.parse(o.source) as DdicDefinition;
+    const k = DDIC_ADT[type];
+    return { uri: `${k.collection}/${name}`, collection: k.collection, contentType: k.contentType,
+      xml: ddicCreateXml(type, o.name, String(def.description || o.title), o.package), source: "", ddic: { type, def } };
+  }
   if (o.type === "FUNC") {
     const def = JSON.parse(o.source) as FunctionDefinition;
     const group = String(def.group || "").toUpperCase();
@@ -103,7 +111,7 @@ export function adtTarget(o: AdtApplyObject): { uri: string; collection: string;
     CLAS: { collection: "/sap/bc/adt/oo/classes", contentType: "application/vnd.sap.adt.oo.classes.v4+xml",
       xml: adtDoc("class:abapClass", "http://www.sap.com/adt/oo/classes", "CLAS/OC", o,
         `${packageRef(o.package)}<class:superClassRef/>`).replace("<class:abapClass ", '<class:abapClass class:final="true" class:visibility="public" ') },
-  }[o.type];
+  }[o.type as "PROG" | "INCL" | "CLAS"];
   return { uri: `${kind.collection}/${name}`, ...kind, source: o.source.replace(/\r\n/g, "\n") };
 }
 /** Errors of an ADT activation answer with the object and line they name (#start=line,col in their link). */
@@ -127,6 +135,7 @@ export function activationErrors(xml: string): string[] {
     (m) => m[2].replace(/&quot;/g, '"').replace(/&amp;/g, "&").trim(),
   );
 }
+import { DDIC_ADT, ddicCreateXml, ddicSource, mergeDdicDocument, type DdicDefinition, type DdicType } from "./adt-ddic.ts";
 import { createODataClient } from "./odata-client.ts";
 
 const parser = new XMLParser({
@@ -1446,6 +1455,25 @@ export function createSapRepository(env: Record<string, string | undefined>) {
             if (created.status >= 300)
               throw new Error(adtMessage(created.text) || `SAP ${o.name} nesnesini oluşturmadı (HTTP ${created.status}).`);
           }
+          // a dictionary object's content: its DDL source, or its XML document (a changed one merged into SAP's)
+          let path = `${uri}/source/main`, contentType = "text/plain; charset=utf-8", body = target.source;
+          if (target.ddic) {
+            const { type, def } = target.ddic;
+            if (type === "TABL" || type === "STRU") {
+              body = await ddicSource(type, o.name, def, async (de) => {
+                const r = await call("GET", `/sap/bc/adt/ddic/dataelements/${encodeURIComponent(de.toLowerCase())}`, {},
+                  { Accept: "application/vnd.sap.adt.dataelements.v2+xml" });
+                return r.text.match(/<dtel:dataType>([^<]*)<\/dtel:dataType>/)?.[1] || "";
+              });
+            } else {
+              // SAP's document (of the object just created, or the existing one) with monX's definition merged in
+              path = uri;
+              contentType = target.contentType;
+              const current = await call("GET", uri, {}, { Accept: target.contentType });
+              if (current.status >= 300) throw new Error(adtMessage(current.text) || `${o.name} okunamadı (HTTP ${current.status}).`);
+              body = mergeDdicDocument(type as "DOMA" | "DTEL" | "TTYP", current.text, def);
+            }
+          }
           const lock = await call("POST", uri, { _action: "LOCK", accessMode: "MODIFY" }, {
             Accept: "application/*,application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result",
           });
@@ -1453,8 +1481,8 @@ export function createSapRepository(env: Record<string, string | undefined>) {
           if (lock.status >= 300 || !handle)
             throw new Error(adtMessage(lock.text) || `${o.name} kilitlenemedi (HTTP ${lock.status}); başka biri düzenliyor olabilir.`);
           try {
-            const put = await call("PUT", `${uri}/source/main`, { lockHandle: handle, ...corr },
-              { "Content-Type": "text/plain; charset=utf-8", Accept: "text/plain" }, target.source);
+            const put = await call("PUT", path, { lockHandle: handle, ...corr },
+              { "Content-Type": contentType, Accept: path === uri ? target.contentType : "text/plain" }, body);
             if (put.status >= 300) throw new Error(adtMessage(put.text) || `SAP ${o.name} kaynağını kaydetmedi (HTTP ${put.status}).`);
           } finally {
             await call("POST", uri, { _action: "UNLOCK", lockHandle: handle }, {}).catch(() => undefined);

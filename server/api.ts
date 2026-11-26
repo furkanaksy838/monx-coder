@@ -391,10 +391,12 @@ export function createApi(env: ServerEnv, root: string) {
    */
   async function applyWorkcopy(input: any, signal: AbortSignal) {
     const objects: any[] = Array.isArray(input?.objects) ? input.objects : [];
-    // ADT writes programs, includes, classes and new function modules (with their new group); an apply with any other
-    // object (dictionary, an existing function module) keeps YCL_MONX_APPLY's own write for now
-    const adt = env.MONX_APPLY_ADT !== "0" && objects.length > 0 &&
-      objects.every((o) => o && (["PROG", "INCL", "CLAS", "FUGR"].includes(o.type) || (o.type === "FUNC" && o.kind === "N")));
+    // ADT writes programs, includes, classes, domains and data elements, and new function modules (with their new
+    // group), tables, structures and table types; an apply with any other object (an existing function module, table,
+    // structure or table type, a view, a search help) keeps YCL_MONX_APPLY's own write for now
+    const adt = env.MONX_APPLY_ADT !== "0" && objects.length > 0 && objects.every((o) => o &&
+      (["PROG", "INCL", "CLAS", "FUGR", "DOMA", "DTEL"].includes(o.type) ||
+        (["FUNC", "TABL", "STRU", "TTYP"].includes(o.type) && o.kind === "N")));
     if (!adt) return minra.applyWorkcopy(input, signal);
     const prepared: any = await minra.applyWorkcopy({ ...input, mode: "prepare" }, signal);
     if (prepared?.applied || !Array.isArray(prepared?.objects)) return prepared;      // SAP's pre-check refused
