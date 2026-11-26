@@ -1,3 +1,4 @@
+import { withHumanErrors } from "./error-text";
 import type {
   ConnectionReport,
   DeveloperServices,
@@ -6,7 +7,12 @@ import type {
 } from "./contracts";
 
 /** Proposed same-origin HTTP boundary. These routes must be implemented by the host. */
+/** The HTTP services; every failure reaches the screen as one Turkish sentence (withHumanErrors, 27 Nov 2026). */
 export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
+  return withHumanErrors(createRawHttpServices(basePath));
+}
+
+function createRawHttpServices(basePath: string): DeveloperServices {
   if (
     !basePath.startsWith("/") ||
     basePath.startsWith("//") ||
@@ -37,7 +43,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       body: JSON.stringify(input),
       signal,
     });
-    const result = await response.json();
+    const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || failure);
     return result;
   }
@@ -89,7 +95,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       method: "POST", signal, credentials: "same-origin",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
-    const result = await response.json();
+    const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || "SAP cevap vermedi.");
     return result;
   };
@@ -115,7 +121,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || typeof result.source !== "string") throw new Error(result.error || "SAP Pretty Printer çalışmadı.");
       return result.source;
     },
@@ -127,7 +133,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(result)) throw new Error(result.error || "SAP sözdizimi kontrolü çalışmadı.");
       return result;
     },
@@ -136,7 +142,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         signal,
         credentials: "same-origin",
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(result)) throw new Error(result.error || "Kullanım listesi okunamadı.");
       return result;
     },
@@ -145,7 +151,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         `${base}/sap/search?${new URLSearchParams({ query, type })}`,
         { signal, credentials: "same-origin" },
       );
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok)
         throw new Error(result.error || "SAP nesneleri aranamadı.");
       if (!Array.isArray(result.objects) || !Number.isInteger(result.limit))
@@ -157,7 +163,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         `${base}/sap/source?${new URLSearchParams({ uri })}`,
         { signal, credentials: "same-origin" },
       );
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok)
         throw new Error(result.error || "SAP kaynağı açılamadı.");
       return result;
@@ -168,7 +174,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         signal,
         credentials: "same-origin",
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || typeof result.local !== "boolean" || !Array.isArray(result.requests))
         throw new Error(result.error || "Request bilgisi okunamadı.");
       return result;
@@ -181,7 +187,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Tanım bulunamadı.");
       return result.target ?? null;
     },
@@ -193,7 +199,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       });
       let result: any = {};
       try {
-        result = await response.json();
+        result = await response.json().catch(() => ({}));
       } catch {}
       if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
       return result;
@@ -206,13 +212,13 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       });
       let result: any = {};
       try {
-        result = await response.json();
+        result = await response.json().catch(() => ({}));
       } catch {}
       return { status: response.status, body: result };
     },
     agentTemplates: async (signal) => {
       const response = await fetch(`${base}/minra/agent-handoffs`, { signal, credentials: "same-origin" });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Şablonlar alınamadı.");
       return result.handoffs ?? [];
     },
@@ -221,7 +227,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         signal,
         credentials: "same-origin",
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Şablon alınamadı.");
       return result;
     },
@@ -232,7 +238,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json" },
         body: "{}",
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Şablon üstlenilemedi.");
       return result;
     },
@@ -243,7 +249,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(agentId ? { agentId } : {}),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Tasarım ajana uygulanamadı.");
       return result;
     },
@@ -254,7 +260,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ note }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Bildirim gönderilemedi.");
       return result;
     },
@@ -265,13 +271,13 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ note }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Yayınlanamadı.");
       return result;
     },
     notifications: async () => {
       const response = await fetch(`${base}/minra/notifications`, { credentials: "same-origin" });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Bildirimler alınamadı.");
       return { notifications: Array.isArray(result.notifications) ? result.notifications : [],
         unread: Number(result.unread) || 0 };
@@ -288,7 +294,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ note }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Şablon geri gönderilemedi.");
       return result;
     },
@@ -300,7 +306,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || !/^[A-Z0-9]{3}K\d{6}$/.test(String(result.request)))
         throw new Error(result.error || "Request oluşturulamadı.");
       return result;
@@ -314,7 +320,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(input),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(result.objects) || !Array.isArray(result.requests))
         throw new Error(result.error || "SAP request bilgisini vermedi.");
       return result;
@@ -359,7 +365,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(input),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || !/^[A-Z0-9]{3}K\d{6}$/.test(String(result.request)))
         throw new Error(result.error || "Request oluşturulamadı.");
       return result;
@@ -372,7 +378,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         body: JSON.stringify(input),
         signal,
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "SAP kontrolü çalışmadı.");
       const answer = typeof result.answer === "string" ? result.answer : "";
       const p = Array.isArray(result.proposals) ? result.proposals[0] : null;
@@ -400,7 +406,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         body: JSON.stringify(input),
         signal,
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok)
         throw new Error(result.error || "Program SAP'ye yazılamadı.");
       const answer = typeof result.answer === "string" ? result.answer : "";
@@ -432,13 +438,13 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         credentials: "same-origin",
       });
       if (!response.ok) throw new Error("Çalışma alanları alınamadı.");
-      return await response.json();
+      return await response.json().catch(() => ({}));
     },
     sapMetadata: async () => {
       const response = await fetch(`${base}/sap/metadata`, {
         credentials: "same-origin",
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok)
         throw new Error(result.error || "SAP metadata alınamadı.");
       return result;
@@ -448,7 +454,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
         `${base}/versions/${encodeURIComponent(id)}`,
         { credentials: "same-origin" },
       );
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Sürümler alınamadı.");
       return result;
     },
