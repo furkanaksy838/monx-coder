@@ -444,6 +444,55 @@ export function createApi(env: ServerEnv, root: string) {
       }),
     };
   }
+  /**
+   * "Doğrula" of a working copy (26 Nov 2026, ADT): an existing program, include or class is checked by SAP's ADT
+   * check, as Ctrl+F2 and Eclipse do (an include inside its main program); a new object or a dictionary definition by
+   * YCL_MONX_DEV (ADT cannot check what does not exist yet). As in Uygula, an error naming another new object of the
+   * same working copy is left out: that object exists only after the write.
+   */
+  async function checkWorkcopy(input: any, signal: AbortSignal) {
+    const objects: any[] = Array.isArray(input?.objects) ? input.objects : [];
+    const ADT_CHECK: Record<string, string> = {
+      PROG: "/sap/bc/adt/programs/programs", INCL: "/sap/bc/adt/programs/includes", CLAS: "/sap/bc/adt/oo/classes",
+    };
+    const viaAdt = env.MONX_APPLY_ADT === "0" ? [] : objects.filter((o) => o?.kind === "E" && ADT_CHECK[o.type]);
+    const rest = objects.filter((o) => !viaAdt.includes(o));
+    const newNames = objects.filter((o) => o?.kind === "N").map((o) => String(o.name).toUpperCase());
+    const answers = new Map<any, any>();
+    let correlationId: string | undefined;
+    if (rest.length) {
+      const answer: any = await minra.checkWorkcopy({ objects: rest }, signal);
+      correlationId = answer?.correlationId;
+      for (const o of rest) answers.set(o, (answer?.objects || []).find((x: any) => x.name === String(o.name).toUpperCase()));
+    }
+    if (viaAdt.length) {
+      const uriOf = (o: any) => `${ADT_CHECK[o.type]}/${encodeURIComponent(String(o.name).toLowerCase())}`;
+      const messages = await repository.syntaxCheck({
+        objects: viaAdt.map((o) => ({ uri: uriOf(o), sourceUri: `${uriOf(o)}/source/main`, source: String(o.source || "") })),
+      }, signal);
+      const errors = messages.filter((m) => m.severity === "error" &&
+        !newNames.some((n) => m.message.toUpperCase().includes(n)));
+      for (const o of viaAdt) {
+        const own = `${uriOf(o)}/source/main`;
+        const mine = errors.filter((m) => m.uri === own || (!m.uri && o === viaAdt[0]) ||
+          // an error SAP reports in an object that is not part of this working copy goes to the first checked one
+          (o === viaAdt[0] && !viaAdt.some((x) => `${uriOf(x)}/source/main` === m.uri)));
+        answers.set(o, {
+          type: o.type, name: String(o.name).toUpperCase(), checked: true, ok: !mine.length, via: "adt",
+          errors: mine.map((m) => ({
+            code: "syntax_error",
+            message: m.uri && m.uri !== own ? `${m.message} (${decodeURIComponent(m.uri.split("/").slice(-3)[0]).toUpperCase()})` : m.message,
+            ...(m.uri === own && m.line ? { line: m.line } : {}),
+          })),
+        });
+      }
+    }
+    return {
+      objects: objects.map((o) => answers.get(o) ||
+        { type: o.type, name: String(o.name).toUpperCase(), checked: false, ok: true, errors: [] }),
+      ...(correlationId ? { correlationId } : {}),
+    };
+  }
   async function writeUserSource(input: any, activate: boolean, signal: AbortSignal) {
     const configured = new URL(env.SAP_ODATA_METADATA_URL!);
     const object = String(input?.uri || "") ? new URL(String(input.uri), configured).pathname : "";
@@ -1007,7 +1056,7 @@ export function createApi(env: ServerEnv, root: string) {
                             : route === "/minra/apply/rollback"
                               ? await minra.rollbackApply(input, signal)
                               : route === "/minra/check"
-                              ? await minra.checkWorkcopy(input, signal)
+                              ? await checkWorkcopy(input, signal)
                               : await minra.approve(input, signal);
           trace(
             route === "/sap/source/activate"

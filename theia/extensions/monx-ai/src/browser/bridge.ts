@@ -26,6 +26,8 @@ export class MonxCodeContext {
   workspace: Workspace | undefined;
   /** The file and selection the developer works on (the focused Monaco editor); sent with every chat message. */
   active: { path: string; line: number; selection: string } | undefined;
+  /** The errors in the Sorunlar list of the open tab; sent with every chat message. */
+  problems: { path?: string; line?: number; message: string }[] = [];
   /** What the model was last shown; proposals are diffed against it. */
   promptSnapshot: Workspace | undefined;
   /** Theia chat session id → monX brain conversation id, so a reopened chat continues there. */

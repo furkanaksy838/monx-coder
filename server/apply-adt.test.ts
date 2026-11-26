@@ -166,6 +166,39 @@ describe("Uygula through ADT", () => {
   });
 });
 
+describe("Doğrula", () => {
+  it("an existing program is checked by ADT (as Ctrl+F2), a new include by YCL_MONX_DEV; errors about the new include are left out", async () => {
+    const base = fakeSap();
+    vi.stubGlobal("fetch", vi.fn(async (u: string | URL, init?: RequestInit) => {
+      const url = new URL(String(u));
+      if (url.pathname === "/sap/bc/adt/checkruns") {
+        calls.push({ method: "POST", path: url.pathname, query: url.search, body: String(init?.body) });
+        return new Response(
+          '<chkrun:checkMessageList xmlns:chkrun="http://www.sap.com/adt/checkrun">' +
+          `<chkrun:checkMessage chkrun:uri="${PROG}/source/main#start=2,0" chkrun:type="E" chkrun:shortText="INCLUDE report &quot;ZPO_GR_OPEN_ALV_TOP&quot; not found."/>` +
+          `<chkrun:checkMessage chkrun:uri="${PROG}/source/main#start=189,6" chkrun:type="E" chkrun:shortText="&quot;GROUP&quot; is not allowed here."/>` +
+          `<chkrun:checkMessage chkrun:uri="${PROG}/source/main#start=7,0" chkrun:type="W" chkrun:shortText="a warning"/>` +
+          "</chkrun:checkMessageList>", { status: 200 });
+      }
+      if (url.pathname.endsWith("/v1/dev/check")) {
+        calls.push({ method: "POST", path: url.pathname, query: "", body: String(init?.body) });
+        return Response.json({ objects: [{ type: "INCL", name: "ZPO_GR_OPEN_ALV_TOP", checked: false, ok: true, errors: [] }], correlationId: "c9" });
+      }
+      return base(u, init);
+    }));
+    const r = await post("/minra/check", { objects: [
+      { ...objects[1], kind: "E" },
+      objects[0],
+    ] });
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    expect(r.data.objects[0]).toMatchObject({ name: "ZPO_GR_OPEN_ALV", checked: true, ok: false, via: "adt",
+      errors: [{ code: "syntax_error", message: '"GROUP" is not allowed here.', line: 189 }] });
+    expect(r.data.objects[1]).toMatchObject({ name: "ZPO_GR_OPEN_ALV_TOP", checked: false });
+    const brain = JSON.parse(calls.find((c) => c.path.endsWith("/v1/dev/check"))!.body!);
+    expect(brain.objects.map((o: any) => o.name)).toEqual(["ZPO_GR_OPEN_ALV_TOP"]);   // only what ADT cannot check
+  });
+});
+
 describe("function modules through ADT", () => {
   it("the monX definition becomes Eclipse's source form (interface in the FUNCTION statement)", () => {
     expect(functionSource("Z_SD_READ", {

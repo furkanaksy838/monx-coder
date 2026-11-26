@@ -201,6 +201,9 @@ function Workbench({
           void chat.sendRequest(session.id, { text });
         }}
         onWorkspaceChange={(workspace) => context.setWorkspace(workspace)}
+        onProblemsChange={(problems) => {
+          context.problems = problems;
+        }}
         onActiveFileChange={(path) => {
           if (context.active?.path !== path) context.active = { path, line: 1, selection: "" };
         }}

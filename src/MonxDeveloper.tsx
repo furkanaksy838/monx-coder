@@ -102,6 +102,7 @@ export function MonxDeveloper({
   modelName,
   onWorkspaceChange,
   onActiveFileChange,
+  onProblemsChange,
   onBackToDesigner,
   renderEditor,
   renderDiffEditor,
@@ -771,6 +772,7 @@ export function MonxDeveloper({
         { path: WORKCOPY_FILE, content: JSON.stringify(meta, null, 2), language: "json" as const },
       ],
     });
+    autoCheck.current = true;
     replaceWorkspace(next, meta.objects[0]?.path);
     log(`Çalışma kopyası açıldı: ${incomingWorkcopy.objects.length} nesne. SAP'ye yalnız Uygula yazar.`, "success");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -848,6 +850,21 @@ export function MonxDeveloper({
   useEffect(() => {
     onWorkspaceChange?.(workspace);
   }, [workspace, onWorkspaceChange]);
+  useEffect(() => {
+    onProblemsChange?.(diagnostics
+      .filter((d) => d.severity === "error" && (!d.workspaceId || d.workspaceId === workspace.id))
+      .slice(0, 50)
+      .map((d) => ({ ...(d.path ? { path: d.path } : {}), ...(d.line ? { line: d.line } : {}), message: d.message })));
+  }, [diagnostics, workspace.id, onProblemsChange]);
+  // A new working copy, or a reviewed change applied to one, is checked by SAP right away (Doğrula), so its errors are
+  // on the screen and in the chat before anyone asks
+  const autoCheck = useRef(false);
+  useEffect(() => {
+    if (!autoCheck.current || !workcopyMeta || !services.checkWorkcopy) return;
+    autoCheck.current = false;
+    workcopyCheck();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace]);
   // The chat's "this file" follows the open tab, not only the last editor clicked into
   useEffect(() => {
     if (source?.path) onActiveFileChange?.(source.path);
@@ -1837,6 +1854,7 @@ export function MonxDeveloper({
     if (!proposal) return;
     try {
       const next = applyProposal(wsRef.current, proposal);
+      if (next.files.some((f) => f.path === WORKCOPY_FILE)) autoCheck.current = true;
       update(next);
       const drafts = proposal.changes.filter((change) => change.approval);
       if (drafts.length)

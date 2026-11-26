@@ -322,7 +322,8 @@ class MinraAgent implements ChatAgent {
     }
     const a = this.context.active;
     const active = a && ws.files.some((f) => f.path === a.path) ? a : undefined;
-    return { workspace: { name: ws.name, mode: ws.mode, files, ...(active ? { active } : {}) } };
+    const problems = this.context.problems.slice(0, 50);
+    return { workspace: { name: ws.name, mode: ws.mode, files, ...(active ? { active } : {}), ...(problems.length ? { problems } : {}) } };
   }
   /** The monX brain reads the program from SAP itself; it only needs to know which one is open. */
   private withObject(text: string): string {

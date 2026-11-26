@@ -353,6 +353,9 @@ export interface DeveloperProps {
   onWorkspaceChange?: (workspace: Workspace) => void;
   /** The file shown in the editor changed (tab, file tree, navigation): the chat's "this file". */
   onActiveFileChange?: (path: string) => void;
+  /** The errors in the Sorunlar list of the open tab (SAP's checks, Doğrula, Uygula): sent with chat messages, so the
+   *  model fixes SAP's real message instead of guessing (26 Nov 2026, Mert's "tahminde bulunma"). */
+  onProblemsChange?: (problems: { path?: string; line?: number; message: string }[]) => void;
   onBackToDesigner?: () => void;
   /** Theia supplies its existing Monaco editor through this slot to avoid a second Monaco runtime. */
   renderEditor?: (props: EditorSlotProps) => ReactNode;
