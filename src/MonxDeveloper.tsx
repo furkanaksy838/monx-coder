@@ -1280,6 +1280,7 @@ export function MonxDeveloper({
    */
   function navigate(word: string, line: string, at?: { line: number; start: number; end: number }) {
     if (wsRef.current.mode !== "sap") return;
+    if (navigateLocal(word, line)) return;
     const cur = wsRef.current;
     const own = String(sapMeta?.sourceUri || "");
     const file = cur.files.find((f) => f.path === source.path);
@@ -1303,6 +1304,35 @@ export function MonxDeveloper({
       return;
     }
     nameNavigate(word, line);
+  }
+  /**
+   * A working copy of several sources (program + includes, 26 Nov 2026): an INCLUDE name or a PERFORM goes to the
+   * copy's own file first. A new include exists only here until Uygula, so SAP answered "bulunamadı".
+   */
+  function navigateLocal(word: string, line: string): boolean {
+    const cur = wsRef.current;
+    const name = word.trim().toUpperCase();
+    const abap = cur.files.filter((f) => f.language === "abap");
+    if (!name || abap.length < 2) return false;
+    const file = abap.find((f) => (f.path.split("/").pop() || "").replace(/\.abap$/i, "").toUpperCase() === name);
+    if (file) {
+      setPath(file.path);
+      setView("code");
+      return true;
+    }
+    if (/\bPERFORM\s+/i.test(line) && /^[A-Z0-9_]+$/.test(name)) {
+      const form = new RegExp(`^\\s*FORM\\s+${name}\\b`, "i");
+      for (const f of abap) {
+        const at = f.content.split("\n").findIndex((l) => form.test(l));
+        if (at >= 0) {
+          setPath(f.path);
+          setView("code");
+          setReveal({ line: at + 1, column: 1, at: Date.now(), workspaceId: cur.id });
+          return true;
+        }
+      }
+    }
+    return false;
   }
   /** Moves to the definition SAP found: the same source, an open tab, or the object opened from SAP. */
   function goToDefinition(target: SapNavigationTarget) {
