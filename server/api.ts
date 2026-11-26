@@ -889,6 +889,7 @@ export function createApi(env: ServerEnv, root: string) {
           route === "/minra/names/suggest" ||
           route === "/minra/apply" ||
           route === "/minra/apply/rollback" ||
+          route === "/minra/check" ||
           route === "/sap/source/save" ||
           route === "/sap/source/activate") &&
         req.method === "POST"
@@ -922,6 +923,8 @@ export function createApi(env: ServerEnv, root: string) {
                             ? await minra.applyWorkcopy(input, signal)
                             : route === "/minra/apply/rollback"
                               ? await minra.rollbackApply(input, signal)
+                              : route === "/minra/check"
+                              ? await minra.checkWorkcopy(input, signal)
                               : await minra.approve(input, signal);
           trace(
             route === "/sap/source/activate"

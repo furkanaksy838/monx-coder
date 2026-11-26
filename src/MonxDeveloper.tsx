@@ -609,22 +609,27 @@ export function MonxDeveloper({
       ...(o.base && o.existing ? { base: o.base } : {}),
     }));
   }
-  /** Uygula's pre-check and write errors (26 Nov 2026) are Sorunlar rows too: a click goes to the line. */
-  function applyIssues(result: ApplyResult) {
+  /** SAP's errors per object of the working copy as Sorunlar rows: a click goes to the line. */
+  function workcopyRows(errorsOf: (name: string) => { message: string; line?: number }[]): Diagnostic[] {
     const cur = wsRef.current;
-    const pathOf = (name: string) => workcopyMeta?.objects.find((o) => o.name === name)?.path;
-    const rows: Diagnostic[] = (workcopyMeta?.objects || []).flatMap((o) => {
-      const out = result.objects?.find((x) => x.name === o.name);
-      const pre = result.precheck?.find((x) => x.name === o.name);
-      const errors = (out?.errors?.length ? out.errors : pre?.errors) || [];
-      return errors.map((e) => ({
+    return (workcopyMeta?.objects || []).flatMap((o) =>
+      errorsOf(o.name).map((e) => ({
         severity: "error" as const,
         message: `${o.name}: ${e.message}`,
-        path: pathOf(o.name),
+        path: o.path,
         line: e.line || undefined,
         source: "SAP",
         workspaceId: cur.id,
-      }));
+      })),
+    );
+  }
+  /** Uygula's pre-check and write errors (26 Nov 2026) are Sorunlar rows too. */
+  function applyIssues(result: ApplyResult) {
+    const cur = wsRef.current;
+    const rows = workcopyRows((name) => {
+      const out = result.objects?.find((x) => x.name === name);
+      const pre = result.precheck?.find((x) => x.name === name);
+      return (out?.errors?.length ? out.errors : pre?.errors) || [];
     });
     setDiagnostics((old) => [...old.filter((d) => !(d.source === "SAP" && d.workspaceId === cur.id)), ...rows]);
     if (rows.length) {
@@ -632,6 +637,38 @@ export function MonxDeveloper({
       setBottomTab("problems");
       log(`Uygula ön kontrolü: ${rows.length} hata; Sorunlar listesinde.`, "error");
     }
+  }
+  /** Doğrula of a working copy (26 Nov 2026): SAP checks it as Uygula would, nothing is written. */
+  function workcopyCheck() {
+    const startVersion = version.current;
+    const local = validateLocal(clone(wsRef.current));
+    const objects = workcopyObjects();
+    void run(
+      "SAP kontrolü",
+      (signal) => services.checkWorkcopy!({ objects }, signal),
+      (answer) => {
+        if (version.current !== startVersion) {
+          log("Kod değişti; eski kontrol sonucu gösterilmedi.");
+          return;
+        }
+        const rows = workcopyRows((name) => answer.objects.find((x) => x.name === name)?.errors || []);
+        setDiagnostics([...local, ...rows]);
+        setBottomOpen(true);
+        setBottomTab("problems");
+        const first = rows.find((d) => d.line && d.path);
+        if (first?.line) {
+          if (first.path !== path) setPath(first.path!);
+          setReveal({ line: first.line, at: Date.now(), workspaceId: wsRef.current.id });
+        }
+        const unchecked = answer.objects.filter((o) => !o.checked).map((o) => o.name);
+        log(
+          (rows.length ? `SAP kontrolü: ${rows.length} hata${first?.line ? `, ilki satır ${first.line}` : ""}.`
+            : "SAP kontrolü: hata yok; Uygula'ya hazır.") +
+            (unchecked.length ? ` Sözdizimi kontrolü olmayanlar (Uygula'da kontrol edilir): ${unchecked.join(", ")}.` : ""),
+          rows.length ? "error" : "success",
+        );
+      },
+    );
   }
   /** After a write: created objects are existing from now on, so a second Uygula changes them. */
   function afterApply(result: ApplyResult) {
@@ -1677,6 +1714,7 @@ export function MonxDeveloper({
       source.language === "abap"
     )
       return sapSyntaxCheck();
+    if (workcopyMeta && services.checkWorkcopy) return workcopyCheck();
     const snapshot = clone(wsRef.current),
       startVersion = version.current;
     const local = validateLocal(snapshot);

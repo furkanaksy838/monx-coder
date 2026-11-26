@@ -293,6 +293,7 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
     suggestNames: (input, signal) => minraPost("names/suggest", input, signal, "SAP ad öneremedi."),
     applyWorkcopy: (input, signal) => minraPost("apply", input, signal, "Uygulama SAP'ye yazılamadı."),
     rollbackApply: (input, signal) => minraPost("apply/rollback", input, signal, "Uygulama geri alınamadı."),
+    checkWorkcopy: (input, signal) => minraPost("check", input, signal, "SAP kontrolü yapılamadı."),
     createRequest: async (input, signal) => {
       const response = await fetch(`${base}/minra/requests`, {
         method: "POST",

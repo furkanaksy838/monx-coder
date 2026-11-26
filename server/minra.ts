@@ -483,6 +483,12 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         activate: (input as { activate?: unknown }).activate !== false,
       });
     },
+    /** Doğrula of a working copy (26 Nov 2026): SAP's checks of Uygula's pre-check; nothing is written. */
+    async checkWorkcopy(input: { objects?: unknown }, signal: AbortSignal) {
+      if (!Array.isArray(input.objects) || !input.objects.length || input.objects.length > 30)
+        throw new MinraError("1-30 nesne kontrol edilebilir.", 400);
+      return call("/v1/dev/check", signal, { objects: input.objects });
+    },
     async rollbackApply(input: { apply_id?: unknown; sha256?: unknown }, signal: AbortSignal) {
       if (typeof input.apply_id !== "string" || !/^[0-9a-f]{32}$/.test(input.apply_id)) throw new MinraError("Geçersiz uygulama.", 400);
       if (typeof input.sha256 !== "string" || !HASH.test(input.sha256)) throw new MinraError("Geçersiz onay özeti.", 400);

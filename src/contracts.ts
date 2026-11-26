@@ -255,6 +255,12 @@ export interface DeveloperServices {
     input: { apply_id: string; request: string; objects: ApplyObject[]; sha256: string; activate?: boolean },
     signal: AbortSignal,
   ) => Promise<ApplyResult>;
+  /** Doğrula of a working copy (26 Nov 2026): SAP's checks of Uygula's pre-check, syntax included; writes nothing. */
+  checkWorkcopy?: (
+    input: { objects: ApplyObject[] },
+    signal: AbortSignal,
+  ) => Promise<{ objects: { type: string; name: string; checked: boolean; ok: boolean;
+    errors: { code: string; message: string; line?: number }[] }[] }>;
   /** "Uygulamayı geri al": deletes what the apply created, restores what it changed. */
   rollbackApply?: (
     input: { apply_id: string; sha256: string },
