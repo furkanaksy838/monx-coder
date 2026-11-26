@@ -145,13 +145,14 @@ function OpenPlan({ plan, services, initialPackage, onApprove, onReject, onRevis
       </div>
 
       {plan.questions.length > 0 && (
-        <div className="mxc-info warn">
-          <span className="codicon codicon-question" />
-          <div>
-            {plan.questions.map((q, i) => <div key={i}>{q}</div>)}
-            <div className="mxc-muted">Cevabınızı Revize ile yazın.</div>
-          </div>
-        </div>
+        <details className="mxc-questions">
+          <summary>
+            <span className="codicon codicon-question" />
+            {plan.questions.length} açık soru · cevaplamazsanız varsayılanlar kullanılır
+          </summary>
+          <ul>{plan.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+          <div className="mxc-muted">Cevabınızı Revize ile yazın.</div>
+        </details>
       )}
 
       <div className="mxc-field">
@@ -220,12 +221,14 @@ type Group = { title: string; items: Pkg[] };
 /**
  * The package choice (27 Nov 2026): a field that shows the chosen package with its description; a click opens a list
  * with a search box on top and the groups Önerilen (the plan's / remembered package), the module's packages
- * (Z<mod>*, Y<mod>*), Son kullanılan and Lokal ($TMP). Typing searches SAP; arrows, Enter and Esc work.
+ * (Z<mod>*, Y<mod>*), Son kullanılan and Yerel ($TMP). Typing searches SAP; arrows, Enter and Esc work.
  */
 function PackageSelect({ value, module, services, onChange }: {
   value: string; module: string; services: DeveloperServices; onChange: (pkg: string) => void;
 }) {
   const [ofModule, setOfModule] = useState<Pkg[]>([]);
+  const valueRef = useRef(value);
+  valueRef.current = value;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Pkg[]>([]);
@@ -239,9 +242,14 @@ function PackageSelect({ value, module, services, onChange }: {
     const controller = new AbortController();
     Promise.all([`Z${m}*`, `Y${m}*`].map((q) => services.searchSapObjects!(q, "DEVC", controller.signal)
       .then((r) => r.objects).catch(() => [])))
-      .then((lists) => !controller.signal.aborted && setOfModule(lists.flat().slice(0, 12)
-        .map((o) => ({ name: o.name, description: o.description || "" }))));
+      .then((lists) => {
+        if (controller.signal.aborted) return;
+        const found = lists.flat().slice(0, 12).map((o) => ({ name: o.name, description: o.description || "" }));
+        setOfModule(found);
+        if (!valueRef.current && found.length === 1) onChange(found[0].name);
+      });
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [module, services]);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -269,18 +277,18 @@ function PackageSelect({ value, module, services, onChange }: {
 
   const q = query.trim().toUpperCase();
   const match = (p: Pkg) => !q || p.name.includes(q.replace(/\*/g, "")) || p.description.toUpperCase().includes(q);
-  const local: Pkg = { name: "$TMP", description: "Lokal: transport yok, başka sisteme taşınmaz" };
+  const local: Pkg = { name: "$TMP", description: "Yerel: transport yok, başka sisteme taşınmaz" };
   const recent = recentPackages().filter((r) => r !== "$TMP" && !ofModule.some((m) => m.name === r))
     .map((r) => ({ name: r, description: known.current[r] || "" }));
   const suggested = value && value !== "$TMP" && !ofModule.some((m) => m.name === value) && !recent.some((r) => r.name === value)
     ? [{ name: value, description: known.current[value] || "" }] : [];
   const groups: Group[] = (q.length >= 2
-    ? [{ title: "SAP'de bulunan", items: found }, { title: "Lokal", items: [local].filter(match) }]
+    ? [{ title: "SAP'de bulunan", items: found }, { title: "Yerel", items: [local].filter(match) }]
     : [
       { title: "Önerilen", items: suggested },
       { title: `${module.toUpperCase() || "Modül"} modülü`, items: ofModule },
       { title: "Son kullanılan", items: recent.slice(0, 5) },
-      { title: "Lokal", items: [local] },
+      { title: "Yerel", items: [local] },
     ]).filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items);
   const typed = /^\$?[A-Z][A-Z0-9_/]{0,29}$/.test(q) && !flat.some((p) => p.name === q) ? q : "";
