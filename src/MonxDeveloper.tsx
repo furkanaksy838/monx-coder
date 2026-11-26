@@ -609,6 +609,30 @@ export function MonxDeveloper({
       ...(o.base && o.existing ? { base: o.base } : {}),
     }));
   }
+  /** Uygula's pre-check and write errors (26 Nov 2026) are Sorunlar rows too: a click goes to the line. */
+  function applyIssues(result: ApplyResult) {
+    const cur = wsRef.current;
+    const pathOf = (name: string) => workcopyMeta?.objects.find((o) => o.name === name)?.path;
+    const rows: Diagnostic[] = (workcopyMeta?.objects || []).flatMap((o) => {
+      const out = result.objects?.find((x) => x.name === o.name);
+      const pre = result.precheck?.find((x) => x.name === o.name);
+      const errors = (out?.errors?.length ? out.errors : pre?.errors) || [];
+      return errors.map((e) => ({
+        severity: "error" as const,
+        message: `${o.name}: ${e.message}`,
+        path: pathOf(o.name),
+        line: e.line || undefined,
+        source: "SAP",
+        workspaceId: cur.id,
+      }));
+    });
+    setDiagnostics((old) => [...old.filter((d) => !(d.source === "SAP" && d.workspaceId === cur.id)), ...rows]);
+    if (rows.length) {
+      setBottomOpen(true);
+      setBottomTab("problems");
+      log(`Uygula ön kontrolü: ${rows.length} hata; Sorunlar listesinde.`, "error");
+    }
+  }
   /** After a write: created objects are existing from now on, so a second Uygula changes them. */
   function afterApply(result: ApplyResult) {
     const written = new Set((result.objects || []).filter((o) => o.ok).map((o) => o.name));
@@ -3142,6 +3166,7 @@ export function MonxDeveloper({
           summary={workcopyMeta.summary}
           services={services}
           onApplied={afterApply}
+          onIssues={applyIssues}
           onClose={() => setApplyOpen(false)}
         />
       )}

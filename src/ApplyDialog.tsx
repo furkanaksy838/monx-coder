@@ -37,6 +37,7 @@ export function ApplyDialog({
   summary = "",
   services,
   onApplied,
+  onIssues,
   onClose,
 }: {
   objects: ApplyObject[];
@@ -45,6 +46,8 @@ export function ApplyDialog({
   services: DeveloperServices;
   /** After a write (also a partial one): which objects SAP created or changed. */
   onApplied: (result: ApplyResult) => void;
+  /** Every answer of SAP (26 Nov 2026): its pre-check and write errors go to Sorunlar too; none clears them. */
+  onIssues?: (result: ApplyResult) => void;
   onClose: () => void;
 }) {
   const [options, setOptions] = useState<TransportOptions | null>(null);
@@ -101,6 +104,7 @@ export function ApplyDialog({
         AbortSignal.timeout(180000),
       );
       setResult(answer);
+      onIssues?.(answer);
       if (answer.applied && answer.request) rememberRequest(answer.request);
       if (answer.applied) onApplied(answer);
     } catch (e) {
