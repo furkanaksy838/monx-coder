@@ -11,7 +11,7 @@ import type { MonxChangeContent, MonxPlanContent, MonxProgressContent } from "mo
 import { createHttpServices } from "../../../../src/http-services";
 import type { DeveloperServices } from "../../../../src/contracts";
 import { PlanCard } from "../../../../src/PlanCard";
-import { planApprovalText } from "../../../../src/PlanDialog";
+import { planApprovalText } from "../../../../src/plan";
 import { rememberPackage } from "../../../../src/PackagePicker";
 import { DraftCard, WorkcopyCard, type ChangeState } from "../../../../src/ChangeCard";
 import { workcopyFromWorkspace } from "../../../../src/workcopy";

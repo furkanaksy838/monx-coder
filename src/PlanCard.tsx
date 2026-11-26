@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { DevPlan, DeveloperServices } from "./contracts";
 import { recentPackages } from "./PackagePicker";
-import { usePlan } from "./PlanDialog";
+import { usePlan } from "./plan";
 import "./plan-card.css";
 
 export type PlanCardState = "open" | "approved" | "rejected";

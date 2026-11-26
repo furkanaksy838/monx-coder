@@ -9,7 +9,6 @@ import { friendlyModel } from "./model-names";
 import { sapKind, sapTypeIcon } from "./sap-icons";
 import { TransportDialog } from "./TransportDialog";
 import { NewProgramDialog } from "./NewProgramDialog";
-import { PlanDialog } from "./PlanDialog";
 import { ApplyDialog } from "./ApplyDialog";
 import { NotificationBell } from "./NotificationBell";
 import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
@@ -121,7 +120,6 @@ export function MonxDeveloper({
   renderAssistant,
   incomingProposal,
   incomingDeletion,
-  incomingPlan,
   incomingWorkcopy,
   incomingCardCommand,
   incomingAction,
@@ -185,7 +183,8 @@ export function MonxDeveloper({
     if (incomingAction) setCardOpen(incomingAction.id);
   }, [incomingAction]);
   /** The side panel folds away like VS Code: click the active view icon again, the close button or Ctrl+B. */
-  const [sideOpen, setSideOpen] = useState(true);
+  // under 1100 px (150 % zoom on a laptop) the editor needs the room: the side panel starts folded (27 Nov 2026)
+  const [sideOpen, setSideOpen] = useState(() => window.innerWidth >= 1100);
   // Width of the side panel, dragged at its right edge; kept per SAP user in this browser.
   const SIDE_WIDTH_KEY = scopedKey("monx.sideWidth");
   const SIDE_DEFAULT = 300;
@@ -753,19 +752,15 @@ export function MonxDeveloper({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dialog, approving?.token, newTarget, newPackage]);
-  /** The chat's object plan (hand-over "Nesne planı kartı"): open until approved, revised or closed. */
-  const [planCard, setPlanCard] = useState<DevPlan | null>(null);
-  useEffect(() => {
-    if (incomingPlan) setPlanCard(incomingPlan);
-  }, [incomingPlan]);
-  /** The working copy of an approved plan opens as its own tab; monx-workcopy.json keeps what Uygula needs. */
+  /**
+   * The working copy of an approved plan waits in its chat card (27 Nov 2026): the card checks it with SAP and writes
+   * it; "Editörde aç" opens it as a tab (runShow). It no longer opens a tab by itself: that took the focus, stopped
+   * what the editor was doing and let SAP check the same objects twice.
+   */
   useEffect(() => {
     if (!incomingWorkcopy) return;
-    // the tab's id is the working copy's id: the chat's change card finds it (Kod, Diff Göster, its write)
-    const next = workcopyWorkspace(incomingWorkcopy);
-    autoCheck.current = true;
-    replaceWorkspace(next, next.files[0]?.path);
-    log(`Çalışma kopyası açıldı: ${incomingWorkcopy.objects.length} nesne. SAP'ye sohbetteki kartın Onayla'sı ya da Uygula yazar.`, "success");
+    const names = incomingWorkcopy.objects.map((o) => o.name).join(", ");
+    log(`Çalışma kopyası hazır: ${names}. Sohbetteki kartta Onayla ile SAP'ye yazılır; elle düzenlemek için Editörde aç.`, "success");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incomingWorkcopy]);
   /** The working copy against SAP's active version (a chat card's Diff Göster); read-only. */
@@ -3748,35 +3743,6 @@ export function MonxDeveloper({
           mode={creating}
           onClose={() => setCreating(null)}
           onCreate={(next) => replaceWorkspace(next)}
-        />
-      )}
-      {planCard && (
-        <PlanDialog
-          key={planCard.id}
-          plan={planCard}
-          services={services}
-          onClose={() => setPlanCard(null)}
-          onRevise={(text) => {
-            setPlanCard(null);
-            onAskAssistant?.(`Planı düzelt: ${text}`);
-          }}
-          onApprove={(approved, extras) => {
-            setPlanCard(null);
-            const detail = (key: string) =>
-              Object.entries(extras[key] || {})
-                .filter(([, v]) => v.trim())
-                .map(([k, v]) => `${k}=${v.trim()}`)
-                .join(", ");
-            log(`Plan onaylandı: ${approved.objects.length} nesne, paket ${approved.package}. Kod yazılıyor.`, "success");
-            onAskAssistant?.(
-              `Plan onaylandı. Paket: ${approved.package}. Nesneler (bu adlarla, değiştirmeden):\n` +
-                approved.objects
-                  .map((o) => `- ${o.type} ${o.name} (${o.key}${o.existing ? ", mevcut" : ", yeni"}): ${o.description || o.role}` +
-                    (detail(o.key) ? ` [${detail(o.key)}]` : ""))
-                  .join("\n") +
-                "\nŞimdi her nesnenin kodunu yaz ve sap_dev_workcopy ile çalışma kopyası olarak ver.",
-            );
-          }}
         />
       )}
       {devTool === "new" && (
