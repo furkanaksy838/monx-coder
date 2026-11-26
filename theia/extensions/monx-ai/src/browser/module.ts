@@ -131,7 +131,7 @@ class MinraAgent implements ChatAgent {
       const open = isApplyIntent(text) ? workcopyFromWorkspace(this.context.workspace) : null;
       if (open) {
         request.response.response.addContent(new MarkdownChatResponseContentImpl(
-          "Açık çalışma kopyası SAP'ye yazılmaya hazır. Kontrol edip **Onayla** deyin."));
+          "Açık çalışma kopyası SAP'ye yazılmaya hazır. Kontrol edip **Onayla** düğmesine basın."));
         request.response.response.addContent(new MonxChangeContent({ kind: "workcopy", copy: open }) as any);
         request.response.complete();
         return;
@@ -198,7 +198,7 @@ class MinraAgent implements ChatAgent {
               .filter((f: any) => typeof f?.path === "string" && typeof f?.content === "string")
               .map((f: any) => ({ path: f.path, content: f.content })), sentWorkspace);
             note += `\n\n> Değişiklik **Değişiklikler** alanında (${draft.files.map((f: any) => `\`${f.path}\``).join(", ")}). ` +
-              "İnceleyip *Çalışma kopyasına uygula* deyin.";
+              "İnceleyip **Çalışma kopyasına uygula** düğmesine basın.";
           } catch (e) {
             note += `\n\n> Değişiklik gösterilemedi: ${e instanceof Error ? e.message : e}`;
           }
@@ -212,7 +212,7 @@ class MinraAgent implements ChatAgent {
             className: String(r.className), methodName: String(r.methodName), needsApproval: r.needsApproval !== false,
             params: r.params && typeof r.params === "object" ? r.params : {},
           });
-          note += `\n\n> **${String(r.title)}** için SAP içi ajan formu açıldı. Sınıf SAP'de aktif olunca **SAP'ye kaydet** deyin.`;
+          note += `\n\n> **${String(r.title)}** için SAP içi ajan formu açıldı. Sınıf SAP'de aktif olunca **SAP'ye kaydet** düğmesine basın.`;
           continue;
         }
         if (draft?.kind === "dev_plan" && Array.isArray(draft.objects)) {
@@ -246,7 +246,7 @@ class MinraAgent implements ChatAgent {
         if (draft?.kind === "sap_action" && draft.card) {
           // An SAP içi ajan that needs approval: nothing ran; the card opens and runs only on Onayla
           this.context.proposeSapAction({ token: String(draft.token), sha256: String(draft.sha256), card: draft.card });
-          note += `\n\n> **${String(draft.card.title)}** için onay kartı açıldı. Bilgileri kontrol edip **Onayla** deyin.`;
+          note += `\n\n> **${String(draft.card.title)}** için onay kartı açıldı. Bilgileri kontrol edip **Onayla** düğmesine basın.`;
           continue;
         }
         try {
@@ -265,7 +265,7 @@ class MinraAgent implements ChatAgent {
           if (approval.kind === "delete") {
             // Nothing to diff: the deletion goes straight to the approval dialog.
             this.context.proposeSapDeletion(approval);
-            note += "\n\n> Silme onayı açıldı. Nesneyi ve transportu kontrol edip **SAP'den sil** deyin.";
+            note += "\n\n> Silme onayı açıldı. Nesneyi ve transportu kontrol edip **SAP'den sil** düğmesine basın.";
           } else {
             // the diff still opens in Değişiklikler (Kaydet works as before); the card in this answer is the short way
             const before = typeof draft.before === "string" ? draft.before : undefined;

@@ -56,12 +56,12 @@ export function DdicTable({ type, source }: { type: string; source: string }) {
       <div className="mxc-ddic-kind">{label(type).toLocaleUpperCase("tr")}</div>
       <table>
         <thead>
-          <tr>{fields && <th>FIELD</th>}<th>TYPE</th><th>LEN</th><th>DEC</th></tr>
+          <tr>{fields && <th>Alan</th>}<th>Tip</th><th>Uzunluk</th><th>Ondalık</th></tr>
         </thead>
         <tbody>
           {parsed.rows.map((r, i) => (
             <tr key={i}>
-              {fields && <td className="f">{r.key && <span className="mxc-key" title="Anahtar alan">key</span>}{r.field}</td>}
+              {fields && <td className="f">{r.key && <span className="mxc-key" title="Anahtar alan">anahtar</span>}{r.field}</td>}
               <td className="t">{r.type}</td>
               <td>{r.length}</td>
               <td>{r.decimals}</td>
@@ -106,7 +106,7 @@ function ObjectLine({ type, name, isNew, lines, state, errors, onFix }: {
           {errors.length > 8 && <div className="mxc-muted">+{errors.length - 8} hata daha</div>}
           {onFix && (
             <button className="mxc-ghost small fix" onClick={onFix} title="Hataları sohbete gönder; model düzeltsin">
-              <span className="codicon codicon-sparkle" /> Modele düzelt
+              <span className="codicon codicon-sparkle" /> monX düzeltsin
             </button>
           )}
         </div>
@@ -231,7 +231,7 @@ function OpenWorkcopy({ copy, live, services, state, applyResult, initialRequest
     onIssues: onApplied,
     onApplied: (result) => {
       if (result.status === "DONE")
-        onState("applied", [result.request || "yerel", result.activated === false ? "etkin değil" : "aktif"].join(" · "), result);
+        onState("applied", [result.request || "yerel", result.activated === false ? "inaktif" : "aktif"].join(" · "), result);
       else onState("partial", "Yarıda kaldı", result);
     },
   });
@@ -342,7 +342,7 @@ function OpenWorkcopy({ copy, live, services, state, applyResult, initialRequest
           </button>
         )}
         {partial && total > 0 && (
-          <button className="mxc-ghost" onClick={() => fix()}><span className="codicon codicon-sparkle" /> Modele düzelt</button>
+          <button className="mxc-ghost" onClick={() => fix()}><span className="codicon codicon-sparkle" /> monX düzeltsin</button>
         )}
         {!partial && (
           <button className="mxc-btn reject" disabled={!!a.busy} onClick={() => {
@@ -357,14 +357,14 @@ function OpenWorkcopy({ copy, live, services, state, applyResult, initialRequest
         </button>
         {copy.objects.some((o) => o.existing) && (
           <button className="mxc-ghost" onClick={onDiff} title="SAP'deki sürümle karşılaştır">
-            <span className="codicon codicon-diff" /> Diff Göster
+            <span className="codicon codicon-diff" /> Karşılaştır
           </button>
         )}
         <button className="mxc-ghost" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>
           <span className="codicon codicon-code" /> {showCode ? "Kodu Gizle" : "Kodu Göster"}
         </button>
         <button className="mxc-ghost" onClick={onShow} title="Çalışma kopyasını editörde aç (elle düzenlemek için)">
-          <span className="codicon codicon-go-to-file" /> Sekme
+          <span className="codicon codicon-go-to-file" /> Editörde aç
         </button>
       </div>
       {a.busy && <div className="mxc-why"><span className="codicon codicon-loading codicon-modifier-spin" />{a.busy}…</div>}
@@ -451,7 +451,7 @@ function OpenDraft({ approval, source, short, ddic, services, initialRequest, on
       {choice.loading && <div className="mxc-why"><span className="codicon codicon-loading codicon-modifier-spin" />SAP request ve kilitleri kontrol ediyor…</div>}
       {choice.error ? (
         <div className="mxc-msg Critical">
-          Request bilgisi alınamadı: {choice.error}. Diff Göster ile Değişiklikler alanında Kaydet&apos;le devam edebilirsiniz.
+          Request bilgisi alınamadı: {choice.error}. Karşılaştır ile Değişiklikler alanında Kaydet&apos;le devam edebilirsiniz.
         </div>
       ) : (
         <RequestField choice={choice} local={local} what="nesne" />
@@ -472,7 +472,7 @@ function OpenDraft({ approval, source, short, ddic, services, initialRequest, on
           <span className="codicon codicon-edit" /> Revize <span className={`codicon codicon-chevron-${reviseOpen ? "up" : "down"}`} />
         </button>
         <button className="mxc-ghost" onClick={onDiff} title="Değişiklikler alanında karşılaştır">
-          <span className="codicon codicon-diff" /> Diff Göster
+          <span className="codicon codicon-diff" /> Karşılaştır
         </button>
         <button className="mxc-ghost" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>
           <span className="codicon codicon-code" /> {showCode ? "Kodu Gizle" : "Kodu Göster"}

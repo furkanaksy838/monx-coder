@@ -3441,7 +3441,7 @@ export function MonxDeveloper({
                             title="Bu hatayı sohbete gönder; model düzeltsin"
                             onClick={() => askFix(d)}
                           >
-                            Modele düzelt
+                            monX düzeltsin
                           </button>
                         )}
                         </div>
