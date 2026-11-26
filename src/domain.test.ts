@@ -212,3 +212,11 @@ describe("large sources", () => {
     expect(() => parseWorkspace(ws)).toThrow();
   });
 });
+
+describe("validateLocal in an SAP tab", () => {
+  it("adds no generic backend / manifest notes (SAP checks the source itself)", () => {
+    const ws = createWorkspace("ZTEST", "sap");
+    expect(validateLocal(ws).filter((d) => d.severity === "info")).toEqual([]);
+    expect(validateLocal(createWorkspace("Ajan", "agent")).some((d) => d.severity === "info")).toBe(true);
+  });
+});

@@ -880,6 +880,14 @@ export function MonxDeveloper({
   const selectedChange =
     proposal?.changes.find((c) => c.path === diffPath) || proposal?.changes[0];
   const errors = diagnostics.filter((d) => d.severity === "error").length;
+  /** Sorunlar's one number (panel title and tab): the errors and warnings it lists. */
+  const problemCount = diagnostics.filter((d) => d.severity === "error" || d.severity === "warning").length;
+  /** "Modele düzelt" of a Sorunlar row: the error, where it is, to the chat. */
+  function askFix(d: Diagnostic) {
+    onAskAssistant?.(
+      `Şu hatayı düzelt: ${[d.path, d.line ? `satır ${d.line}` : ""].filter(Boolean).join(" ")}${d.path || d.line ? ": " : ""}${d.message}`,
+    );
+  }
   const localOnly = !services.saveWorkspace;
   const currentMode = modes.find((m) => m.id === workspace.mode) ?? {
     id: workspace.mode,
@@ -3136,7 +3144,7 @@ export function MonxDeveloper({
                 aria-expanded={bottomOpen}
               >
                 <Icon name={bottomOpen ? "slim-arrow-down" : "slim-arrow-up"} />
-                <strong>Sorunlar ({errors}) · İşlem günlüğü</strong>
+                <strong>Sorunlar ({problemCount}) · İşlem günlüğü</strong>
               </button>
             </div>
             {bottomOpen && (
@@ -3146,7 +3154,7 @@ export function MonxDeveloper({
                     className={bottomTab === "problems" ? "selected" : ""}
                     onClick={() => setBottomTab("problems")}
                   >
-                    Sorunlar ({diagnostics.length})
+                    Sorunlar ({problemCount})
                   </button>
                   <button
                     className={bottomTab === "log" ? "selected" : ""}
@@ -3159,9 +3167,9 @@ export function MonxDeveloper({
                   {bottomTab === "problems" ? (
                     diagnostics.length ? (
                       diagnostics.map((d, i) => (
+                        <div className="diagnostic-item" key={i}>
                         <button
                           className="diagnostic-row"
-                          key={i}
                           onClick={() => openProblem(d)}
                         >
                           <Icon
@@ -3183,11 +3191,22 @@ export function MonxDeveloper({
                           <span>{d.message}</span>
                           <small>{d.path || d.source}</small>
                         </button>
+                        {d.severity === "error" && onAskAssistant && (
+                          <button
+                            className="diagnostic-fix"
+                            title="Bu hatayı sohbete gönder; model düzeltsin"
+                            onClick={() => askFix(d)}
+                          >
+                            Modele düzelt
+                          </button>
+                        )}
+                        </div>
                       ))
                     ) : (
                       <div className="empty-log">
-                        Henüz kontrol çalıştırılmadı. Dosya ve manifest için
-                        Doğrula’yı kullanın.
+                        {workspace.mode === "sap"
+                          ? "Sorun yok. Sözdizimi ve SAP kontrolü için Doğrula’yı kullanın."
+                          : "Henüz kontrol çalıştırılmadı. Dosya ve manifest için Doğrula’yı kullanın."}
                       </div>
                     )
                   ) : logs.length ? (

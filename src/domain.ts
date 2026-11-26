@@ -441,6 +441,8 @@ export function validateLocal(workspace: Workspace): Diagnostic[] {
     )
       add("warning", "İş mantığı henüz tamamlanmamış.", file.path);
   }
+  // An ABAP/SAP tab is checked by SAP itself (syntax, Doğrula, Uygula); the generic notes only add noise there
+  if (workspace.mode === "sap") return diagnostics;
   if (
     workspace.files.some(
       (f) => f.language === "python" || f.language === "abap",

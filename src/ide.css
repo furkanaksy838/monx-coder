@@ -1751,3 +1751,33 @@ body.monx-resizing-rows {
 .object-mode.workcopy { border-color: var(--sapCriticalBorderColor, #e76500); color: var(--sapCriticalTextColor, #aa5808); }
 .object-mode.draft { border-color: var(--sapNeutralBorderColor, #788fa6); }
 .info-band { padding: 4px 12px 0; }
+
+/* Sorunlar: a row with its "Modele düzelt" action (the error goes to the chat) */
+.diagnostic-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--mx-bd-e5e5e5);
+}
+.diagnostic-item .diagnostic-row {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+.diagnostic-fix {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--mx-fg-0070f2);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+.diagnostic-item:hover .diagnostic-fix,
+.diagnostic-fix:focus-visible {
+  opacity: 1;
+  border-color: var(--mx-fg-0070f2);
+}
