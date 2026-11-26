@@ -568,6 +568,15 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      // the bell (26 Nov 2026): the same notifications as the Fiori bell
+      if (route === "/minra/notifications" && req.method === "GET") {
+        try {
+          json(res, 200, await minra.notifications(AbortSignal.timeout(20000)));
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       if (route === "/minra/folders" && req.method === "GET") {
         try {
           json(res, 200, await minra.folders(AbortSignal.timeout(30000)));
@@ -772,7 +781,7 @@ export function createApi(env: ServerEnv, root: string) {
       // the AI tools have no path to it.
       // Model menu: the user's own model; null goes back to the portal's active model
       // A developer takes a template (one developer each) or sends it back to the consultant with a note
-      const templateAction =/^\/minra\/agent-handoffs\/([0-9a-f]{32})\/(take|return|apply|ready)$/.exec(route);
+      const templateAction =/^\/minra\/agent-handoffs\/([0-9a-f]{32})\/(take|return|apply|ready|publish)$/.exec(route);
       if (templateAction && req.method === "POST") {
         const [, id, action] = templateAction;
         try {
@@ -782,9 +791,22 @@ export function createApi(env: ServerEnv, root: string) {
               ? await minra.applyAgentTemplate(id, input, AbortSignal.timeout(30000))
               : action === "ready"
                 ? await minra.handoffReady(id, { note: String(input?.note || "") }, AbortSignal.timeout(30000))
-                : await minra.returnAgentTemplate(id, input, AbortSignal.timeout(30000));
+                : action === "publish"
+                  ? await minra.publishHandoff(id, input, AbortSignal.timeout(30000))
+                  : await minra.returnAgentTemplate(id, input, AbortSignal.timeout(30000));
           console.log(`[monx] /agent-handoffs ${id.slice(0, 8)} ${action} ${currentUser(env)}`);
           json(res, 200, result);
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
+      const notificationRead = /^\/minra\/notifications\/(read-all|[0-9a-f]{32}\/read)$/.exec(route);
+      if (notificationRead && req.method === "POST") {
+        try {
+          const what = notificationRead[1];
+          json(res, 200, await minra.readNotification(what === "read-all" ? null : what.slice(0, 32),
+            AbortSignal.timeout(20000)));
         } catch (e: any) {
           json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
         }

@@ -343,6 +343,20 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         version: String(input.version || "").slice(0, 100),
       });
     },
+    /** After the business user accepted: the developer publishes that version (26 Nov 2026). */
+    async publishHandoff(id: unknown, input: { note?: unknown }, signal: AbortSignal) {
+      if (typeof id !== "string" || !CONVERSATION.test(id)) throw new MinraError("Geçersiz şablon.", 400);
+      return call(`/v1/agent-handoffs/${id}/publish`, signal, {
+        note: typeof input?.note === "string" ? input.note.trim().slice(0, 2000) : "",
+      });
+    },
+    /** The bell (the same notifications as Fiori's). */
+    notifications: (signal: AbortSignal) => call("/v1/notifications", signal),
+    async readNotification(id: unknown, signal: AbortSignal) {
+      if (id === null) return call("/v1/notifications/read-all", signal, {});
+      if (typeof id !== "string" || !/^[0-9a-f]{32}$/.test(id)) throw new MinraError("Geçersiz bildirim.", 400);
+      return call(`/v1/notifications/${id}/read`, signal, {});
+    },
     /** monX Coder's writes in SAP's log (YMONX_T_DEVLOG); "precheck" only proves YMONX DEV. */
     devLog: (entry: Record<string, unknown>, signal: AbortSignal) => call("/v1/dev/log", signal, entry),
     /** The user's chat folders (history filter). */

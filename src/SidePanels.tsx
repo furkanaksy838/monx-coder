@@ -240,6 +240,20 @@ function TemplateList({
   // "Danışmana geri gönder" (25 Nov 2026): the request goes back to the business user with the developer's note
   const [returning, setReturning] = useState("");
   const [returnNote, setReturnNote] = useState("");
+  // after the business user accepted: the developer publishes that version (26 Nov 2026)
+  async function publish(t: AgentTemplate) {
+    if (!services.publishAgentTemplate) return;
+    setBusy(t.id);
+    setError("");
+    try {
+      await services.publishAgentTemplate(t.id, "");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
   async function giveBack(t: AgentTemplate) {
     if (!services.returnAgentTemplate || !returnNote.trim()) return;
     setBusy(t.id);
@@ -376,8 +390,14 @@ function TemplateList({
               {t.status === "ready" && (
                 <small className="card-meta">Danışman deniyor; onaylayınca yayınlayabilirsiniz.</small>
               )}
-              {t.status === "accepted" && t.acceptedBy && (
+              {t.status === "accepted" && t.acceptedBy && !t.publishedVersion && (
                 <small className="card-meta">{t.acceptedBy} onayladı; yayınlayabilirsiniz.</small>
+              )}
+              {t.publishedVersion && (
+                <small className="card-meta">
+                  Yayınlandı · sürüm {t.publishedVersion}
+                  {t.publishedAt ? ` · ${t.publishedAt.slice(0, 16).replace("T", " ")}` : ""}
+                </small>
               )}
               {t.status === "returned" && t.returnedNote && (
                 <small className="card-meta">Danışmana geri gönderildi: {t.returnedNote}</small>
@@ -396,6 +416,13 @@ function TemplateList({
                   <button disabled={!!busy} onClick={() => void adopt(t)}>
                     <Icon name={mine ? "folder-blank" : "add-document"} />
                     {mine ? "Kod ajanını aç" : "Kod ajanı olarak aç"}
+                  </button>
+                )}
+                {services.publishAgentTemplate && t.status === "accepted" && !t.publishedVersion && (
+                  <button disabled={!!busy} onClick={() => void publish(t)}
+                    title="Danışmanın onayladığı sürümü yayınlar; danışman Fiori'deki zilinden görür">
+                    <Icon name="upload-to-cloud" />
+                    Yayınla
                   </button>
                 )}
                 {services.returnAgentTemplate && ["new", "taken", "rework"].includes(t.status) && (

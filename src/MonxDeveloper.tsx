@@ -8,6 +8,7 @@ import { TransportDialog } from "./TransportDialog";
 import { NewProgramDialog } from "./NewProgramDialog";
 import { PlanDialog } from "./PlanDialog";
 import { ApplyDialog } from "./ApplyDialog";
+import { NotificationBell } from "./NotificationBell";
 import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
 import { orderRequests, rememberRequest, requestLabel } from "./requests";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
@@ -2210,6 +2211,16 @@ export function MonxDeveloper({
           </button>
         ))}
         <div className="activity-spacer" />
+        <NotificationBell
+          services={services}
+          onOpen={(link) => {
+            // a request or an agent's message: Otonom ajanlar (its Şablonlar tab lists the requests)
+            if (link && ["handoff", "code_run", "run", "approval"].includes(link.type)) {
+              setActiveMode("agent");
+              setSideOpen(true);
+            }
+          }}
+        />
         {(!externalChat || renderAssistant) && (
           <button
             className={`activity-item ${chatOpen ? "active" : ""}`}

@@ -224,6 +224,29 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       if (!response.ok) throw new Error(result.error || "Bildirim gönderilemedi.");
       return result;
     },
+    publishAgentTemplate: async (id, note) => {
+      const response = await fetch(`${base}/minra/agent-handoffs/${encodeURIComponent(id)}/publish`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Yayınlanamadı.");
+      return result;
+    },
+    notifications: async () => {
+      const response = await fetch(`${base}/minra/notifications`, { credentials: "same-origin" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Bildirimler alınamadı.");
+      return { notifications: Array.isArray(result.notifications) ? result.notifications : [],
+        unread: Number(result.unread) || 0 };
+    },
+    markNotificationRead: async (id) => {
+      const path = id ? `/minra/notifications/${encodeURIComponent(id)}/read` : "/minra/notifications/read-all";
+      await fetch(`${base}${path}`, { method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" }, body: "{}" });
+    },
     returnAgentTemplate: async (id, note) => {
       const response = await fetch(`${base}/minra/agent-handoffs/${encodeURIComponent(id)}/return`, {
         method: "POST",

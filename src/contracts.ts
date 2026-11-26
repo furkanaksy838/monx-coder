@@ -86,10 +86,25 @@ export interface AgentTemplate {
   reworkNote?: string | null;
   acceptedBy?: string | null;
   acceptedAt?: string | null;
+  /** 26 Nov 2026: the accepted version the developer published in monX Coder. */
+  publishedVersion?: string | null;
+  publishedAt?: string | null;
+  publishedBy?: string | null;
   /** One word for the list: the status, then what became of the agent (published, shadow, live, paused). */
   stage?: AgentTemplate["status"] | "published" | "shadow" | "live" | "paused";
   life?: { agentId: string; version: number | null; publishedAt: string | null;
     systems: { system: string; mode: string; state: string; version: number }[] } | null;
+}
+
+/** One item of the bell (/v1/notifications), the same as the Fiori bell's. */
+export interface MonxNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  readAt: string | null;
+  link?: { type: string; id?: string; runId?: string; agentId?: string; runRef?: string } | null;
 }
 
 export interface SapNavigationTarget {
@@ -224,6 +239,12 @@ export interface DeveloperServices {
   /** The business user who sent it hears that it is live (Fiori bell). */
   readyAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;
   returnAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;
+  /** After the business user accepted: the developer publishes that version (the request shows Yayınlandı). */
+  publishAgentTemplate?: (id: string, note: string) => Promise<AgentTemplate>;
+  /** The bell: the user's notifications (newest first) and how many are unread. */
+  notifications?: () => Promise<{ notifications: MonxNotification[]; unread: number }>;
+  /** One notification read, or all of them (null). */
+  markNotificationRead?: (id: string | null) => Promise<void>;
   /** A new Workbench request for the program's package. */
   createSapTransport?: (input: { uri: string; text: string; package?: string }, signal: AbortSignal) => Promise<{ request: string }>;
   /** SAP's request decision for objects about to be written (hand-over cases A-H). */

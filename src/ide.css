@@ -1561,3 +1561,31 @@ body.monx-resizing-rows {
   gap: 2px;
   margin-top: 6px;
 }
+
+/* the bell (26 Nov 2026): same notifications as the Fiori bell */
+.bell { position: relative; }
+.bell-badge {
+  position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--sapNegativeColor, #d32030); color: #fff; font-size: 10px; line-height: 16px; text-align: center;
+  font-weight: 700; pointer-events: none;
+}
+.bell-panel {
+  position: absolute; left: calc(100% + 6px); bottom: 0; z-index: 50; width: 360px; max-height: 70vh; overflow: auto;
+  background: var(--sapGroup_ContentBackground, #fff); color: var(--sapTextColor, #1d2d3e);
+  border: 1px solid var(--sapGroup_ContentBorderColor, #d9d9d9); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.bell-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px;
+  border-bottom: 1px solid var(--sapGroup_ContentBorderColor, #e5e5e5); }
+.bell-head .link-button { background: none; border: 0; color: var(--sapLinkColor, #0a6ed1); cursor: pointer; font: inherit; }
+.bell-empty { padding: 12px; margin: 0; }
+.bell-list { list-style: none; margin: 0; padding: 0; }
+.bell-item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 10px 12px;
+  background: none; border: 0; border-bottom: 1px solid var(--sapGroup_ContentBorderColor, #f0f0f0); cursor: pointer;
+  color: inherit; font: inherit; }
+.bell-item:hover { background: var(--sapList_Hover_Background, #f5f6f7); }
+.bell-item.unread { border-left: 3px solid var(--sapBrandColor, #0a6ed1); }
+.bell-item.unread .bell-title { font-weight: 700; }
+.bell-body { font-size: 12px; opacity: 0.85; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.bell-time { font-size: 11px; opacity: 0.6; }
