@@ -149,3 +149,15 @@ export function isApplyIntent(text: string): boolean {
 export function lineCount(source: string): number {
   return source ? source.replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n").length : 0;
 }
+
+/**
+ * A tab's short title (26 Nov 2026): a working copy shows its object (one object) or its task without the
+ * "Çalışma kopyası: " prefix and a repeated "çalışma kopyası" at the end; the full name stays the tooltip.
+ */
+export function shortTabTitle(ws: Workspace): string {
+  const meta = workcopyMeta(ws);
+  if (meta?.objects.length === 1 && meta.objects[0].name) return meta.objects[0].name;
+  const name = ws.name.startsWith(WORKCOPY_PREFIX) ? ws.name.slice(WORKCOPY_PREFIX.length) : ws.name;
+  const short = name.replace(/\s*[(\-–·:]?\s*çalışma kopyası\)?\s*$/i, "").trim();
+  return short || name;
+}

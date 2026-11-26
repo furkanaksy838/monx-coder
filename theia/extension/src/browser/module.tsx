@@ -63,6 +63,20 @@ import "./style.css";
 import {SkillService} from '@theia/ai-core/lib/browser/skill-service';
 import {Event} from '@theia/core';
 import { ChatWelcomeMessageProvider } from "@theia/ai-chat-ui/lib/browser/chat-tree-view/chat-view-tree-widget";
+import { nls } from "@theia/core/lib/common/nls";
+
+/**
+ * Theia's own chat texts that have no setting, in Turkish (26 Nov 2026): the chat input's "Ask a question". Theia
+ * reads them through nls.localize at render time; the app runs without a language pack, so they are answered here.
+ */
+const TURKISH_TEXTS: Record<string, string> = {
+  "theia/ai/chat-ui/askQuestion": "Bir soru sorun",
+};
+(() => {
+  const target = nls as unknown as { localize: (key: string, defaultValue: string, ...args: unknown[]) => string };
+  const original = target.localize;
+  target.localize = (key, defaultValue, ...args) => TURKISH_TEXTS[key] ?? original(key, defaultValue, ...args);
+})();
 
 function Workbench({
   provider,

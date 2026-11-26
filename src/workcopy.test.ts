@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ddicRows, isApplyIntent, lineCount, workcopyApplyObjects, workcopyFromWorkspace, workcopyWorkspace } from "./workcopy";
+import { ddicRows, isApplyIntent, lineCount, shortTabTitle, workcopyApplyObjects, workcopyFromWorkspace, workcopyWorkspace } from "./workcopy";
 import { fixRequestText } from "./ChangeCard";
 
 describe("ddicRows", () => {
@@ -74,5 +74,21 @@ describe("fixRequestText", () => {
     const text = fixRequestText([{ name: "ZSTOCK", line: 12, message: "Feld X ist unbekannt." }, { name: "ZST", message: "Typ fehlt" }]);
     expect(text).toContain("- ZSTOCK satır 12: Feld X ist unbekannt.");
     expect(text).toContain("- ZST: Typ fehlt");
+  });
+});
+
+describe("shortTabTitle", () => {
+  const ws = (name: string, objects: string[] = []) => ({
+    ...workcopyWorkspace({ id: "11111111-2222-4333-8444-555555555555", summary: "x", package: "$TMP",
+      objects: objects.map((n) => ({ type: "PROG", name: n, title: "", existing: false, source: "" })) }),
+    name,
+  });
+  it("shows the one object of a working copy", () => expect(shortTabTitle(ws("Çalışma kopyası: Rapor", ["ZREP"]))).toBe("ZREP"));
+  it("drops the prefix and a repeated suffix", () => {
+    expect(shortTabTitle(ws("Çalışma kopyası: Stok raporu çalışma kopyası", ["A", "B"]))).toBe("Stok raporu");
+    expect(shortTabTitle(ws("Çalışma kopyası: Stok raporu", ["A", "B"]))).toBe("Stok raporu");
+  });
+  it("keeps other names", () => {
+    expect(shortTabTitle({ schemaVersion: 1, id: "a", name: "ZPROG", mode: "sap", files: [] } as never)).toBe("ZPROG");
   });
 });

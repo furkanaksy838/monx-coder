@@ -17,6 +17,7 @@ import { TheiaChatSlot } from "./chat-slot";
 import { enhanceChatInput } from "./chat-input-extras";
 import { applyTheme, CODER_THEMES, savedTheme, type CoderTheme } from "./coder-theme";
 import monxLogo from "./monx-logo.png";
+import { friendlyModel } from "../../../../src/model-names";
 
 type Me = {
   user: string;
@@ -606,7 +607,7 @@ function ModelPicker({ messages }: { messages: MessageService }) {
     };
   }, [open]);
   // like the Fiori chat's menu (25 Nov 2026): the model's own name, never the portal entry's ("AZURE")
-  const name = (id: string | null) => models?.options.find((o) => o.id === id)?.model;
+  const name = (id: string | null) => friendlyModel(models?.options.find((o) => o.id === id)?.model) || undefined;
   const vendors: { vendor: string; options: Models["options"] }[] = [];
   for (const o of models?.options || []) {
     const vendor = o.vendor || "Diğer";
@@ -684,7 +685,7 @@ function ModelPicker({ messages }: { messages: MessageService }) {
             {vendors.map((g) => (
               <div key={g.vendor} role="group" aria-label={g.vendor}>
                 <div className="chat-popover-label">{g.vendor}</div>
-                {g.options.map((o) => option(o.id, o.model, ""))}
+                {g.options.map((o) => option(o.id, friendlyModel(o.model), friendlyModel(o.model) !== o.model ? o.model : ""))}
               </div>
             ))}
             {models && !models.options.length && <p className="chat-popover-hint">Seçilebilir model yok.</p>}

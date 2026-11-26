@@ -1781,3 +1781,18 @@ body.monx-resizing-rows {
   opacity: 1;
   border-color: var(--mx-fg-0070f2);
 }
+
+/* SAP Gezgini > Açtığım nesneler: type icon, name, the object's short text */
+.file-item.sap-recent .sap-recent-name {
+  flex-shrink: 0;
+  max-width: 60%;
+  font-family: var(--sapFontFamily);
+}
+.file-item.sap-recent .sap-recent-desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mx-fg-5b7997);
+  font-size: 12px;
+}

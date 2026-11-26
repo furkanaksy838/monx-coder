@@ -125,7 +125,7 @@ export function SapRepositorySearch({
           value={type}
           onChange={(event) => setType(event.target.value)}
         >
-          <option value="">All Objects</option>
+          <option value="">Tüm nesneler</option>
           <optgroup label="Repository">
             <option value="APPL">Application Hierarchy</option>
             <option value="DEVC">Package</option>

@@ -4,7 +4,9 @@ import { Button } from "@ui5/webcomponents-react/Button";
 import { Icon } from "@ui5/webcomponents-react/Icon";
 import { scopedKey } from "./user-scope";
 import type { ApplyObject, ApplyResult, ChatCardCommand, DevPlan, SapNavigationTarget, TransportInfo, TransportOptions } from "./contracts";
-import { workcopyWorkspace } from "./workcopy";
+import { shortTabTitle, workcopyWorkspace } from "./workcopy";
+import { friendlyModel } from "./model-names";
+import { sapKind, sapTypeIcon } from "./sap-icons";
 import { TransportDialog } from "./TransportDialog";
 import { NewProgramDialog } from "./NewProgramDialog";
 import { PlanDialog } from "./PlanDialog";
@@ -2483,16 +2485,30 @@ export function MonxDeveloper({
               {recentSap.length > 0 && (
                 <div className="sap-drafts">
                   <span className="meta-label">Açtığım nesneler</span>
-                  {recentSap.map((row) => (
-                    <button
-                      key={row.id}
-                      className="file-item"
-                      onClick={() => replaceWorkspace(row)}
-                    >
-                      <Icon name="document" />
-                      <span>{row.name}</span>
-                    </button>
-                  ))}
+                  {recentSap.map((row) => {
+                    // the object's type icon and its short text, from what SAP said when it was opened
+                    const meta = (() => {
+                      try {
+                        return JSON.parse(row.files.find((f) => f.path === "sap-object.json")?.content || "{}");
+                      } catch {
+                        return {};
+                      }
+                    })();
+                    const type = String(meta.type || "");
+                    const description = String(meta.description || "");
+                    return (
+                      <button
+                        key={row.id}
+                        className="file-item sap-recent"
+                        title={[row.name, type && sapKind(type), description].filter(Boolean).join(" · ")}
+                        onClick={() => replaceWorkspace(row)}
+                      >
+                        <Icon name={sapTypeIcon(type)} />
+                        <span className="sap-recent-name">{row.name}</span>
+                        {description && <small className="sap-recent-desc">{description}</small>}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </>
@@ -2588,7 +2604,7 @@ export function MonxDeveloper({
                 title={tab.ws.name}
               >
                 <Icon name={icon} />
-                <span>{tab.ws.name}</span>
+                <span>{shortTabTitle(tab.ws)}</span>
                 <button
                   className={`tab-close ${tab.dirty ? "dirty" : ""}`}
                   aria-label={`${tab.ws.name} sekmesini kapat`}
@@ -3378,7 +3394,7 @@ export function MonxDeveloper({
                       <div className="composer-actions">
                         <span>
                           {services.generate
-                            ? modelName || "MONX AI Gateway"
+                            ? friendlyModel(modelName) || "MONX AI Gateway"
                             : "AI servisi bağlı değil"}
                         </span>
                         <Button
@@ -3402,11 +3418,9 @@ export function MonxDeveloper({
               </aside>
             )}
           <footer className="status-bar">
-            <span>
+            <span title={localOnly ? undefined : `Revizyon: ${workspace.serverRevision || "Yeni"}`}>
               <Icon name="document" />
-              {localOnly
-                ? "Yerel taslak"
-                : `Revizyon: ${workspace.serverRevision || "Yeni"}`}
+              {localOnly ? "Yerel taslak" : workspace.serverRevision ? "Kaydedildi" : "Yeni"}
             </span>
             <span>
               {source.language} · Satır {selection.line}, Sütun{" "}
@@ -3791,7 +3805,7 @@ export function MonxDeveloper({
                       <strong>
                         {provider === "sap"
                           ? "SAP OData"
-                          : modelName || "MONX AI"}
+                          : friendlyModel(modelName) || "MONX AI"}
                       </strong>
                       <span
                         className={
