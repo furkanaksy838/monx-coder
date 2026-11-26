@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { createApi } from "./api.ts";
-import { activationMessages } from "./sap-repository.ts";
+import { activationMessages, functionSource } from "./sap-repository.ts";
 import { establish, SESSION_COOKIE } from "./sap-session.ts";
 
 /**
@@ -158,11 +158,83 @@ describe("Uygula through ADT", () => {
 
   it("an apply with another type keeps YCL_MONX_APPLY's own write", async () => {
     vi.stubGlobal("fetch", fakeSap());
-    const r = await post("/minra/apply", { ...input, objects: [...objects, { ...objects[1], type: "CLAS", name: "ZCL_X" }] });
+    const r = await post("/minra/apply", { ...input, objects: [...objects, { ...objects[1], type: "TABL", name: "ZTAB_X" }] });
     expect(r.data.via).toBe("sap");
     const brain = calls.filter((c) => c.path.endsWith("/v1/dev/apply")).map((c) => JSON.parse(c.body!));
     expect(brain.map((b) => b.mode)).toEqual([undefined]);
     expect(adtSteps()).toEqual([]);
+  });
+});
+
+describe("function modules through ADT", () => {
+  it("the monX definition becomes Eclipse's source form (interface in the FUNCTION statement)", () => {
+    expect(functionSource("Z_SD_READ", {
+      group: "ZSD_GRP",
+      importing: [{ name: "IV_VBELN", type: "VBELN_VA", by_value: true }, { name: "IV_MAX", type: "I", optional: true },
+        { name: "IV_LANG", type: "SPRAS", default: "SY-LANGU" }],
+      exporting: [{ name: "ET_ITEMS", type: "ZSD_TT_ITEMS" }],
+      exceptions: ["NOT_FOUND"],
+      body: "  SELECT * FROM vbap INTO TABLE @et_items WHERE vbeln = @iv_vbeln.\n",
+    })).toBe([
+      "FUNCTION z_sd_read",
+      "  IMPORTING",
+      "    VALUE(iv_vbeln) TYPE vbeln_va",
+      "    iv_max TYPE i OPTIONAL",
+      "    iv_lang TYPE spras DEFAULT SY-LANGU",
+      "  EXPORTING",
+      "    et_items TYPE zsd_tt_items",
+      "  EXCEPTIONS",
+      "    not_found.",
+      "",
+      "  SELECT * FROM vbap INTO TABLE @et_items WHERE vbeln = @iv_vbeln.",
+      "ENDFUNCTION.",
+    ].join("\n"));
+    expect(functionSource("Z_PING", { group: "ZG", body: "" })).toBe("FUNCTION z_ping.\n\n\nENDFUNCTION.");
+  });
+
+  it("a new function module in a group that does not exist: the group first, both activated, CREATED_FG to SAP's log", async () => {
+    const FM = "/sap/bc/adt/functions/groups/zsd_grp/fmodules/z_sd_read";
+    prepared = { ok: true, applied: false, prepared: true, apply_id: APPLY_ID, request: "",
+      objects: [{ seq: 1, type: "FUNC", name: "Z_SD_READ", kind: "N", action: "CREATED", request: "", task: "", ok: true, errors: [] }] };
+    const base = fakeSap();
+    vi.stubGlobal("fetch", vi.fn(async (u: string | URL, init?: RequestInit) => {
+      const url = new URL(String(u));
+      const method = init?.method || "GET";
+      if (url.pathname === "/sap/bc/adt/functions/groups/zsd_grp" && method === "GET") {
+        calls.push({ method, path: url.pathname, query: url.search });
+        return new Response("not found", { status: 404 });
+      }
+      if (["/sap/bc/adt/functions/groups", "/sap/bc/adt/functions/groups/zsd_grp/fmodules"].includes(url.pathname) && method === "POST") {
+        calls.push({ method, path: url.pathname, query: url.search, body: String(init?.body) });
+        return new Response("<created/>", { status: 201 });
+      }
+      if (url.pathname === FM || url.pathname === `${FM}/source/main`) {
+        calls.push({ method, path: url.pathname, query: url.search, body: typeof init?.body === "string" ? init.body : undefined });
+        return url.searchParams.get("_action") === "LOCK"
+          ? new Response("<LOCK_HANDLE>H9</LOCK_HANDLE>", { status: 200 }) : new Response("", { status: 200 });
+      }
+      return base(u, init);
+    }));
+    const def = { group: "ZSD_GRP", group_text: "SD okuma", description: "Sipariş oku", body: "WRITE 1." };
+    const r = await post("/minra/apply", { ...input, request: "", objects: [
+      { type: "FUGR", name: "ZSD_GRP", package: "$TMP", title: "SD okuma", kind: "N", source: "{}" },
+      { type: "FUNC", name: "Z_SD_READ", package: "$TMP", title: "Sipariş oku", kind: "N", source: JSON.stringify(def) }] });
+    expect(r.data).toMatchObject({ applied: true, via: "adt", status: "DONE" });
+    expect(r.data.objects[0].action).toBe("CREATED_FG");
+    const steps = calls.filter((c) => c.path.startsWith("/sap/bc/adt/functions") || c.path === "/sap/bc/adt/activation")
+      .map((c) => `${c.method} ${c.path}${c.query.includes("LOCK") ? (c.query.includes("UNLOCK") ? " UNLOCK" : " LOCK") : ""}`);
+    expect(steps).toEqual([
+      "GET /sap/bc/adt/functions/groups/zsd_grp", "POST /sap/bc/adt/functions/groups",
+      "POST /sap/bc/adt/functions/groups/zsd_grp/fmodules", `POST ${FM} LOCK`, `PUT ${FM}/source/main`, `POST ${FM} UNLOCK`,
+      "POST /sap/bc/adt/activation",
+    ]);
+    expect(calls.find((c) => c.path === "/sap/bc/adt/functions/groups")!.body).toContain('<adtcore:packageRef adtcore:name="$TMP"/>');
+    expect(calls.find((c) => c.method === "PUT")!.body).toBe("FUNCTION z_sd_read.\n\nWRITE 1.\nENDFUNCTION.");
+    const activation = calls.find((c) => c.path === "/sap/bc/adt/activation")!.body!;
+    expect(activation).toContain('adtcore:uri="/sap/bc/adt/functions/groups/zsd_grp"');
+    expect(activation).toContain(`adtcore:uri="${FM}"`);
+    const record = JSON.parse(calls.filter((c) => c.path.endsWith("/v1/dev/apply"))[1].body!);
+    expect(record.results).toEqual([{ seq: 1, ok: true, message: "", action: "CREATED_FG" }]);
   });
 });
 

@@ -500,12 +500,13 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       });
     },
     /** After the ADT write of a prepared apply: its outcome per log row in SAP (the take-back reads that log). */
-    async recordApply(applyId: string, results: { seq: number; ok: boolean; message: string }[], signal: AbortSignal) {
+    async recordApply(applyId: string, results: { seq: number; ok: boolean; message: string; action?: "CREATED_FG" }[],
+      signal: AbortSignal) {
       if (!/^[0-9a-f]{32}$/.test(applyId) || !results.length) throw new MinraError("Geçersiz uygulama sonucu.", 400);
       return call("/v1/dev/apply", signal, {
         apply_id: applyId,
         mode: "record",
-        results: results.map((r) => ({ seq: r.seq, ok: r.ok, message: r.message.slice(0, 2000) })),
+        results: results.map((r) => ({ seq: r.seq, ok: r.ok, message: r.message.slice(0, 2000), ...(r.action ? { action: r.action } : {}) })),
         sha256: createHash("sha256").update(`monx-apply-record-v1\n${applyId}`).digest("hex"),
       });
     },

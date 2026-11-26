@@ -391,8 +391,10 @@ export function createApi(env: ServerEnv, root: string) {
    */
   async function applyWorkcopy(input: any, signal: AbortSignal) {
     const objects: any[] = Array.isArray(input?.objects) ? input.objects : [];
+    // ADT writes programs, includes, classes and new function modules (with their new group); an apply with any other
+    // object (dictionary, an existing function module) keeps YCL_MONX_APPLY's own write for now
     const adt = env.MONX_APPLY_ADT !== "0" && objects.length > 0 &&
-      objects.every((o) => o && (o.type === "PROG" || o.type === "INCL"));
+      objects.every((o) => o && (["PROG", "INCL", "CLAS", "FUGR"].includes(o.type) || (o.type === "FUNC" && o.kind === "N")));
     if (!adt) return minra.applyWorkcopy(input, signal);
     const prepared: any = await minra.applyWorkcopy({ ...input, mode: "prepare" }, signal);
     if (prepared?.applied || !Array.isArray(prepared?.objects)) return prepared;      // SAP's pre-check refused
@@ -412,6 +414,7 @@ export function createApi(env: ServerEnv, root: string) {
       seq: r.seq,
       ok: r.ok,
       message: r.errors.filter((e) => e.code === "adt").map((e) => e.message).join(" · "),
+      ...(r.action ? { action: r.action } : {}),
     }));
     let recordError = "";
     await minra.recordApply(prepared.apply_id, results, signal).catch((e) => {
@@ -434,7 +437,7 @@ export function createApi(env: ServerEnv, root: string) {
         const errors = [...(result?.errors || []),
           ...(!outcome.activated && input.activate !== false && r === rows[rows.length - 1]
             ? outcome.activationErrors.map((message) => ({ code: "activation", message })) : [])];
-        return { type: r.type, name: r.name, action: r.action, request: r.request, task: r.task,
+        return { type: r.type, name: r.name, action: result?.action || r.action, request: r.request, task: r.task,
           ok: !!result?.ok && !errors.length, errors: result ? errors : [{ code: "not_run", message: "Yazılmadı: önceki nesnede durdu." }] };
       }),
     };

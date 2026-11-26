@@ -18,7 +18,8 @@ export function adtMessage(text: string): string {
 /** The objects "Uygula" writes through ADT (26 Nov 2026); the other types still go through YCL_MONX_APPLY. */
 export interface AdtApplyObject {
   seq: number;
-  type: "PROG" | "INCL";
+  /** FUNC only new (its source is the monX definition JSON); an existing function module keeps YCL_MONX_APPLY. */
+  type: "PROG" | "INCL" | "CLAS" | "FUNC";
   name: string;
   kind: "N" | "E";
   package: string;
@@ -28,34 +29,83 @@ export interface AdtApplyObject {
   request: string;
 }
 export interface AdtApplyOutcome {
-  results: { seq: number; ok: boolean; errors: { code: string; message: string; line?: number }[] }[];
+  /** action CREATED_FG: a new function module that opened its group (the take-back deletes the group too). */
+  results: { seq: number; ok: boolean; action?: "CREATED_FG"; errors: { code: string; message: string; line?: number }[] }[];
   activated: boolean;
   /** An activation that failed without a message about one object. */
   activationErrors: string[];
 }
 const xmlAttr = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-/** How Eclipse creates each type: the ADT collection, its content type and the new object's document. */
-export const ADT_APPLY: Record<AdtApplyObject["type"], { collection: string; contentType: string; xml: (o: AdtApplyObject) => string }> = {
-  PROG: {
-    collection: "/sap/bc/adt/programs/programs",
-    contentType: "application/vnd.sap.adt.programs.programs.v2+xml",
-    xml: (o) =>
-      '<?xml version="1.0" encoding="UTF-8"?><program:abapProgram xmlns:program="http://www.sap.com/adt/programs/programs" ' +
-      `xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="${xmlAttr(o.title.slice(0, 70))}" ` +
-      `adtcore:name="${xmlAttr(o.name)}" adtcore:type="PROG/P"><adtcore:packageRef adtcore:name="${xmlAttr(o.package)}"/>` +
-      "</program:abapProgram>",
-  },
-  INCL: {
-    collection: "/sap/bc/adt/programs/includes",
-    contentType: "application/vnd.sap.adt.programs.includes.v2+xml",
-    xml: (o) =>
-      '<?xml version="1.0" encoding="UTF-8"?><include:abapInclude xmlns:include="http://www.sap.com/adt/programs/includes" ' +
-      `xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="${xmlAttr(o.title.slice(0, 70))}" ` +
-      `adtcore:name="${xmlAttr(o.name)}" adtcore:type="PROG/I"><adtcore:packageRef adtcore:name="${xmlAttr(o.package)}"/>` +
-      "</include:abapInclude>",
-  },
-};
+const adtDoc = (root: string, ns: string, type: string, o: { name: string; title: string }, inner: string) =>
+  `<?xml version="1.0" encoding="UTF-8"?><${root} xmlns:${root.split(":")[0]}="${ns}" ` +
+  `xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="${xmlAttr(o.title.slice(0, 70))}" ` +
+  `adtcore:name="${xmlAttr(o.name.toUpperCase())}" adtcore:type="${type}">${inner}</${root}>`;
+const packageRef = (pkg: string) => `<adtcore:packageRef adtcore:name="${xmlAttr(pkg.toUpperCase())}"/>`;
+/** monX's definition of a new function module (sap_dev_propose_function), the workcopy's FUNC text. */
+interface FunctionDefinition {
+  group: string;
+  group_text?: string;
+  description?: string;
+  importing?: { name: string; type: string; optional?: boolean; default?: string; by_value?: boolean }[];
+  exporting?: { name: string; type: string; by_value?: boolean }[];
+  changing?: { name: string; type: string; optional?: boolean; default?: string; by_value?: boolean }[];
+  exceptions?: string[];
+  body?: string;
+}
+/** A function module as ADT keeps its source: the interface in the FUNCTION statement (Eclipse's form). */
+export function functionSource(name: string, def: FunctionDefinition): string {
+  const param = (p: { name: string; type: string; optional?: boolean; default?: string; by_value?: boolean }, optional = true) =>
+    `    ${p.by_value ? `VALUE(${p.name.toLowerCase()})` : p.name.toLowerCase()} TYPE ${p.type.toLowerCase()}` +
+    `${optional && p.default ? ` DEFAULT ${p.default}` : optional && p.optional ? " OPTIONAL" : ""}`;
+  const parts: string[] = [];
+  if (def.importing?.length) parts.push("  IMPORTING", ...def.importing.map((p) => param(p)));
+  if (def.exporting?.length) parts.push("  EXPORTING", ...def.exporting.map((p) => param(p, false)));
+  if (def.changing?.length) parts.push("  CHANGING", ...def.changing.map((p) => param(p)));
+  if (def.exceptions?.length) parts.push("  EXCEPTIONS", ...def.exceptions.map((e) => `    ${e.toLowerCase()}`));
+  const body = String(def.body || "").replace(/\r\n/g, "\n").replace(/\s+$/, "");
+  return [`FUNCTION ${name.toLowerCase()}${parts.length ? "" : "."}`, ...(parts.length ? [...parts.slice(0, -1), `${parts[parts.length - 1]}.`] : []),
+    "", body, "ENDFUNCTION."].join("\n");
+}
+/**
+ * How Eclipse creates and writes each type: the object's URI, its ADT collection, content type and new-object
+ * document, and the source ADT keeps (a function module's from monX's definition).
+ */
+export function adtTarget(o: AdtApplyObject): { uri: string; collection: string; contentType: string; xml: string; source: string;
+  group?: { name: string; uri: string; xml: string } } {
+  const name = encodeURIComponent(o.name.toLowerCase());
+  if (o.type === "FUNC") {
+    const def = JSON.parse(o.source) as FunctionDefinition;
+    const group = String(def.group || "").toUpperCase();
+    if (!/^[A-Z0-9_/]{1,26}$/.test(group)) throw new Error(`${o.name}: fonksiyon grubu tanımda yok.`);
+    const groupUri = `/sap/bc/adt/functions/groups/${encodeURIComponent(group.toLowerCase())}`;
+    return {
+      uri: `${groupUri}/fmodules/${name}`,
+      collection: `${groupUri}/fmodules`,
+      contentType: "application/vnd.sap.adt.functions.fmodules.v3+xml",
+      xml: adtDoc("fmodule:abapFunctionModule", "http://www.sap.com/adt/functions/fmodules", "FUGR/FF",
+        { name: o.name, title: def.description || o.title },
+        `<adtcore:containerRef adtcore:name="${xmlAttr(group)}" adtcore:type="FUGR/F" adtcore:uri="${groupUri}"/>`),
+      source: functionSource(o.name, def),
+      group: {
+        name: group,
+        uri: groupUri,
+        xml: adtDoc("group:abapFunctionGroup", "http://www.sap.com/adt/functions/groups", "FUGR/F",
+          { name: group, title: def.group_text || def.description || o.title }, packageRef(o.package)),
+      },
+    };
+  }
+  const kind = {
+    PROG: { collection: "/sap/bc/adt/programs/programs", contentType: "application/vnd.sap.adt.programs.programs.v2+xml",
+      xml: adtDoc("program:abapProgram", "http://www.sap.com/adt/programs/programs", "PROG/P", o, packageRef(o.package)) },
+    INCL: { collection: "/sap/bc/adt/programs/includes", contentType: "application/vnd.sap.adt.programs.includes.v2+xml",
+      xml: adtDoc("include:abapInclude", "http://www.sap.com/adt/programs/includes", "PROG/I", o, packageRef(o.package)) },
+    CLAS: { collection: "/sap/bc/adt/oo/classes", contentType: "application/vnd.sap.adt.oo.classes.v4+xml",
+      xml: adtDoc("class:abapClass", "http://www.sap.com/adt/oo/classes", "CLAS/OC", o,
+        `${packageRef(o.package)}<class:superClassRef/>`).replace("<class:abapClass ", '<class:abapClass class:final="true" class:visibility="public" ') },
+  }[o.type];
+  return { uri: `${kind.collection}/${name}`, ...kind, source: o.source.replace(/\r\n/g, "\n") };
+}
 /** Errors of an ADT activation answer with the object and line they name (#start=line,col in their link). */
 export function activationMessages(xml: string): { text: string; uri: string; line?: number }[] {
   return [...xml.matchAll(/<msg\b([^>]*)>[\s\S]*?<shortText>[\s\S]*?<txt>([^<]*)<\/txt>/g)]
@@ -1370,13 +1420,29 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     try {
       await call("GET", "/sap/bc/adt/discovery", {}, { Accept: "application/atomsvc+xml" });
       for (const o of input.objects) {
-        const kind = ADT_APPLY[o.type];
-        const uri = `${kind.collection}/${encodeURIComponent(o.name.toLowerCase())}`;
         const corr: Record<string, string> = o.request ? { corrNr: o.request } : {};
+        let newGroup = false;
         try {
+          const target = adtTarget(o);
+          const uri = target.uri;
+          if (target.group) {
+            // a new function module's group: created with it when it does not exist yet (SE37 does the same)
+            const groupType = "application/vnd.sap.adt.functions.groups.v3+xml";
+            const known = await call("GET", target.group.uri, {}, { Accept: `${groupType}, application/xml` });
+            if (known.status === 404) {
+              const made = await call("POST", "/sap/bc/adt/functions/groups", corr,
+                { "Content-Type": groupType, Accept: `${groupType}, application/xml` }, target.group.xml);
+              if (made.status >= 300)
+                throw new Error(adtMessage(made.text) || `SAP ${target.group.name} fonksiyon grubunu oluşturmadı (HTTP ${made.status}).`);
+              newGroup = true;
+              written.push({ seq: o.seq, uri: target.group.uri, name: target.group.name });
+            } else if (known.status >= 300) {
+              throw new Error(adtMessage(known.text) || `${target.group.name} fonksiyon grubu okunamadı (HTTP ${known.status}).`);
+            }
+          }
           if (o.kind === "N") {
-            const created = await call("POST", kind.collection, corr,
-              { "Content-Type": kind.contentType, Accept: `${kind.contentType}, application/xml` }, kind.xml(o));
+            const created = await call("POST", target.collection, corr,
+              { "Content-Type": target.contentType, Accept: `${target.contentType}, application/xml` }, target.xml);
             if (created.status >= 300)
               throw new Error(adtMessage(created.text) || `SAP ${o.name} nesnesini oluşturmadı (HTTP ${created.status}).`);
           }
@@ -1388,16 +1454,17 @@ export function createSapRepository(env: Record<string, string | undefined>) {
             throw new Error(adtMessage(lock.text) || `${o.name} kilitlenemedi (HTTP ${lock.status}); başka biri düzenliyor olabilir.`);
           try {
             const put = await call("PUT", `${uri}/source/main`, { lockHandle: handle, ...corr },
-              { "Content-Type": "text/plain; charset=utf-8", Accept: "text/plain" }, o.source.replace(/\r\n/g, "\n"));
+              { "Content-Type": "text/plain; charset=utf-8", Accept: "text/plain" }, target.source);
             if (put.status >= 300) throw new Error(adtMessage(put.text) || `SAP ${o.name} kaynağını kaydetmedi (HTTP ${put.status}).`);
           } finally {
             await call("POST", uri, { _action: "UNLOCK", lockHandle: handle }, {}).catch(() => undefined);
           }
           written.push({ seq: o.seq, uri, name: o.name });
-          results.push({ seq: o.seq, ok: true, errors: [] });
+          results.push({ seq: o.seq, ok: true, ...(newGroup ? { action: "CREATED_FG" as const } : {}), errors: [] });
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
-          results.push({ seq: o.seq, ok: false, errors: [{ code: "adt", message }] });
+          // a group this object created stays logged with it, so the take-back removes it
+          results.push({ seq: o.seq, ok: false, ...(newGroup ? { action: "CREATED_FG" as const } : {}), errors: [{ code: "adt", message }] });
           break;
         }
       }
@@ -1410,7 +1477,8 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       const messages = activationMessages(activation.text);
       // each message goes to the object its link names (an include's error is the include's, with its line)
       for (const m of messages) {
-        const owner = written.find((w) => m.uri.startsWith(`${w.uri}/`) || m.uri === w.uri) || written[written.length - 1];
+        const owner = written.filter((w) => m.uri.startsWith(`${w.uri}/`) || m.uri === w.uri)
+          .sort((a, b) => b.uri.length - a.uri.length)[0] || written[written.length - 1];
         results.find((r) => r.seq === owner.seq)!.errors.push({ code: "activation", message: m.text, ...(m.line ? { line: m.line } : {}) });
       }
       const failed = activation.status >= 300 || messages.length > 0;
