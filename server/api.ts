@@ -383,6 +383,62 @@ export function createApi(env: ServerEnv, root: string) {
    * function group include), written as Eclipse ADT does in the user's SAP session, after monX's rules;
    * every write goes to SAP's log. Without SAP's log endpoint yet, programs keep YCL_MONX_DEV's way.
    */
+  /**
+   * "Uygula" through ADT (26 Nov 2026, "geçelim ADT'ye"): SAP prepares (every monX check, the new request, the log
+   * rows; nothing written), the objects are created, written and activated through SAP's ADT as Eclipse does, then
+   * their outcome goes to SAP's log, so the take-back works as before. Programs and includes for now; an apply with
+   * other types, or MONX_APPLY_ADT=0, keeps YCL_MONX_APPLY's own write.
+   */
+  async function applyWorkcopy(input: any, signal: AbortSignal) {
+    const objects: any[] = Array.isArray(input?.objects) ? input.objects : [];
+    const adt = env.MONX_APPLY_ADT !== "0" && objects.length > 0 &&
+      objects.every((o) => o && (o.type === "PROG" || o.type === "INCL"));
+    if (!adt) return minra.applyWorkcopy(input, signal);
+    const prepared: any = await minra.applyWorkcopy({ ...input, mode: "prepare" }, signal);
+    if (prepared?.applied || !Array.isArray(prepared?.objects)) return prepared;      // SAP's pre-check refused
+    const rows: any[] = prepared.objects;
+    if (!prepared.prepared)
+      return { ...prepared, precheck: rows.map((r) => ({ type: r.type, name: r.name, ok: r.ok, errors: r.errors || [] })) };
+    const sourceOf = (r: any) => objects.find((o) => o.type === r.type && String(o.name).toUpperCase() === r.name);
+    const outcome = await repository.applyObjects({
+      activate: input.activate !== false,
+      objects: rows.map((r) => {
+        const o = sourceOf(r);
+        return { seq: r.seq, type: r.type, name: r.name, kind: r.kind, package: String(o?.package || "").toUpperCase(),
+          title: String(o?.title || ""), source: String(o?.source || ""), request: String(r.request || "") };
+      }),
+    }, signal);
+    const results = outcome.results.map((r) => ({
+      seq: r.seq,
+      ok: r.ok,
+      message: r.errors.filter((e) => e.code === "adt").map((e) => e.message).join(" · "),
+    }));
+    let recordError = "";
+    await minra.recordApply(prepared.apply_id, results, signal).catch((e) => {
+      recordError = minraFailure(e);
+      console.error(`[monx] apply ${prepared.apply_id}: outcome not logged in SAP: ${recordError}`);
+    });
+    const written = outcome.results.every((r) => r.ok) && outcome.results.length === rows.length;
+    return {
+      ok: true,
+      applied: true,
+      via: "adt",
+      apply_id: prepared.apply_id,
+      status: written && (outcome.activated || input.activate === false) ? "DONE" : "PARTIAL",
+      request: prepared.request,
+      activated: outcome.activated,
+      correlationId: prepared.correlationId,
+      ...(recordError ? { warning: `SAP günlüğüne yazılamadı (geri alma çalışmayabilir): ${recordError}` } : {}),
+      objects: rows.map((r) => {
+        const result = outcome.results.find((x) => x.seq === r.seq);
+        const errors = [...(result?.errors || []),
+          ...(!outcome.activated && input.activate !== false && r === rows[rows.length - 1]
+            ? outcome.activationErrors.map((message) => ({ code: "activation", message })) : [])];
+        return { type: r.type, name: r.name, action: r.action, request: r.request, task: r.task,
+          ok: !!result?.ok && !errors.length, errors: result ? errors : [{ code: "not_run", message: "Yazılmadı: önceki nesnede durdu." }] };
+      }),
+    };
+  }
   async function writeUserSource(input: any, activate: boolean, signal: AbortSignal) {
     const configured = new URL(env.SAP_ODATA_METADATA_URL!);
     const object = String(input?.uri || "") ? new URL(String(input.uri), configured).pathname : "";
@@ -942,7 +998,7 @@ export function createApi(env: ServerEnv, root: string) {
                         : route === "/minra/names/suggest"
                           ? await minra.suggestNames(input, signal)
                           : route === "/minra/apply"
-                            ? await minra.applyWorkcopy(input, signal)
+                            ? await applyWorkcopy(input, signal)
                             : route === "/minra/apply/rollback"
                               ? await minra.rollbackApply(input, signal)
                               : route === "/minra/check"

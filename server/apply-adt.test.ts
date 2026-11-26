@@ -1,0 +1,175 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createServer, request, type Server } from "node:http";
+import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AddressInfo } from "node:net";
+import { createApi } from "./api.ts";
+import { activationMessages } from "./sap-repository.ts";
+import { establish, SESSION_COOKIE } from "./sap-session.ts";
+
+/**
+ * "Uygula" through ADT (26 Nov 2026): SAP prepares (checks, request, log rows), Coder creates / writes / activates
+ * through ADT as Eclipse does, then the outcome goes to SAP's log for the take-back.
+ */
+const env = {
+  MONX_SSO: "1",
+  SAP_ODATA_METADATA_URL: "https://sap.example:44302/sap/opu/odata/sap/YMINRA_DATA_HANDLER_SRV/$metadata?sap-client=100",
+};
+const PROG = "/sap/bc/adt/programs/programs/zpo_gr_open_alv";
+const INCL = "/sap/bc/adt/programs/includes/zpo_gr_open_alv_top";
+const APPLY_ID = "a".repeat(32);
+const calls: { method: string; path: string; query: string; body?: string }[] = [];
+let activation = "<chkl:messages/>";
+let prepared: any;
+
+function fakeSap() {
+  return vi.fn(async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const method = init?.method || "GET";
+    const path = url.pathname;
+    const body = typeof init?.body === "string" ? init.body : undefined;
+    calls.push({ method, path, query: url.search, body });
+    const csrf = { "x-csrf-token": "t1" };
+    if (path.endsWith("/v1/me")) return new Response("{}", { status: 200, headers: csrf });
+    if (path.endsWith("/v1/dev/apply")) {
+      const sent = JSON.parse(body || "{}");
+      if (sent.mode === "prepare") return Response.json(prepared);
+      if (sent.mode === "record") return Response.json({ ok: true, recorded: true, apply_id: APPLY_ID });
+      return Response.json({ ok: true, applied: true, via: "sap" });
+    }
+    if (path === "/sap/bc/adt/discovery") return new Response("<app/>", { status: 200, headers: csrf });
+    if ((path === "/sap/bc/adt/programs/programs" || path === "/sap/bc/adt/programs/includes") && method === "POST")
+      return new Response("<created/>", { status: 201 });
+    if ((path === PROG || path === INCL) && url.searchParams.get("_action") === "LOCK")
+      return new Response("<asx:abap><asx:values><DATA><LOCK_HANDLE>H1</LOCK_HANDLE></DATA></asx:values></asx:abap>", { status: 200 });
+    if ((path === PROG || path === INCL) && url.searchParams.get("_action") === "UNLOCK") return new Response("", { status: 200 });
+    if ((path === `${PROG}/source/main` || path === `${INCL}/source/main`) && method === "PUT") return new Response("", { status: 200 });
+    if (path === "/sap/bc/adt/activation") return new Response(activation, { status: 200 });
+    return new Response("not found", { status: 404 });
+  });
+}
+
+let server: Server;
+let base: string;
+let sid = "";
+let root = "";
+function post(path: string, body: unknown) {
+  return new Promise<{ status: number; data: any }>((done, fail) => {
+    const req = request(`${base}/api/monx${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `${SESSION_COOKIE}=${sid}` },
+    }, (res) => {
+      let data = "";
+      res.on("data", (c) => (data += c));
+      res.on("end", () => done({ status: res.statusCode || 0, data: data ? JSON.parse(data) : undefined }));
+    });
+    req.on("error", fail);
+    req.end(JSON.stringify(body));
+  });
+}
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), "monx-apply-"));
+  sid = (await establish(env, "AjQxMDMBABhYAEkATQBQAFIATwBWAEEANgA2ACAgAQAH", false, async () => ({
+    status: 200, text: '{"user":"FA-0021"}', cookies: ["SAP_SESSIONID_MBP_100=s1; path=/"],
+  }), AbortSignal.timeout(1000))).id;
+  const api = createApi(env, root);
+  server = createServer((req, res) => void api(req, res, () => { res.statusCode = 404; res.end(); }));
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(async () => {
+  await new Promise((ok) => server.close(ok));
+  await rm(root, { recursive: true, force: true });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  calls.length = 0;
+  activation = "<chkl:messages/>";
+});
+
+const objects = [
+  { type: "INCL", name: "ZPO_GR_OPEN_ALV_TOP", package: "ZBC", title: "Veriler", kind: "N", source: "DATA gv TYPE i." },
+  { type: "PROG", name: "ZPO_GR_OPEN_ALV", package: "ZBC", title: "Mal girişi <açık>", kind: "N",
+    source: "REPORT zpo_gr_open_alv.\nINCLUDE zpo_gr_open_alv_top." },
+];
+const input = { apply_id: APPLY_ID, request: "MBPK900728", objects, sha256: "b".repeat(64), activate: true };
+const preparedOk = () => ({
+  ok: true, applied: false, prepared: true, apply_id: APPLY_ID, request: "MBPK900728", correlationId: "c1",
+  objects: [
+    { seq: 1, type: "INCL", name: "ZPO_GR_OPEN_ALV_TOP", kind: "N", action: "CREATED", request: "MBPK900728", task: "MBPK900729", ok: true, errors: [] },
+    { seq: 2, type: "PROG", name: "ZPO_GR_OPEN_ALV", kind: "N", action: "CREATED", request: "MBPK900728", task: "MBPK900729", ok: true, errors: [] },
+  ],
+});
+const adtSteps = () => calls
+  .filter((c) => c.path.startsWith("/sap/bc/adt/") && c.path !== "/sap/bc/adt/discovery")
+  .map((c) => `${c.method} ${c.path.replace(PROG, "PROG").replace(INCL, "INCL")}` +
+    `${c.query.includes("_action=LOCK") ? " LOCK" : c.query.includes("_action=UNLOCK") ? " UNLOCK" : ""}`);
+
+describe("Uygula through ADT", () => {
+  it("SAP prepares, ADT creates and writes in SAP's order, one activation, then the outcome in SAP's log", async () => {
+    prepared = preparedOk();
+    vi.stubGlobal("fetch", fakeSap());
+    const r = await post("/minra/apply", input);
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    expect(r.data).toMatchObject({ applied: true, via: "adt", status: "DONE", request: "MBPK900728", activated: true });
+    expect(r.data.objects.map((o: any) => `${o.name} ${o.action} ${o.task} ${o.ok}`))
+      .toEqual(["ZPO_GR_OPEN_ALV_TOP CREATED MBPK900729 true", "ZPO_GR_OPEN_ALV CREATED MBPK900729 true"]);
+    expect(adtSteps()).toEqual([
+      "POST /sap/bc/adt/programs/includes", "POST INCL LOCK", "PUT INCL/source/main", "POST INCL UNLOCK",
+      "POST /sap/bc/adt/programs/programs", "POST PROG LOCK", "PUT PROG/source/main", "POST PROG UNLOCK",
+      "POST /sap/bc/adt/activation",
+    ]);
+    const create = calls.find((c) => c.path === "/sap/bc/adt/programs/programs")!;
+    expect(create.query).toContain("corrNr=MBPK900728");
+    expect(create.body).toContain('adtcore:description="Mal girişi &lt;açık&gt;"');
+    expect(create.body).toContain('<adtcore:packageRef adtcore:name="ZBC"/>');
+    expect(calls.find((c) => c.path === "/sap/bc/adt/activation")!.body).toContain(`adtcore:uri="${INCL}"`);
+    // the two calls to the brain: prepare with the user's hash, record with its own approval
+    const brain = calls.filter((c) => c.path.endsWith("/v1/dev/apply")).map((c) => JSON.parse(c.body!));
+    expect(brain.map((b) => b.mode)).toEqual(["prepare", "record"]);
+    expect(brain[0].sha256).toBe("b".repeat(64));
+    expect(brain[1].sha256).toBe(createHash("sha256").update(`monx-apply-record-v1\n${APPLY_ID}`).digest("hex"));
+    expect(brain[1].results).toEqual([{ seq: 1, ok: true, message: "" }, { seq: 2, ok: true, message: "" }]);
+  });
+
+  it("an activation error lands on its object with its line; the objects stay written (take-back works)", async () => {
+    prepared = preparedOk();
+    activation = `<chkl:messages xmlns:chkl="http://www.sap.com/abapxml/checklist"><msg objDescr="Program ZPO_GR_OPEN_ALV" type="E" line="1" href="${PROG}/source/main#start=189,6" forceSupported="true"><shortText><txt>"GROUP" is not allowed here.</txt></shortText></msg></chkl:messages>`;
+    vi.stubGlobal("fetch", fakeSap());
+    const r = await post("/minra/apply", input);
+    expect(r.data).toMatchObject({ applied: true, status: "PARTIAL", activated: false });
+    expect(r.data.objects[1].errors).toEqual([{ code: "activation", message: '"GROUP" is not allowed here.', line: 189 }]);
+    expect(r.data.objects[0].ok).toBe(true);
+    const record = JSON.parse(calls.filter((c) => c.path.endsWith("/v1/dev/apply"))[1].body!);
+    expect(record.results.every((x: any) => x.ok)).toBe(true);           // written: the log keeps them for the take-back
+  });
+
+  it("SAP's pre-check refusal comes back as it is and nothing goes to ADT", async () => {
+    prepared = { ok: true, applied: false, apply_id: APPLY_ID,
+      precheck: [{ type: "PROG", name: "ZPO_GR_OPEN_ALV", ok: false, errors: [{ code: "syntax_error", message: "x", line: 3 }] }] };
+    vi.stubGlobal("fetch", fakeSap());
+    const r = await post("/minra/apply", input);
+    expect(r.data.applied).toBe(false);
+    expect(r.data.precheck[0].errors[0].line).toBe(3);
+    expect(adtSteps()).toEqual([]);
+  });
+
+  it("an apply with another type keeps YCL_MONX_APPLY's own write", async () => {
+    vi.stubGlobal("fetch", fakeSap());
+    const r = await post("/minra/apply", { ...input, objects: [...objects, { ...objects[1], type: "CLAS", name: "ZCL_X" }] });
+    expect(r.data.via).toBe("sap");
+    const brain = calls.filter((c) => c.path.endsWith("/v1/dev/apply")).map((c) => JSON.parse(c.body!));
+    expect(brain.map((b) => b.mode)).toEqual([undefined]);
+    expect(adtSteps()).toEqual([]);
+  });
+});
+
+describe("activationMessages", () => {
+  it("reads the object and line of each error; warnings are left out", () => {
+    const xml = `<msg type="W" href="${PROG}/source/main#start=3,1"><shortText><txt>w</txt></shortText></msg>` +
+      `<msg type="E" href="${INCL}/source/main#start=12,0"><shortText><txt>Feld &quot;X&quot; unbekannt</txt></shortText></msg>`;
+    expect(activationMessages(xml)).toEqual([{ text: 'Feld "X" unbekannt', uri: `${INCL}/source/main`, line: 12 }]);
+  });
+});

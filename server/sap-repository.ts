@@ -15,6 +15,62 @@ export function adtMessage(text: string): string {
   return m ? m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim() : "";
 }
 
+/** The objects "Uygula" writes through ADT (26 Nov 2026); the other types still go through YCL_MONX_APPLY. */
+export interface AdtApplyObject {
+  seq: number;
+  type: "PROG" | "INCL";
+  name: string;
+  kind: "N" | "E";
+  package: string;
+  title: string;
+  source: string;
+  /** The request SAP chose in its prepare (the lock's own one for a locked object); "" for a local object. */
+  request: string;
+}
+export interface AdtApplyOutcome {
+  results: { seq: number; ok: boolean; errors: { code: string; message: string; line?: number }[] }[];
+  activated: boolean;
+  /** An activation that failed without a message about one object. */
+  activationErrors: string[];
+}
+const xmlAttr = (value: string) =>
+  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** How Eclipse creates each type: the ADT collection, its content type and the new object's document. */
+export const ADT_APPLY: Record<AdtApplyObject["type"], { collection: string; contentType: string; xml: (o: AdtApplyObject) => string }> = {
+  PROG: {
+    collection: "/sap/bc/adt/programs/programs",
+    contentType: "application/vnd.sap.adt.programs.programs.v2+xml",
+    xml: (o) =>
+      '<?xml version="1.0" encoding="UTF-8"?><program:abapProgram xmlns:program="http://www.sap.com/adt/programs/programs" ' +
+      `xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="${xmlAttr(o.title.slice(0, 70))}" ` +
+      `adtcore:name="${xmlAttr(o.name)}" adtcore:type="PROG/P"><adtcore:packageRef adtcore:name="${xmlAttr(o.package)}"/>` +
+      "</program:abapProgram>",
+  },
+  INCL: {
+    collection: "/sap/bc/adt/programs/includes",
+    contentType: "application/vnd.sap.adt.programs.includes.v2+xml",
+    xml: (o) =>
+      '<?xml version="1.0" encoding="UTF-8"?><include:abapInclude xmlns:include="http://www.sap.com/adt/programs/includes" ' +
+      `xmlns:adtcore="http://www.sap.com/adt/core" adtcore:description="${xmlAttr(o.title.slice(0, 70))}" ` +
+      `adtcore:name="${xmlAttr(o.name)}" adtcore:type="PROG/I"><adtcore:packageRef adtcore:name="${xmlAttr(o.package)}"/>` +
+      "</include:abapInclude>",
+  },
+};
+/** Errors of an ADT activation answer with the object and line they name (#start=line,col in their link). */
+export function activationMessages(xml: string): { text: string; uri: string; line?: number }[] {
+  return [...xml.matchAll(/<msg\b([^>]*)>[\s\S]*?<shortText>[\s\S]*?<txt>([^<]*)<\/txt>/g)]
+    .filter((m) => /\btype="[EA]"/.test(m[1]))
+    .map((m) => {
+      const href = (m[1].match(/\bhref="([^"]*)"/)?.[1] || "").replace(/&amp;/g, "&");
+      const line = Number(href.match(/#start=(\d+)/)?.[1] || m[1].match(/\bline="(\d+)"/)?.[1] || 0);
+      return {
+        text: m[2].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim(),
+        uri: href.split("#")[0],
+        ...(line ? { line } : {}),
+      };
+    });
+}
+
 /** Errors of an ADT activation answer (messages of type E or A); warnings do not stop it. */
 export function activationErrors(xml: string): string[] {
   return [...xml.matchAll(/<msg\b[^>]*\btype="([EA])"[^>]*>[\s\S]*?<shortText>[\s\S]*?<txt>([^<]*)<\/txt>/g)].map(
@@ -1215,39 +1271,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     if (input.source.length > 5_000_000) throw new Error("Kaynak 5 MB sınırını aşıyor.");
     const transport = typeof input.transport === "string" ? input.transport.trim().toUpperCase() : "";
     if (transport && !/^[A-Z0-9]{3}K\d{6}$/.test(transport)) throw new Error("Request numarası geçersiz.");
-    const client = configured.searchParams.get("sap-client") || "100";
-    const auth: Record<string, string> =
-      env.SAP_USER && env.SAP_PASSWORD
-        ? { Authorization: `Basic ${Buffer.from(`${env.SAP_USER}:${env.SAP_PASSWORD}`).toString("base64")}` }
-        : {};
-    // One stateful ADT session for lock -> save -> unlock (ADT keeps the lock in that session)
-    const jar = new Map<string, string>();
-    let token = "";
-    const call = async (method: "GET" | "POST" | "PUT", path: string, query: Record<string, string>,
-      headers: Record<string, string>, body?: string) => {
-      const target = sameSapTarget(path, configured);
-      target.searchParams.set("sap-client", client);
-      for (const [k, v] of Object.entries(query)) target.searchParams.set(k, v);
-      const response = await sapResponse(
-        { ...env, SAP_ODATA_METADATA_URL: target.href },
-        {
-          ...auth,
-          "X-sap-adt-sessiontype": "stateful",
-          "X-CSRF-Token": token || "Fetch",
-          ...(jar.size ? { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") } : {}),
-          ...headers,
-        },
-        signal,
-        { method, ...(body !== undefined ? { body } : {}) },
-      );
-      for (const line of response.cookies) {
-        const [pair] = line.split(";");
-        const at = pair.indexOf("=");
-        if (at > 0) jar.set(pair.slice(0, at).trim(), pair.slice(at + 1));
-      }
-      if (!token && response.headers["x-csrf-token"]) token = response.headers["x-csrf-token"];
-      return response;
-    };
+    const { call, close } = adtSession(signal);
     try {
       await call("GET", "/sap/bc/adt/discovery", {}, { Accept: "application/atomsvc+xml" });
       const before = await call("GET", sourcePath, {}, { Accept: "text/plain" });
@@ -1285,9 +1309,119 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       }
       return { previous, lines: input.source.split("\n").length, transport };
     } finally {
-      // The stateful ADT session ends here; the user's later requests stay stateless
+      close();
+    }
+  }
+  /**
+   * One stateful ADT session, as Eclipse holds one: lock -> save -> unlock keeps the lock in it. close() ends it, so
+   * the user's later requests stay stateless.
+   */
+  function adtSession(signal: AbortSignal) {
+    const configured = new URL(env.SAP_ODATA_METADATA_URL!);
+    const client = configured.searchParams.get("sap-client") || "100";
+    const auth: Record<string, string> =
+      env.SAP_USER && env.SAP_PASSWORD
+        ? { Authorization: `Basic ${Buffer.from(`${env.SAP_USER}:${env.SAP_PASSWORD}`).toString("base64")}` }
+        : {};
+    const jar = new Map<string, string>();
+    let token = "";
+    const call = async (method: "GET" | "POST" | "PUT", path: string, query: Record<string, string>,
+      headers: Record<string, string>, body?: string) => {
+      const target = sameSapTarget(path, configured);
+      target.searchParams.set("sap-client", client);
+      for (const [k, v] of Object.entries(query)) target.searchParams.set(k, v);
+      const response = await sapResponse(
+        { ...env, SAP_ODATA_METADATA_URL: target.href },
+        {
+          ...auth,
+          "X-sap-adt-sessiontype": "stateful",
+          "X-CSRF-Token": token || "Fetch",
+          ...(jar.size ? { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") } : {}),
+          ...headers,
+        },
+        signal,
+        { method, ...(body !== undefined ? { body } : {}) },
+      );
+      for (const line of response.cookies) {
+        const [pair] = line.split(";");
+        const at = pair.indexOf("=");
+        if (at > 0) jar.set(pair.slice(0, at).trim(), pair.slice(at + 1));
+      }
+      if (!token && response.headers["x-csrf-token"]) token = response.headers["x-csrf-token"];
+      return response;
+    };
+    const close = () => {
       const session = currentSession();
       for (const key of [...(session?.cookies.keys() ?? [])]) if (/^sap-contextid/i.test(key)) session!.cookies.delete(key);
+    };
+    return { call, close };
+  }
+  /**
+   * "Uygula" through ADT (26 Nov 2026, "geçelim ADT'ye"): the objects SAP prepared (checks, request, log rows in
+   * YCL_MONX_APPLY) are created and written as Eclipse does, then activated together in one ADT activation (an
+   * include with its main program). Stops at the first object SAP refuses; what was written is reported, so the
+   * outcome goes to SAP's log and the take-back works as before.
+   */
+  async function applyObjects(input: { objects: AdtApplyObject[]; activate: boolean }, signal: AbortSignal):
+    Promise<AdtApplyOutcome> {
+    const { call, close } = adtSession(signal);
+    const results: AdtApplyOutcome["results"] = [];
+    const written: { seq: number; uri: string; name: string }[] = [];
+    try {
+      await call("GET", "/sap/bc/adt/discovery", {}, { Accept: "application/atomsvc+xml" });
+      for (const o of input.objects) {
+        const kind = ADT_APPLY[o.type];
+        const uri = `${kind.collection}/${encodeURIComponent(o.name.toLowerCase())}`;
+        const corr: Record<string, string> = o.request ? { corrNr: o.request } : {};
+        try {
+          if (o.kind === "N") {
+            const created = await call("POST", kind.collection, corr,
+              { "Content-Type": kind.contentType, Accept: `${kind.contentType}, application/xml` }, kind.xml(o));
+            if (created.status >= 300)
+              throw new Error(adtMessage(created.text) || `SAP ${o.name} nesnesini oluşturmadı (HTTP ${created.status}).`);
+          }
+          const lock = await call("POST", uri, { _action: "LOCK", accessMode: "MODIFY" }, {
+            Accept: "application/*,application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result",
+          });
+          const handle = lock.text.match(/<LOCK_HANDLE>([^<]+)<\/LOCK_HANDLE>/)?.[1];
+          if (lock.status >= 300 || !handle)
+            throw new Error(adtMessage(lock.text) || `${o.name} kilitlenemedi (HTTP ${lock.status}); başka biri düzenliyor olabilir.`);
+          try {
+            const put = await call("PUT", `${uri}/source/main`, { lockHandle: handle, ...corr },
+              { "Content-Type": "text/plain; charset=utf-8", Accept: "text/plain" }, o.source.replace(/\r\n/g, "\n"));
+            if (put.status >= 300) throw new Error(adtMessage(put.text) || `SAP ${o.name} kaynağını kaydetmedi (HTTP ${put.status}).`);
+          } finally {
+            await call("POST", uri, { _action: "UNLOCK", lockHandle: handle }, {}).catch(() => undefined);
+          }
+          written.push({ seq: o.seq, uri, name: o.name });
+          results.push({ seq: o.seq, ok: true, errors: [] });
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          results.push({ seq: o.seq, ok: false, errors: [{ code: "adt", message }] });
+          break;
+        }
+      }
+      if (!input.activate || !written.length) return { results, activated: false, activationErrors: [] };
+      const activation = await call("POST", "/sap/bc/adt/activation", { method: "activate", preauditRequested: "true" },
+        { Accept: "application/xml", "Content-Type": "application/xml" },
+        '<?xml version="1.0" encoding="UTF-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
+          written.map((w) => `<adtcore:objectReference adtcore:uri="${w.uri}" adtcore:name="${w.name}"/>`).join("") +
+          "</adtcore:objectReferences>");
+      const messages = activationMessages(activation.text);
+      // each message goes to the object its link names (an include's error is the include's, with its line)
+      for (const m of messages) {
+        const owner = written.find((w) => m.uri.startsWith(`${w.uri}/`) || m.uri === w.uri) || written[written.length - 1];
+        results.find((r) => r.seq === owner.seq)!.errors.push({ code: "activation", message: m.text, ...(m.line ? { line: m.line } : {}) });
+      }
+      const failed = activation.status >= 300 || messages.length > 0;
+      return {
+        results,
+        activated: !failed,
+        activationErrors: failed && !messages.length
+          ? [adtMessage(activation.text) || `Aktivasyon başarısız (HTTP ${activation.status}).`] : [],
+      };
+    } finally {
+      close();
     }
   }
   const TRANSPORT_CHECK = "application/vnd.sap.as+xml; charset=UTF-8; dataname=com.sap.adt.transport.service.checkData";
@@ -1378,6 +1512,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     navigationTarget,
     createTransport,
     writeSource,
+    applyObjects,
     async search(query: string, type: string, signal: AbortSignal) {
       // "DEVC:<package>" lists a package's contents, as SE80 does on a package.
       const inPackage = type.startsWith("DEVC:") ? type.slice(5).toUpperCase() : "";

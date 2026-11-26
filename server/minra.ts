@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { sapResponse } from "./sap-transport.ts";
 import { currentSession } from "./sap-session.ts";
 
@@ -484,7 +484,8 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       return call("/v1/dev/names/suggest", signal, { rows, package: pkg });
     },
     /** Only the user's "Uygula" reaches this; the brain and SAP check the hash of everything he saw. */
-    async applyWorkcopy(input: { apply_id?: unknown; request?: unknown; objects?: unknown; sha256?: unknown }, signal: AbortSignal) {
+    async applyWorkcopy(input: { apply_id?: unknown; request?: unknown; objects?: unknown; sha256?: unknown; mode?: "prepare" },
+      signal: AbortSignal) {
       if (typeof input.apply_id !== "string" || !/^[0-9a-f]{32}$/.test(input.apply_id)) throw new MinraError("Geçersiz uygulama.", 400);
       if (typeof input.sha256 !== "string" || !HASH.test(input.sha256)) throw new MinraError("Geçersiz onay özeti.", 400);
       if (!Array.isArray(input.objects) || !input.objects.length || input.objects.length > 30)
@@ -495,6 +496,17 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         objects: input.objects,
         sha256: input.sha256,
         activate: (input as { activate?: unknown }).activate !== false,
+        ...(input.mode === "prepare" ? { mode: "prepare" } : {}),
+      });
+    },
+    /** After the ADT write of a prepared apply: its outcome per log row in SAP (the take-back reads that log). */
+    async recordApply(applyId: string, results: { seq: number; ok: boolean; message: string }[], signal: AbortSignal) {
+      if (!/^[0-9a-f]{32}$/.test(applyId) || !results.length) throw new MinraError("Geçersiz uygulama sonucu.", 400);
+      return call("/v1/dev/apply", signal, {
+        apply_id: applyId,
+        mode: "record",
+        results: results.map((r) => ({ seq: r.seq, ok: r.ok, message: r.message.slice(0, 2000) })),
+        sha256: createHash("sha256").update(`monx-apply-record-v1\n${applyId}`).digest("hex"),
       });
     },
     /** Doğrula of a working copy (26 Nov 2026): SAP's checks of Uygula's pre-check; nothing is written. */
