@@ -68,7 +68,7 @@
   color: var(--mx-fg-1d2d3e);
 }
 .activity-item.active {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   background: var(--mx-bg-ebf8ff);
 }
 .activity-item.active::before {
@@ -149,7 +149,7 @@
   border-bottom: 2px solid transparent;
 }
 .panel-tabs button.selected {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   border-bottom-color: var(--mx-bd-0070f2);
   font-weight: 600;
 }
@@ -240,7 +240,7 @@
   color: var(--mx-fg-556b82);
 }
 .card-title:hover strong {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .panel-card .card-text {
   margin: 0;
@@ -384,7 +384,7 @@
   color: var(--mx-fg-9ba8b4);
 }
 .panel-empty small {
-  color: var(--mx-fg-8396a8);
+  color: var(--mx-fg-556b82);
 }
 
 /* SAP explorer rows */
@@ -599,7 +599,7 @@ button.tree-row:hover {
 }
 .module-table th {
   background: var(--mx-bg-f5f6f7);
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   text-align: left;
   font-weight: 600;
   padding: 10px;
@@ -613,7 +613,7 @@ button.tree-row:hover {
   max-width: 230px;
   overflow-wrap: anywhere;
   font: 11px/1.5 Consolas, monospace;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .object-busy {
   display: inline-flex;
@@ -744,7 +744,7 @@ button.tree-row:hover {
   align-items: center;
   gap: 4px;
   min-height: 24px;
-  color: var(--mx-fg-6b7f93);
+  color: var(--mx-fg-475e75);
 }
 .gui-radio.indent {
   padding-left: 18px;
@@ -1197,7 +1197,7 @@ body.monx-resizing-rows {
 .object-transport.locked {
   border-color: var(--mx-bd-b8cde3);
   background: var(--mx-bg-eef4fb);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .object-transport-text {
   min-width: 0;
@@ -1309,7 +1309,7 @@ body.monx-resizing-rows {
 .ad-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--sapFontSmallSize); color: var(--mx-fg-556b82); }
 .ad-field input, .ad-field select, .ad-field textarea, .ad-filter input, .ad-filter select, .agent-new input, .agent-new select, .ad-table-pick input {
   font: inherit; font-size: var(--sapFontSize); color: var(--mx-fg-1d2d3e); background: var(--mx-bg-ffffff);
-  border: 1px solid var(--mx-bd-e5e5e5); border-radius: var(--sapField_BorderCornerRadius); padding: 4px 6px;
+  border: 1px solid var(--mx-bd-5d83ad); border-radius: var(--sapField_BorderCornerRadius); padding: 4px 6px;
 }
 .ad-json { font-family: var(--sapFontFamilyMono, monospace); }
 .ad-block { border: 1px solid var(--mx-bd-e5e5e5); border-radius: var(--sapButton_BorderCornerRadius); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; background: var(--mx-bg-ffffff); }
@@ -1317,7 +1317,7 @@ body.monx-resizing-rows {
 .ad-block-head { display: flex; align-items: center; gap: 8px; }
 .ad-block-head input { flex: 1; min-width: 0; font-weight: 600; border: 1px solid transparent; background: transparent; color: inherit; padding: 2px 4px; }
 .ad-block-head input:focus { border-color: var(--mx-bd-e5e5e5); }
-.ad-type { font-size: var(--sapFontSmallSize); font-weight: 600; color: var(--mx-fg-0070f2); background: var(--mx-bg-ebf8ff); border-radius: var(--sapField_BorderCornerRadius); padding: 2px 6px; }
+.ad-type { font-size: var(--sapFontSmallSize); font-weight: 600; color: var(--mx-fg-0064d9); background: var(--mx-bg-ebf8ff); border-radius: var(--sapField_BorderCornerRadius); padding: 2px 6px; }
 .ad-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .ad-grid > .ad-columns, .ad-grid > .ad-filters, .ad-grid > .ad-table-pick { grid-column: 1 / -1; }
 .ad-check { display: flex; align-items: center; gap: 6px; font-size: var(--sapFontSize); }
@@ -1330,11 +1330,11 @@ body.monx-resizing-rows {
 .ad-table-pick small { width: 100%; color: var(--mx-fg-556b82); }
 .ad-ports { display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--sapFontSmallSize); color: var(--mx-fg-556b82); }
 .ad-ports label { display: flex; gap: 4px; align-items: center; }
-.ad-ports select { font: inherit; color: var(--mx-fg-1d2d3e); background: var(--mx-bg-ffffff); border: 1px solid var(--mx-bd-e5e5e5); border-radius: var(--sapField_BorderCornerRadius); }
+.ad-ports select { font: inherit; color: var(--mx-fg-1d2d3e); background: var(--mx-bg-ffffff); border: 1px solid var(--mx-bd-5d83ad); border-radius: var(--sapField_BorderCornerRadius); }
 .ad-issue { margin: 0; font-size: var(--sapFontSmallSize); color: var(--mx-fg-aa0808); }
 .ad-ok { margin: 0; font-size: var(--sapFontSmallSize); color: var(--mx-fg-256f3a); }
 .ad-meta { margin: 0; font-size: var(--sapFontSmallSize); color: var(--mx-fg-556b82); }
-.ad-link { align-self: flex-start; border: 0; background: none; color: var(--mx-fg-0070f2); cursor: pointer; padding: 2px 0; font: inherit; font-size: var(--sapFontSmallSize); }
+.ad-link { align-self: flex-start; border: 0; background: none; color: var(--mx-fg-0064d9); cursor: pointer; padding: 2px 0; font: inherit; font-size: var(--sapFontSmallSize); }
 .ad-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--sapFontSmallSize); color: var(--mx-fg-556b82); }
 .ad-add button { border: 1px dashed var(--mx-bd-e5e5e5); background: var(--mx-bg-ffffff); color: var(--mx-fg-1d2d3e); border-radius: var(--sapField_BorderCornerRadius); padding: 3px 8px; cursor: pointer; font: inherit; font-size: var(--sapFontSmallSize); }
 .ad-checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--sapFontSmallSize); }
@@ -1368,7 +1368,7 @@ body.monx-resizing-rows {
 .sap-agent-detail p { margin: 0; font-size: var(--sapFontSize); }
 .sap-agent-form, .sap-agent-run { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--mx-bd-e5e5e5); }
 .sap-agent-form input, .sap-agent-form textarea, .sap-agent-run input, .sap-agent-run textarea, .sap-agent-method input {
-  font: inherit; font-size: var(--sapFontSize); color: var(--mx-fg-1d2d3e); background: var(--mx-bg-ffffff); border: 1px solid var(--mx-bd-e5e5e5); border-radius: var(--sapField_BorderCornerRadius); padding: 4px 6px; }
+  font: inherit; font-size: var(--sapFontSize); color: var(--mx-fg-1d2d3e); background: var(--mx-bg-ffffff); border: 1px solid var(--mx-bd-5d83ad); border-radius: var(--sapField_BorderCornerRadius); padding: 4px 6px; }
 .sap-agent-method { display: flex; flex-wrap: wrap; gap: 6px; }
 .sap-agent-method input { flex: 1 1 120px; min-width: 0; }
 .sap-agent-param { display: flex; flex-direction: column; gap: 3px; padding: 6px 0; border-bottom: 1px dashed var(--mx-bd-e5e5e5); font-size: var(--sapFontSize); }
@@ -1392,7 +1392,7 @@ body.monx-resizing-rows {
 .agent-ops-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--mx-bd-e5e5e5); }
 .agent-ops-tabs { display: flex; gap: 4px; padding: 6px 14px 0; border-bottom: 1px solid var(--mx-bd-e5e5e5); }
 .agent-ops-tabs button { border: 0; background: none; padding: 6px 10px; cursor: pointer; color: var(--mx-fg-556b82); font: inherit; border-bottom: 2px solid transparent; }
-.agent-ops-tabs button.selected { color: var(--mx-fg-0070f2); border-bottom-color: var(--mx-bd-0070f2); }
+.agent-ops-tabs button.selected { color: var(--mx-fg-0064d9); border-bottom-color: var(--mx-bd-0070f2); }
 .agent-ops-body { overflow: auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
 .agent-ops-body > .form-error { margin: 0 14px; }
 .agent-run { border: 1px solid var(--mx-bd-e5e5e5); border-radius: var(--sapButton_BorderCornerRadius); }
@@ -1405,7 +1405,7 @@ body.monx-resizing-rows {
 .agent-run-calls { margin: 0; padding-left: 16px; font-size: var(--sapFontSmallSize); }
 .agent-run-calls li.bad { color: var(--mx-fg-aa0808); }
 .agent-secret { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.agent-secret input { flex: 1 1 200px; font: inherit; font-size: var(--sapFontSize); color: var(--mx-fg-1d2d3e); background: var(--mx-bg-ffffff); border: 1px solid var(--mx-bd-e5e5e5); border-radius: var(--sapField_BorderCornerRadius); padding: 4px 6px; }
+.agent-secret input { flex: 1 1 200px; font: inherit; font-size: var(--sapFontSize); color: var(--mx-fg-1d2d3e); background: var(--mx-bg-ffffff); border: 1px solid var(--mx-bd-5d83ad); border-radius: var(--sapField_BorderCornerRadius); padding: 4px 6px; }
 .agent-diff .add { color: var(--mx-fg-256f3a); }
 .agent-diff .del { color: var(--mx-fg-aa0808); text-decoration: line-through; }
 .run-chip { cursor: pointer; border: 0; font: inherit; }
@@ -1794,7 +1794,7 @@ body.monx-resizing-rows {
   border: 1px solid transparent;
   border-radius: 4px;
   background: none;
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
@@ -1803,7 +1803,7 @@ body.monx-resizing-rows {
 .diagnostic-item:hover .diagnostic-fix,
 .diagnostic-fix:focus-visible {
   opacity: 1;
-  border-color: var(--mx-fg-0070f2);
+  border-color: var(--mx-fg-0064d9);
 }
 
 /* SAP Gezgini > Açtığım nesneler: type icon, name, the object's short text */
@@ -1821,7 +1821,7 @@ body.monx-resizing-rows {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   font-size: 12px;
 }
 

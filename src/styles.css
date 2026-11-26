@@ -79,7 +79,7 @@ textarea:focus-visible {
   letter-spacing: -0.9px;
 }
 .wordmark span {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .shell-chevron {
   font-size: var(--sapFontLargeSize);
@@ -91,7 +91,7 @@ textarea:focus-visible {
 .profile {
   display: grid;
   place-items: center;
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   background: var(--mx-bg-d1efff);
   border-radius: 50%;
   width: 28px;
@@ -153,7 +153,7 @@ textarea:focus-visible {
   color: var(--mx-fg-243d56);
 }
 .nav-item ui5-icon {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   width: 16px;
   height: 16px;
   flex-shrink: 0;
@@ -226,7 +226,7 @@ textarea:focus-visible {
   height: 12px;
 }
 .state-tag {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   padding: 2px 6px;
   background: var(--mx-bg-eaf0f5);
   border-radius: 9px;
@@ -307,7 +307,7 @@ textarea:focus-visible {
 }
 .file-search input::placeholder {
   font-style: italic;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .file-search ui5-icon {
   width: 14px;
@@ -330,7 +330,7 @@ textarea:focus-visible {
   overflow-wrap: anywhere;
 }
 .folder-label ui5-icon {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   width: 13px;
   height: 13px;
   flex-shrink: 0;
@@ -355,7 +355,7 @@ textarea:focus-visible {
 .file-item ui5-icon {
   width: 13px;
   height: 13px;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   flex-shrink: 0;
 }
 .file-item span {
@@ -384,7 +384,7 @@ textarea:focus-visible {
 .meta-label {
   font-size: var(--sapFontSmallSize);
   font-weight: 600;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   letter-spacing: 0.2px;
 }
 .explorer-meta .meta-label:not(:first-child) {
@@ -393,7 +393,7 @@ textarea:focus-visible {
 .text-action {
   background: none;
   border: 0;
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   font-size: var(--sapFontSize);
   padding: 2px 0;
   text-align: left;
@@ -432,7 +432,7 @@ textarea:focus-visible {
 .view-tabs button.selected {
   background: var(--mx-bg-ffffff);
   border-color: var(--mx-bd-0070f2);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .file-tabs {
   display: flex;
@@ -451,7 +451,7 @@ textarea:focus-visible {
   background: transparent;
   padding: 8px 12px;
   font-size: var(--sapFontSize);
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   white-space: nowrap;
 }
 .file-tabs button.selected {
@@ -460,7 +460,7 @@ textarea:focus-visible {
   color: var(--mx-fg-1d2d3e);
 }
 .dirty-dot {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   font-size: var(--sapFontSmallSize);
 }
 .editor-path {
@@ -468,7 +468,7 @@ textarea:focus-visible {
   gap: 6px;
   padding: 7px 15px;
   font-size: var(--sapFontSize);
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   border-bottom: 1px solid var(--mx-bd-f0f1f2);
 }
 .editor-path ui5-icon {
@@ -485,7 +485,7 @@ textarea:focus-visible {
   min-width: 0;
 }
 .editor-loading {
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   padding: 30px;
 }
 .ai-pane {
@@ -506,7 +506,7 @@ textarea:focus-visible {
   border-bottom: 1px solid var(--mx-bd-e5e5e5);
 }
 .ai-header ui5-icon {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   width: 18px;
   height: 18px;
 }
@@ -675,7 +675,7 @@ textarea:focus-visible {
   border-radius: 14px;
   padding: 5px 10px;
   font-size: var(--sapFontSize);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .ai-quick-actions button:hover {
   background: var(--mx-bg-ebf8ff);
@@ -703,7 +703,7 @@ textarea:focus-visible {
   gap: 5px;
   border-bottom: 1px solid var(--mx-bd-e5e5e5);
   font-size: var(--sapFontSize);
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .ai-context strong {
   color: var(--mx-fg-1d2d3e);
@@ -742,7 +742,7 @@ textarea:focus-visible {
   margin-bottom: 10px;
 }
 .ai-empty p {
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   font-size: var(--sapFontSize);
   line-height: 1.7;
 }
@@ -760,7 +760,7 @@ textarea:focus-visible {
 .chat-message > span {
   font-size: var(--sapFontSmallSize);
   font-weight: 600;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .chat-message p {
   white-space: pre-wrap;
@@ -782,7 +782,7 @@ textarea:focus-visible {
 }
 .proposal-summary p {
   margin: 7px 0;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .composer {
   margin: 6px 12px 0;
@@ -802,17 +802,17 @@ textarea:focus-visible {
   background: var(--mx-bg-ffffff);
 }
 .composer textarea::placeholder {
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .composer-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   font-size: var(--sapFontSmallSize);
 }
 .ai-note {
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   font-size: var(--sapFontSmallSize);
   padding: 9px 15px 12px;
   line-height: 1.5;
@@ -823,7 +823,7 @@ textarea:focus-visible {
   align-items: center;
   gap: 6px;
   font-size: var(--sapFontSize);
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   padding: 3px 14px;
 }
 .busy-row ui5-button {
@@ -877,7 +877,7 @@ textarea:focus-visible {
 .bottom-title ui5-icon {
   width: 12px;
   height: 12px;
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .bottom-tabs {
   display: flex;
@@ -894,7 +894,7 @@ textarea:focus-visible {
   color: var(--mx-fg-1d2d3e);
 }
 .bottom-tabs button.selected {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   border-bottom-color: var(--mx-bd-0070f2);
   font-weight: 600;
 }
@@ -904,7 +904,7 @@ textarea:focus-visible {
   padding: 0 12px;
 }
 .empty-log {
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   font-size: var(--sapFontSize);
   padding: 17px 0;
 }
@@ -924,7 +924,7 @@ textarea:focus-visible {
   color: var(--mx-fg-243d56);
 }
 .log-row time {
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   width: 62px;
   flex-shrink: 0;
 }
@@ -932,7 +932,7 @@ textarea:focus-visible {
 .diagnostic-row ui5-icon {
   width: 13px;
   height: 13px;
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   flex-shrink: 0;
 }
 .log-row.success ui5-icon {
@@ -949,7 +949,7 @@ textarea:focus-visible {
   overflow-wrap: anywhere;
 }
 .diagnostic-row small {
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   margin-left: auto;
   flex-shrink: 0;
   max-width: 30%;
@@ -964,7 +964,7 @@ textarea:focus-visible {
   border-top: 1px solid var(--mx-bd-e5e5e5);
   font-size: var(--sapFontSmallSize);
   min-height: 25px;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .status-bar > span {
   display: flex;
@@ -974,7 +974,7 @@ textarea:focus-visible {
 .status-bar ui5-icon {
   width: 12px;
   height: 12px;
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .flow-panel {
   flex: 1;
@@ -991,7 +991,7 @@ textarea:focus-visible {
   margin-bottom: 24px;
 }
 .section-title > ui5-icon {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   width: 22px;
   height: 22px;
 }
@@ -1001,7 +1001,7 @@ textarea:focus-visible {
 .section-title p {
   margin-top: 7px;
   font-size: var(--sapFontSize);
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .flow-node-list {
   display: flex;
@@ -1020,7 +1020,7 @@ textarea:focus-visible {
 }
 .node-index {
   background: var(--mx-bg-ebf8ff);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   padding: 5px 8px;
   font-size: var(--sapFontSize);
 }
@@ -1032,7 +1032,7 @@ textarea:focus-visible {
   display: block;
   font-size: var(--sapFontSmallSize);
   margin-top: 4px;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .empty-state {
   display: flex;
@@ -1063,7 +1063,7 @@ textarea:focus-visible {
   margin: 12px 0 18px;
   font-size: var(--sapFontSize);
   line-height: 1.7;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   max-width: 320px;
 }
 .diff-controls {
@@ -1097,7 +1097,7 @@ textarea:focus-visible {
   border-bottom: 1px solid var(--mx-bd-e5e5e5);
   padding: 6px 14px;
   font-size: var(--sapFontSmallSize);
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .diff-caption > span {
   flex: 1;
@@ -1177,7 +1177,7 @@ textarea:focus-visible {
   font-size: var(--sapFontSize);
 }
 .dialog-body dt {
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .dialog-body dd {
   margin: 0;
@@ -1200,7 +1200,7 @@ textarea:focus-visible {
   border-radius: var(--sapField_BorderCornerRadius);
 }
 .muted {
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
 }
 .empty-search {
   padding: 12px;

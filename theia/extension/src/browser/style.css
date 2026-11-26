@@ -212,7 +212,7 @@
 }
 .monx-native-chat .ai-quick-actions button:hover {
   border-color: var(--mx-bd-0070f2);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 
 /* The single monX Coder widget fills the main area; its Theia tab strip is not shown. */
@@ -398,7 +398,7 @@
 .chat-icon-button.pressed {
   background: var(--mx-bg-eef4fb);
   border-color: var(--mx-bd-b8cde3);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .chat-body {
   position: relative;
@@ -473,7 +473,7 @@ button.chat-system:hover,
 }
 .chat-popover-label {
   margin-top: 10px;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   font-size: var(--sapFontSmallSize);
   font-weight: 700;
 }
@@ -499,7 +499,7 @@ button.chat-system:hover,
   padding: 0 6px;
   border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-eef4fb);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   font-size: var(--sapFontSmallSize);
 }
 .chat-theme-option {
@@ -525,7 +525,7 @@ button.chat-system:hover,
 }
 .chat-theme-option .codicon-check {
   margin-left: auto;
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .chat-theme-text {
   display: grid;
@@ -591,7 +591,7 @@ button.chat-system:hover,
   gap: 6px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--mx-bd-d9dfe4);
+  border: 1px solid var(--mx-bd-5d83ad);
   border-radius: var(--sapButton_BorderCornerRadius);
   color: var(--mx-fg-556b82);
 }
@@ -611,7 +611,7 @@ button.chat-system:hover,
 .chat-history-tools select {
   height: 28px;
   padding: 0 6px;
-  border: 1px solid var(--mx-bd-d9dfe4);
+  border: 1px solid var(--mx-bd-5d83ad);
   border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
   color: var(--mx-fg-1d2d3e);
@@ -633,7 +633,7 @@ button.chat-system:hover,
 }
 .chat-history-day {
   padding: 10px 6px 4px;
-  color: var(--mx-fg-5b7997);
+  color: var(--mx-fg-556b82);
   font-family: var(--theia-code-font-family, monospace);
   font-size: var(--sapFontSmallSize);
 }
@@ -664,7 +664,7 @@ button.chat-system:hover,
 .chat-history-title .codicon {
   flex: none;
   font-size: var(--sapFontSmallSize);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .chat-history-meta {
   display: flex;
@@ -703,7 +703,7 @@ button.chat-system:hover,
 .chat-history-actions select {
   height: 22px;
   max-width: 150px;
-  border: 1px solid var(--mx-bd-d9dfe4);
+  border: 1px solid var(--mx-bd-5d83ad);
   border-radius: var(--sapField_BorderCornerRadius);
   background: var(--mx-bg-ffffff);
   color: var(--mx-fg-1d2d3e);
@@ -758,7 +758,7 @@ button.chat-system:hover,
 .monx-model-button.chosen {
   border-color: var(--mx-bd-b8cde3);
   background: var(--mx-bg-eef4fb);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .monx-model-button .codicon {
   font-size: var(--sapFontSmallSize);
@@ -806,7 +806,7 @@ button.chat-system:hover,
 }
 .monx-model-option .codicon {
   margin-left: auto;
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .monx-model-option-text {
   display: grid;
@@ -842,7 +842,7 @@ button.chat-system:hover,
   white-space: nowrap;
 }
 .chat-project-title .codicon-folder-opened {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .chat-project-input {
   flex: 1;
@@ -902,7 +902,7 @@ button.chat-system:hover,
   gap: 4px;
   border: 0;
   background: transparent;
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   font-family: inherit;
   font-size: var(--sapFontSmallSize);
   letter-spacing: 0;
@@ -926,7 +926,7 @@ button.chat-system:hover,
   cursor: default;
 }
 .chat-project-row .codicon {
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
 }
 .chat-project-name {
   flex: 1;
@@ -958,7 +958,7 @@ button.chat-system:hover,
   border: 1px dashed var(--mx-bd-b8cde3);
   border-radius: var(--sapButton_BorderCornerRadius);
   background: var(--mx-bg-eef4fb);
-  color: var(--mx-fg-0070f2);
+  color: var(--mx-fg-0064d9);
   font-size: var(--sapFontSmallSize);
   font-weight: 600;
   cursor: pointer;
