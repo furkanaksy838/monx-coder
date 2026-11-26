@@ -1060,6 +1060,7 @@ export function MonxDeveloper({
   function activateProgram() {
     if (busy || !isProgram || !services.activateSapSource) return;
     if (!services.syntaxCheck || !sapMeta?.sourceUri) return void saveAndActivate();
+    if (cleanCheck.current?.ws === wsRef.current.id && cleanCheck.current.version === version.current) return void saveAndActivate();
     sapSyntaxCheck((errors) => {
       if (errors.length) {
         setNotice(`Sözdizimi hatası var (${errors.length}); düzeltmeden aktive edilemez. Hatalar Sorunlar sekmesinde.`);
@@ -1092,6 +1093,11 @@ export function MonxDeveloper({
    */
   function withTransport(action: string, then: (transport: string) => void) {
     if (!trUri || !services.sapTransportInfo) return then("");
+    // already read: a local object or one locked in its request needs no new question (SAP's lock still checks)
+    if (trInfo?.uri === trUri && trInfo.info && !trInfo.error) {
+      if (trInfo.info.local) return then("");
+      if (trInfo.info.locked) return then(trInfo.info.locked.request);
+    }
     const r3tr = ({ "PROG/P": "PROG", "PROG/I": "PROG", "CLAS/OC": "CLAS", "INTF/OI": "INTF" } as Record<string, string>)[
       String(sapMeta?.type || "")
     ];
@@ -1560,6 +1566,8 @@ export function MonxDeveloper({
   function closeTab(id: string, force = false) {
     const tab = tabsRef.current.find((row) => row.ws.id === id);
     if (!tab) return;
+    if (id === wsRef.current.id && busyRef.current && WRITING.test(busyRef.current))
+      return setNotice(`${busyRef.current} sürüyor; sekme bitince kapatılabilir.`);
     if (
       !force &&
       tab.dirty &&
@@ -1574,7 +1582,24 @@ export function MonxDeveloper({
     const neighbour = rest[Math.min(index, rest.length - 1)];
     commitWorkspace(neighbour ? neighbour.ws : createWorkspace("ABAP çalışma alanı", "sap"));
   }
+  /** A write to SAP is never cut off by a tab change (27 Nov 2026 UI review): the change waits until it ends. */
+  const WRITING = /kaydet|aktive|yazma|uygula|yayınla|request oluşturma|geri al/i;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const deferredWorkspace = useRef<Workspace | null>(null);
+  useEffect(() => {
+    if (busy || !deferredWorkspace.current) return;
+    const next = deferredWorkspace.current;
+    deferredWorkspace.current = null;
+    commitWorkspace(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy]);
   function commitWorkspace(next: Workspace) {
+    if (busyRef.current && WRITING.test(busyRef.current) && next.id !== wsRef.current.id) {
+      deferredWorkspace.current = next;
+      setNotice(`${busyRef.current} sürüyor; bitince ${next.name} açılacak.`);
+      return;
+    }
     const open = tabsRef.current.find((row) => row.ws.id === next.id);
     if (open && open.ws !== workspace) {
       // Back to an open tab: restore its own state instead of reloading it.
@@ -1774,6 +1799,8 @@ export function MonxDeveloper({
       .catch((e) => setNotice(`${name} açılamadı: ${errorText(e)}`));
   }
   /** SE38's Ctrl+F2: SAP checks the source as it is in the editor; nothing is saved. */
+  /** The tab and code version SAP last found without syntax errors: Aktive et does not check that again. */
+  const cleanCheck = useRef<{ ws: string; version: number } | null>(null);
   function sapSyntaxCheck(then?: (errors: Diagnostic[]) => void) {
     const file = wsRef.current.files.find((f) => f.path === source.path) ?? source;
     const startVersion = version.current;
@@ -1849,6 +1876,7 @@ export function MonxDeveloper({
               : `${wsRef.current.name}: sözdizimi hatası yok.`,
           errors ? "error" : "success",
         );
+        if (!errors) cleanCheck.current = { ws: wsRef.current.id, version: startVersion };
         then?.(rows.filter((d) => d.severity === "error"));
       },
     );
@@ -2820,10 +2848,8 @@ export function MonxDeveloper({
               ? "Kaydedilmedi"
               : published
                 ? published
-                : sapMeta?.sourceAccess === "read-only" && workspace.serverRevision
-                  ? "Çalışma kopyası kaydedildi · SAP'de değişmedi"
-                  : sapMeta?.sourceAccess === "read-only"
-                    ? "SAP'den okundu"
+                : sapMeta?.sourceAccess === "read-only"
+                  ? "SAP'den okundu · salt okunur"
                 : localOnly
                   ? "Tarayıcıya kaydedildi"
                   : workspace.serverRevision
@@ -2937,16 +2963,18 @@ export function MonxDeveloper({
                   disabled={!dirty || !savedSnapshot.current || !!busy}
                 />
                 <ToolbarButton
-                  design={sapMeta && !workcopyMeta ? "Emphasized" : "Transparent"}
+                  design={sapMeta && !workcopyMeta && sapMeta.sourceAccess !== "read-only" ? "Emphasized" : "Transparent"}
                   icon="save"
-                  text={sapMeta && !workcopyMeta ? "SAP'ye Kaydet" : "Kaydet"}
+                  text={sapMeta && !workcopyMeta && sapMeta.sourceAccess !== "read-only" ? "SAP'ye Kaydet" : "Kaydet"}
                   overflowPriority="NeverOverflow"
                   onClick={() => void saveOrApprove()}
                   disabled={(!dirty && !Object.keys(approvals).length) || !!busy}
                   tooltip={
                     Object.keys(approvals).length
                       ? "monX beyin taslağını onayınızla SAP'ye yazar"
-                      : isProgram
+                      : sapMeta?.sourceAccess === "read-only"
+                        ? "Kaydet (Ctrl+S) · SAP'ye yazma izni yok; yalnız çalışma kopyası kaydedilir"
+                        : isProgram
                         ? "Kaydet (Ctrl+S) · SAP'ye inaktif kaydeder"
                         : "Kaydet (Ctrl+S)"
                   }

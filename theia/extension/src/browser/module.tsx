@@ -111,6 +111,7 @@ const TURKISH_TEXTS: Record<string, string> = {
 };
 /** Theia texts it localizes by their English wording (nls.localizeByDefault): the chat's code blocks and dialogs. */
 const TURKISH_DEFAULTS: Record<string, string> = {
+  " ({0} for history)": " (geçmiş için {0})",
   Copy: "Kopyala",
   Copied: "Kopyalandı",
   "Insert At Cursor": "İmlecin olduğu yere ekle",
