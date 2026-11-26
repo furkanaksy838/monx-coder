@@ -247,10 +247,12 @@ class MinraAgent implements ChatAgent {
             this.context.proposeSapDeletion(approval);
             note += "\n\n> Silme onayı açıldı. Nesneyi ve transportu kontrol edip **SAP'den sil** deyin.";
           } else {
-            this.context.proposeSapDraft({ ...approval, source: String(draft.source),
-              ...(typeof draft.before === "string" ? { before: draft.before } : {}) });
-            note +=
-              "\n\n> Taslak **Değişiklikler** alanında. İnceleyip *Çalışma kopyasına uygula* deyin; SAP'ye yazmak için **Kaydet**.";
+            // the diff still opens in Değişiklikler (Kaydet works as before); the card in this answer is the short way
+            const before = typeof draft.before === "string" ? draft.before : undefined;
+            const shown = this.context.proposeSapDraft({ ...approval, source: String(draft.source),
+              ...(before !== undefined ? { before } : {}) });
+            cards.push(new MonxChangeContent({ kind: "draft", proposalId: shown.proposalId, approval,
+              source: String(draft.source), before, type: shown.type, ddic: shown.ddic }));
           }
         } catch (e) {
           note += `\n\n> Taslak gösterilemedi: ${e instanceof Error ? e.message : e}`;
