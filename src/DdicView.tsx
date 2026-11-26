@@ -431,21 +431,21 @@ const status = (version: string) => (version === "active" ? "Active" : version =
 function Attributes({ definition }: { definition: DdicDefinition }) {
   return (
     <div className="gui-block">
-      <Row label="Last Changed">
+      <Row label="Son değişiklik">
         <Value value={definition.changedBy} />
         <Value value={date(definition.changedAt)} width="sm" />
       </Row>
-      <Row label="Original Language">
+      <Row label="Orijinal dil">
         <Value value={definition.masterLanguage} width="xs" />
       </Row>
-      <Row label="Package">
+      <Row label="Paket">
         <Value value={definition.package} />
         <span className="gui-text">{definition.packageDescription}</span>
       </Row>
-      <Row label="Responsible">
+      <Row label="Sorumlu">
         <Value value={definition.responsible} />
       </Row>
-      <Row label="Created By">
+      <Row label="Oluşturan">
         <Value value={definition.createdBy} />
       </Row>
     </div>
@@ -537,7 +537,7 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
         {tab === "Data Type" && (
           <div className="gui-block">
             <Radio
-              label="Elementary Type"
+              label="Temel tip"
               checked={mode === "domain" || mode === "builtin"}
               onSelect={edit ? () => mode.startsWith("ref") && choose("domain") : undefined}
             />
@@ -616,16 +616,16 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
             <div className="gui-gap" />
             <div className="gui-split">
               <Radio
-                label="Built-in type"
+                label="Yerleşik tip"
                 checked={mode === "builtin"}
                 indent
                 onSelect={edit ? () => choose("builtin") : undefined}
               />
               <div className="gui-stack">
-                <Row label="Data Type">
+                <Row label="Veri tipi">
                   {builtinEditable ? (
                     <select
-                      aria-label="Data Type"
+                      aria-label="Veri tipi"
                       className="gui-input editable sm"
                       value={draft.dataType}
                       onChange={(e) => {
@@ -649,10 +649,10 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
                   )}
                   <span className="gui-text">{TYPE_TEXT[String(shown.dataType)] || ""}</span>
                 </Row>
-                <Row label="Length">
+                <Row label="Uzunluk">
                   {builtinEditable && fixed === undefined ? (
                     <Input
-                      label="Length"
+                      label="Uzunluk"
                       value={draft.length}
                       onChange={(v) => setDraft({ ...draft, length: Number(v || 0) })}
                       width="xs"
@@ -664,10 +664,10 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
                   )}
                 </Row>
                 {(WITH_DECIMALS.includes(String(shown.dataType)) || Number(shown.decimals) > 0) && (
-                  <Row label="Decimal Places">
+                  <Row label="Ondalık basamak">
                     {builtinEditable && WITH_DECIMALS.includes(draft.dataType) ? (
                       <Input
-                        label="Decimal Places"
+                        label="Ondalık basamak"
                         value={draft.decimals}
                         onChange={(v) => setDraft({ ...draft, decimals: Number(v || 0) })}
                         width="xs"
@@ -683,13 +683,13 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
             </div>
             <div className="gui-gap" />
             <Radio
-              label="Reference Type"
+              label="Referans tipi"
               checked={mode.startsWith("ref")}
               onSelect={edit ? () => !mode.startsWith("ref") && choose("refType") : undefined}
             />
             <Row label="" indent>
               <Radio
-                label="Referenced Type"
+                label="Referans verilen tip"
                 checked={mode === "refType"}
                 indent
                 onSelect={edit ? () => choose("refType") : undefined}
@@ -697,7 +697,7 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
               {edit && mode === "refType" ? (
                 <span className="gui-f4">
                   <input
-                    aria-label="Referenced Type"
+                    aria-label="Referans verilen tip"
                     className="gui-input editable lg"
                     value={draft.refName}
                     maxLength={30}
@@ -766,7 +766,7 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
             <div className="gui-gap" />
             <div className="gui-split">
               <Radio
-                label="Reference to built-in type"
+                label="Yerleşik tipe referans"
                 checked={mode === "refBuiltin"}
                 indent
                 onSelect={edit ? () => choose("refBuiltin") : undefined}
@@ -775,7 +775,7 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
                 <Row label="Veri tipi">
                   {edit && mode === "refBuiltin" ? (
                     <select
-                      aria-label="Reference data type"
+                      aria-label="Referans veri tipi"
                       className="gui-input editable sm"
                       value={draft.dataType}
                       onChange={(e) => {
@@ -794,10 +794,10 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
                   )}
                   <span className="gui-text">{mode === "refBuiltin" ? TYPE_TEXT[refBuiltinType] || "" : ""}</span>
                 </Row>
-                <Row label="Length">
+                <Row label="Uzunluk">
                   {edit && mode === "refBuiltin" && !(draft.dataType in FIXED_LENGTH) ? (
                     <Input
-                      label="Reference length"
+                      label="Referans uzunluğu"
                       value={draft.length}
                       onChange={(v) => setDraft({ ...draft, length: Number(v || 0) })}
                       width="xs"
@@ -824,21 +824,21 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
         {tab === "Further Characteristics" && (
           <div className="gui-block">
             <fieldset className="gui-frame">
-              <legend>Search Help</legend>
-              <Row label="Name">
+              <legend>Arama yardımı</legend>
+              <Row label="Ad">
                 <Value value={d.searchHelp} width="lg" />
               </Row>
-              <Row label="Parameter">
+              <Row label="Parametre">
                 <Value value={d.searchHelpParameter} width="lg" />
               </Row>
             </fieldset>
-            <Row label="Parameter ID">
+            <Row label="Parametre kimliği">
               <Value value={d.parameterId} width="md" />
             </Row>
-            <Row label="Default Component name">
+            <Row label="Varsayılan bileşen adı">
               <Value value={d.defaultComponentName} width="lg" />
             </Row>
-            <Check label="Change document" checked={d.changeDocument} />
+            <Check label="Değişiklik belgesi" checked={d.changeDocument} />
             {edit && <p className="gui-note">Bu sekmedeki alanlar monX yazma servisinde henüz desteklenmiyor.</p>}
           </div>
         )}
@@ -847,9 +847,9 @@ function DataElementTabs({ definition, draft, edit, setDraft, services, domainIn
             <thead>
               <tr>
                 <th />
-                <th>Length</th>
-                <th>Max. Length</th>
-                <th>Field Label</th>
+                <th>Uzunluk</th>
+                <th>Azami uzunluk</th>
+                <th>Alan etiketi</th>
               </tr>
             </thead>
             <tbody>
@@ -896,11 +896,11 @@ function DomainTabs({ definition, draft, edit, setDraft }: EditProps) {
         {tab === "Definition" && (
           <div className="gui-block">
             <fieldset className="gui-frame">
-              <legend>Format</legend>
-              <Row label="Data Type">
+              <legend>Biçim</legend>
+              <Row label="Veri tipi">
                 {edit && creating ? (
                   <select
-                    aria-label="Data Type"
+                    aria-label="Veri tipi"
                     className="gui-input editable sm"
                     value={draft.dataType}
                     onChange={(e) => {
@@ -924,10 +924,10 @@ function DomainTabs({ definition, draft, edit, setDraft }: EditProps) {
                 )}
                 <span className="gui-text">{TYPE_TEXT[edit ? draft.dataType : d.dataType] || ""}</span>
               </Row>
-              <Row label="No. Characters">
+              <Row label="Karakter sayısı">
                 {lengthEditable ? (
                   <Input
-                    label="No. Characters"
+                    label="Karakter sayısı"
                     value={draft.length}
                     onChange={(v) => setDraft({ ...draft, length: Number(v || 0) })}
                     width="xs"
@@ -938,10 +938,10 @@ function DomainTabs({ definition, draft, edit, setDraft }: EditProps) {
                   <Value value={d.length} width="xs" align="right" />
                 )}
               </Row>
-              <Row label="Decimal Places">
+              <Row label="Ondalık basamak">
                 {edit && creating && WITH_DECIMALS.includes(draft.dataType) ? (
                   <Input
-                    label="Decimal Places"
+                    label="Ondalık basamak"
                     value={draft.decimals}
                     onChange={(v) => setDraft({ ...draft, decimals: Number(v || 0) })}
                     width="xs"
@@ -954,15 +954,15 @@ function DomainTabs({ definition, draft, edit, setDraft }: EditProps) {
               </Row>
             </fieldset>
             <fieldset className="gui-frame">
-              <legend>Output Characteristics</legend>
-              <Row label="Output Length">
+              <legend>Çıktı özellikleri</legend>
+              <Row label="Çıktı uzunluğu">
                 <Value value={d.outputLength} width="xs" align="right" />
               </Row>
-              <Row label="Convers. Routine">
+              <Row label="Dönüşüm rutini">
                 <Value value={d.conversionExit} width="sm" />
               </Row>
-              <Check label="Sign" checked={d.signed} />
-              <Check label="Lower Case" checked={d.lowercase} />
+              <Check label="İşaret" checked={d.signed} />
+              <Check label="Küçük harf" checked={d.lowercase} />
             </fieldset>
             {edit && (
               <p className="gui-note">
@@ -974,12 +974,12 @@ function DomainTabs({ definition, draft, edit, setDraft }: EditProps) {
         {tab === "Value Range" && (
           <div className="gui-block">
             <fieldset className="gui-frame">
-              <legend>Single Vals</legend>
+              <legend>Tek değerler</legend>
               <table className="gui-table">
                 <thead>
                   <tr>
-                    <th>Fix. Val.</th>
-                    <th>Short Descript.</th>
+                    <th>Sabit değer</th>
+                    <th>Kısa tanım</th>
                     {edit && <th />}
                   </tr>
                 </thead>
@@ -1047,7 +1047,7 @@ function DomainTabs({ definition, draft, edit, setDraft }: EditProps) {
                 </button>
               )}
             </fieldset>
-            <Row label="Value Table">
+            <Row label="Değer tablosu">
               <Value value={d.valueTable} width="lg" />
             </Row>
           </div>
@@ -1264,7 +1264,7 @@ export function DdicView({
     say: setMessage,
     // SE11 asks before leaving a changed object; here the change must be saved or cancelled first.
     navigate: (name, type) => {
-      if (changed) return setMessage({ kind: "error", text: "Kaydedilmemiş değişiklik var; önce Save ya da Cancel." });
+      if (changed) return setMessage({ kind: "error", text: "Kaydedilmemiş değişiklik var; önce Kaydet ya da Vazgeç." });
       if (!services) return;
       setMessage({ kind: "info", text: `${name} açılıyor…` });
       services.openObject(name.toUpperCase(), type);
@@ -1324,9 +1324,9 @@ export function DdicView({
         </Row>
         {(creating || switched) && (
           <>
-            <Row label="Package">
+            <Row label="Paket">
               <Input
-                label="Package"
+                label="Paket"
                 value={packageName}
                 maxLength={30}
                 onChange={(v) => setPackageName(v.toUpperCase())}
@@ -1407,9 +1407,9 @@ export function ShlpView({ definition, openObject }: { definition: SearchHelpDef
       <div className="gui-block">
         <Row label={d.collective ? "Collective srch hlp" : "Elementary srch hlp"}>
           <Value value={d.name} width="lg" />
-          <span className="gui-text">Active</span>
+          <span className="gui-text">Aktif</span>
         </Row>
-        <Row label="Short description">
+        <Row label="Kısa tanım">
           <Value value={d.description} width="lg" />
         </Row>
       </div>
@@ -1417,7 +1417,7 @@ export function ShlpView({ definition, openObject }: { definition: SearchHelpDef
       <div className="gui-tab-body">
         {tab === "Attributes" && (
           <div className="gui-block">
-            <Row label="Package">
+            <Row label="Paket">
               <Value value={d.package} />
             </Row>
           </div>
@@ -1425,25 +1425,25 @@ export function ShlpView({ definition, openObject }: { definition: SearchHelpDef
         {tab === "Definition" && !d.collective && (
           <>
             <div className="gui-block">
-              <Row label="Selection method">{link(d.selectionMethod, "")}</Row>
-              <Row label="Text table">{link(d.textTable, "")}</Row>
-              <Row label="Dialog type">
+              <Row label="Seçim yöntemi">{link(d.selectionMethod, "")}</Row>
+              <Row label="Metin tablosu">{link(d.textTable, "")}</Row>
+              <Row label="Diyalog tipi">
                 <Value value={d.dialogType} width="lg" />
               </Row>
-              <Row label="Hot key">
+              <Row label="Kısayol tuşu">
                 <Value value={d.hotkey} width="xs" />
               </Row>
             </div>
             <table className="gui-table">
               <thead>
                 <tr>
-                  <th>Search help parameter</th>
+                  <th>Arama yardımı parametresi</th>
                   <th>IMP</th>
                   <th>EXP</th>
                   <th>LPos</th>
                   <th>SPos</th>
-                  <th>Data element</th>
-                  <th>Default value</th>
+                  <th>Veri öğesi</th>
+                  <th>Varsayılan değer</th>
                 </tr>
               </thead>
               <tbody>
@@ -1470,7 +1470,7 @@ export function ShlpView({ definition, openObject }: { definition: SearchHelpDef
           <table className="gui-table">
             <thead>
               <tr>
-                <th>Included search help</th>
+                <th>İçerilen arama yardımı</th>
               </tr>
             </thead>
             <tbody>
@@ -1531,11 +1531,11 @@ export function InfoView({ definition, openObject }: { definition: InfoDefinitio
     <section className="gui-screen" aria-label={`${d.name} görünümü`}>
       <h1 className="gui-title">{d.title}</h1>
       <div className="gui-block">
-        <Row label="Name">
+        <Row label="Ad">
           <Value value={d.name} width="lg" />
-          <span className="gui-text">Active</span>
+          <span className="gui-text">Aktif</span>
         </Row>
-        <Row label="Short description">
+        <Row label="Kısa tanım">
           <Value value={d.description} width="lg" />
         </Row>
         {d.rows
@@ -1546,7 +1546,7 @@ export function InfoView({ definition, openObject }: { definition: InfoDefinitio
             </Row>
           ))}
         {d.package && (
-          <Row label="Package">
+          <Row label="Paket">
             <Value value={d.package} />
           </Row>
         )}
