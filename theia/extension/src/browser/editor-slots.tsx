@@ -48,6 +48,9 @@ export function TheiaCodeSlot(props: EditorSlotProps & Host) {
           scrollBeyondLastLine: false,
           fontSize: 13,
           wordWrap: "on",
+          // fold markers always visible, as in Eclipse (VexHub screens)
+          folding: true,
+          showFoldingControls: "always",
         });
         const text = control.getModel()!;
         model.current = text;

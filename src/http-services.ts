@@ -85,6 +85,18 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
     return value;
   }
   return {
+    prettyPrint: async (source, signal) => {
+      const response = await fetch(`${base}/sap/prettyprint`, {
+        method: "POST",
+        signal,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source }),
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.source !== "string") throw new Error(result.error || "SAP Pretty Printer çalışmadı.");
+      return result.source;
+    },
     syntaxCheck: async (input, signal) => {
       const response = await fetch(`${base}/sap/check`, {
         method: "POST",

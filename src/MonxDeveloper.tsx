@@ -1753,6 +1753,53 @@ export function MonxDeveloper({
       },
     );
   }
+  /** One line under the editor title after an editor action ("Pretty print uygulandı (kaydedilmedi)"). */
+  const [infoBand, setInfoBand] = useState("");
+  /** The tab as it was last saved (or opened): Vazgeç goes back to it. */
+  const savedSnapshot = useRef<Workspace | null>(null);
+  useEffect(() => {
+    if (!dirty) savedSnapshot.current = clone(workspace);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, workspace.id, workspace.serverRevision]);
+  useEffect(() => setInfoBand(""), [workspace.id]);
+  /** What the open tab is (VexHub screens): an SAP object edited in place, a working copy, a monX draft. */
+  const modeLabel: { text: string; kind: string } | null = workcopyMeta
+    ? { text: "Çalışma kopyası", kind: "workcopy" }
+    : Object.keys(approvals).length
+      ? { text: "Taslak", kind: "draft" }
+      : sapMeta
+        ? sapMeta.sourceAccess === "read-only"
+          ? { text: "SAP kaynağı · Salt okunur", kind: "readonly" }
+          : { text: "SAP kaynağı · Düzenleme", kind: "sap" }
+        : null;
+  function prettyPrint() {
+    const text = source.content;
+    const at = source.path;
+    void run(
+      "Pretty Print",
+      (signal) => services.prettyPrint!(text, signal),
+      (formatted) => {
+        if (wsRef.current.files.find((f) => f.path === at)?.content !== text) {
+          log("Kod değişti; Pretty Print sonucu uygulanmadı.");
+          return;
+        }
+        if (formatted === text) {
+          setInfoBand("Pretty print: kod zaten SAP biçiminde.");
+          return;
+        }
+        updateFile(formatted);
+        setInfoBand("Pretty print uygulandı (kaydedilmedi).");
+      },
+    );
+  }
+  function discardChanges() {
+    const back = savedSnapshot.current;
+    if (!back || !dirty) return;
+    if (!window.confirm("Kaydedilmemiş değişiklikler atılsın, son kaydedilen hale dönülsün mü?")) return;
+    update(clone(back));
+    setDirty(false);
+    setInfoBand("Değişiklikler atıldı; son kaydedilen hale dönüldü.");
+  }
   function validate() {
     if (
       wsRef.current.mode === "sap" &&
@@ -2504,6 +2551,7 @@ export function MonxDeveloper({
           <strong className="object-name" title={workspace.name}>
             {workspace.name}
           </strong>
+          {modeLabel && <span className={`object-mode ${modeLabel.kind}`}>{modeLabel.text}</span>}
           <span
             className={`object-state ${dirty ? "unsaved" : published || sapMeta?.sourceAccess === "read-only" || workspace.serverRevision || localOnly ? "saved" : "muted"}`}
           >
@@ -2569,14 +2617,33 @@ export function MonxDeveloper({
                 <ToolbarButton
                   design="Transparent"
                   icon="validate"
-                  text="Doğrula"
+                  text="Sözdizimi"
+                  tooltip="SAP sözdizimi kontrolü (Ctrl+F2); hiçbir şey kaydedilmez"
                   onClick={validate}
                   disabled={!!busy}
                 />
+                {source.language === "abap" && services.prettyPrint ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="text-align-left"
+                    text="Pretty Print"
+                    tooltip="SAP Pretty Printer (Shift+F1), SAP'deki kendi ayarlarınızla; kaydedilmez"
+                    onClick={prettyPrint}
+                    disabled={!!busy}
+                  />
+                ) : null}
                 <ToolbarButton
                   design="Transparent"
+                  icon="undo"
+                  text="Vazgeç"
+                  tooltip="Kaydedilmemiş değişiklikleri at, son kaydedilen hale dön"
+                  onClick={discardChanges}
+                  disabled={!dirty || !savedSnapshot.current || !!busy}
+                />
+                <ToolbarButton
+                  design={sapMeta && !workcopyMeta ? "Emphasized" : "Transparent"}
                   icon="save"
-                  text="Kaydet"
+                  text={sapMeta && !workcopyMeta ? "SAP'ye Kaydet" : "Kaydet"}
                   overflowPriority="NeverOverflow"
                   onClick={() => void saveOrApprove()}
                   disabled={(!dirty && !Object.keys(approvals).length) || !!busy}
@@ -2673,6 +2740,13 @@ export function MonxDeveloper({
               </MessageStrip>
             </div>
           )}
+          {infoBand && (
+            <div className="info-band" role="status">
+              <MessageStrip design="Information" onClose={() => setInfoBand("")}>
+                {infoBand}
+              </MessageStrip>
+            </div>
+          )}
         <div className="editor-body">
           {view === "code" && ddic && !ddicJson && (
             <DdicView
@@ -2740,6 +2814,7 @@ export function MonxDeveloper({
                           tabSize: 4,
                           renderLineHighlight: "all",
                           overviewRulerLanes: 0,
+                          showFoldingControls: "always",
                         }}
                         onMount={(editor, monaco) => {
                           editor.addAction({

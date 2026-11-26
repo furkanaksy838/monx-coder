@@ -188,6 +188,8 @@ export interface SapObject {
   sourceAvailable: boolean;
 }
 export interface DeveloperServices {
+  /** Eclipse's Pretty Printer through ADT, with the user's SAP settings; the formatted source, nothing saved. */
+  prettyPrint?: (source: string, signal: AbortSignal) => Promise<string>;
   /** SE38's syntax check (Ctrl+F2) on unsaved source; SAP writes nothing. */
   syntaxCheck?: (
     input: { objects: { uri: string; sourceUri: string; source: string }[] },

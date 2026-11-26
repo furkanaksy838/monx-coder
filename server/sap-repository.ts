@@ -1298,6 +1298,15 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     });
   }
   /** POST to an ADT service in the request's SAP session (CSRF token first). */
+  /** Eclipse's Pretty Printer (Shift+F1): SAP formats the source with the user's own settings; nothing is saved. */
+  async function prettyPrint(source: unknown, signal: AbortSignal): Promise<string> {
+    if (typeof source !== "string" || !source.trim()) throw new Error("Biçimlenecek kaynak boş.");
+    if (source.length > 5_000_000) throw new Error("Kaynak 5 MB sınırını aşıyor.");
+    const response = await adtPost("/sap/bc/adt/abapsource/prettyprinter", {},
+      { "Content-Type": "text/plain; charset=utf-8", Accept: "text/plain" }, source.replace(/\r\n/g, "\n"), signal);
+    if (response.status !== 200) throw new Error(adtMessage(response.text) || `SAP Pretty Printer çalışmadı (HTTP ${response.status}).`);
+    return response.text.replace(/\r\n/g, "\n");
+  }
   async function adtPost(path: string, query: Record<string, string>, headers: Record<string, string>, body: string,
     signal: AbortSignal) {
     const configured = new URL(env.SAP_ODATA_METADATA_URL!);
@@ -1703,6 +1712,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     writeSource,
     applyObjects,
     takeBack,
+    prettyPrint,
     async search(query: string, type: string, signal: AbortSignal) {
       // "DEVC:<package>" lists a package's contents, as SE80 does on a package.
       const inPackage = type.startsWith("DEVC:") ? type.slice(5).toUpperCase() : "";

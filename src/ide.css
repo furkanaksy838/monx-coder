@@ -1743,3 +1743,11 @@ body.monx-resizing-rows {
 .bell-body { font-size: 12px; opacity: 0.85; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3;
   -webkit-box-orient: vertical; overflow: hidden; }
 .bell-time { font-size: 11px; opacity: 0.6; }
+
+/* editor title: what the open tab is (26 Nov 2026, VexHub screens) */
+.object-mode { font-size: 11px; line-height: 18px; padding: 0 8px; border-radius: 9px; white-space: nowrap;
+  border: 1px solid var(--sapGroup_ContentBorderColor, #d9d9d9); color: var(--sapContent_LabelColor, #556b82); }
+.object-mode.sap { border-color: var(--sapInformativeBorderColor, #0a6ed1); color: var(--sapInformativeTextColor, #0a6ed1); }
+.object-mode.workcopy { border-color: var(--sapCriticalBorderColor, #e76500); color: var(--sapCriticalTextColor, #aa5808); }
+.object-mode.draft { border-color: var(--sapNeutralBorderColor, #788fa6); }
+.info-band { padding: 4px 12px 0; }

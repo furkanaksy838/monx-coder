@@ -1028,6 +1028,14 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if (route === "/sap/prettyprint" && req.method === "POST") {
+        try {
+          json(res, 200, { source: await repository.prettyPrint(input?.source, AbortSignal.timeout(60000)) });
+        } catch (e: any) {
+          json(res, 502, { error: e?.message || "SAP Pretty Printer çalışmadı." });
+        }
+        return;
+      }
       if (route === "/sap/check" && req.method === "POST") {
         const started = Date.now();
         try {
