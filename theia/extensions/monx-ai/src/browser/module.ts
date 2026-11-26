@@ -16,6 +16,7 @@ import type { MutableChatRequestModel } from "@theia/ai-chat";
 import {DefaultChatAgentId,FallbackChatAgentId} from '@theia/ai-chat';
 import { MONX_FILE_VARIABLE, MonxChangeContent, MonxCodeContext, MonxPlanContent } from "monx-ai/lib/browser/bridge";
 import type { Workspace } from "../../../../../src/contracts";
+import { isApplyIntent, workcopyFromWorkspace } from "../../../../../src/workcopy";
 
 /** Attached files show as chips in the chat input; their content stays in MonxCodeContext.files. */
 /** What a tool did, in the user's words (the chat never shows the tool's technical name). */
@@ -120,6 +121,15 @@ class MinraAgent implements ChatAgent {
         .replace(/^@[^\s]+\s*/, "")
         .replace(/#(?:imageContext|monxFile)\S*/g, "")
         .trim();
+      // "uygula" / "sap'ye yaz" / "onayla" with a working copy open: its change card, without asking the brain
+      const open = isApplyIntent(text) ? workcopyFromWorkspace(this.context.workspace) : null;
+      if (open) {
+        request.response.response.addContent(new MarkdownChatResponseContentImpl(
+          "Açık çalışma kopyası SAP'ye yazılmaya hazır. Kontrol edip **Onayla** deyin."));
+        request.response.response.addContent(new MonxChangeContent({ kind: "workcopy", copy: open }) as any);
+        request.response.complete();
+        return;
+      }
       // the workspace this message is about: a file proposal in the answer is diffed against it
       const sentWorkspace = this.context.workspace ? structuredClone(this.context.workspace) : undefined;
       const { ids: attachments, names } = await this.attachments(request);
