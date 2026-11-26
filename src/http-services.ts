@@ -84,7 +84,18 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
       throw new Error("Sunucu geçersiz kontrol sonucu döndürdü.");
     return value;
   }
+  const sapPost = async (route: string, body: unknown, signal: AbortSignal) => {
+    const response = await fetch(`${base}${route}`, {
+      method: "POST", signal, credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "SAP cevap vermedi.");
+    return result;
+  };
   return {
+    codeCompletion: async (input, signal) => (await sapPost("/sap/completion", input, signal)).proposals || [],
+    elementInfo: async (input, signal) => (await sapPost("/sap/elementinfo", input, signal)).info ?? null,
     prettyPrint: async (source, signal) => {
       const response = await fetch(`${base}/sap/prettyprint`, {
         method: "POST",

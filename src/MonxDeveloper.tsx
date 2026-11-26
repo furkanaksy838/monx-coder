@@ -2895,6 +2895,15 @@ export function MonxDeveloper({
                           .filter((d) => (d.workspaceId ?? workspace.id) === workspace.id && d.path === source.path && d.line)
                           .map((d) => ({ line: d.line!, column: d.column, message: d.message, severity: d.severity })),
                         reveal: reveal?.workspaceId === workspace.id ? reveal : undefined,
+                        // an SAP object's own source: completion and F2 asked of SAP (ADT)
+                        ...(source.language === "abap" && sapMeta?.sourceUri && services.codeCompletion
+                          ? { complete: (text: string, line: number, column: number) =>
+                            services.codeCompletion!({ sourceUri: sapMeta.sourceUri!, source: text, line, column }, AbortSignal.timeout(20000)) }
+                          : {}),
+                        ...(source.language === "abap" && sapMeta?.sourceUri && services.elementInfo
+                          ? { elementInfo: (text: string, line: number, column: number) =>
+                            services.elementInfo!({ sourceUri: sapMeta.sourceUri!, source: text, line, column }, AbortSignal.timeout(20000)) }
+                          : {}),
                       })
                     ) : (
                       <Editor

@@ -1028,6 +1028,16 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if ((route === "/sap/completion" || route === "/sap/elementinfo") && req.method === "POST") {
+        try {
+          json(res, 200, route === "/sap/completion"
+            ? { proposals: await repository.codeCompletion(input, AbortSignal.timeout(20000)) }
+            : { info: await repository.elementInfo(input, AbortSignal.timeout(20000)) });
+        } catch (e: any) {
+          json(res, 502, { error: e?.message || "SAP cevap vermedi." });
+        }
+        return;
+      }
       if (route === "/sap/prettyprint" && req.method === "POST") {
         try {
           json(res, 200, { source: await repository.prettyPrint(input?.source, AbortSignal.timeout(60000)) });

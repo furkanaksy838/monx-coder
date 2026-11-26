@@ -1298,6 +1298,48 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     });
   }
   /** POST to an ADT service in the request's SAP session (CSRF token first). */
+  /**
+   * Eclipse's code completion (Ctrl+Space) and element info (F2) on the editor's unsaved source, asked of SAP at a
+   * position (1-based line and column); an include is resolved within its main program, as on F3.
+   */
+  async function sourceAt(input: { sourceUri?: unknown; source?: unknown; line?: unknown; column?: unknown }, signal: AbortSignal) {
+    const source = programSource(input.sourceUri);
+    if (typeof input.source !== "string" || input.source.length > 5_000_000) throw new Error("Kaynak 5 MB sınırını aşamaz.");
+    const line = Number(input.line), column = Number(input.column);
+    if (![line, column].every((n) => Number.isInteger(n) && n > 0 && n < 1_000_000)) throw new Error("Geçersiz konum.");
+    const object = source.slice(0, -"/source/main".length);
+    const main = /^\/sap\/bc\/adt\/programs\/includes\//.test(object) ? await mainProgramOf(object, signal) : "";
+    return { uri: `${source}${main ? `?context=${encodeURIComponent(main)}` : ""}#start=${line},${column - 1}`,
+      body: input.source.replace(/\r\n/g, "\n") };
+  }
+  async function codeCompletion(input: { sourceUri?: unknown; source?: unknown; line?: unknown; column?: unknown },
+    signal: AbortSignal): Promise<{ text: string; kind: number; prefixLength: number }[]> {
+    const at = await sourceAt(input, signal);
+    const response = await adtPost("/sap/bc/adt/abapsource/codecompletion/proposal", { uri: at.uri, signalCompleteness: "true" },
+      { "Content-Type": "text/plain; charset=utf-8", Accept: "application/*" }, at.body, signal);
+    if (response.status !== 200) throw new Error(adtMessage(response.text) || `SAP kod tamamlama çalışmadı (HTTP ${response.status}).`);
+    return [...response.text.matchAll(/<SCC_COMPLETION>([\s\S]*?)<\/SCC_COMPLETION>/g)].map((m) => {
+      const field = (name: string) => m[1].match(new RegExp(`<${name}>([^<]*)</${name}>`))?.[1] || "";
+      return { text: field("IDENTIFIER").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"),
+        kind: Number(field("KIND")) || 0, prefixLength: Number(field("PREFIXLENGTH")) || 0 };
+    }).filter((p) => p.text && !p.text.startsWith("@")).slice(0, 300);
+  }
+  async function elementInfo(input: { sourceUri?: unknown; source?: unknown; line?: unknown; column?: unknown },
+    signal: AbortSignal): Promise<{ name: string; type: string; properties: { key: string; value: string }[] } | null> {
+    const at = await sourceAt(input, signal);
+    const response = await adtPost("/sap/bc/adt/abapsource/codecompletion/elementinfo", { uri: at.uri },
+      { "Content-Type": "text/plain; charset=utf-8", Accept: "application/*" }, at.body, signal);
+    if (response.status === 404 || !response.text.includes("elementInfo")) return null;
+    if (response.status !== 200) throw new Error(adtMessage(response.text) || `SAP öğe bilgisi okunamadı (HTTP ${response.status}).`);
+    const unescape = (v: string) => v.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const head = response.text.match(/<abapsource:elementInfo\b[^>]*>/)?.[0] || "";
+    return {
+      name: unescape(head.match(/adtcore:name="([^"]*)"/)?.[1] || ""),
+      type: unescape(head.match(/adtcore:type="([^"]*)"/)?.[1] || ""),
+      properties: [...response.text.matchAll(/<abapsource:entry abapsource:key="([^"]*)">([^<]*)<\/abapsource:entry>/g)]
+        .map((m) => ({ key: unescape(m[1]), value: unescape(m[2]) })),
+    };
+  }
   /** Eclipse's Pretty Printer (Shift+F1): SAP formats the source with the user's own settings; nothing is saved. */
   async function prettyPrint(source: unknown, signal: AbortSignal): Promise<string> {
     if (typeof source !== "string" || !source.trim()) throw new Error("Biçimlenecek kaynak boş.");
@@ -1713,6 +1755,8 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     applyObjects,
     takeBack,
     prettyPrint,
+    codeCompletion,
+    elementInfo,
     async search(query: string, type: string, signal: AbortSignal) {
       // "DEVC:<package>" lists a package's contents, as SE80 does on a package.
       const inPackage = type.startsWith("DEVC:") ? type.slice(5).toUpperCase() : "";

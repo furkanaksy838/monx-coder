@@ -188,6 +188,12 @@ export interface SapObject {
   sourceAvailable: boolean;
 }
 export interface DeveloperServices {
+  /** Eclipse's code completion (Ctrl+Space) at a 1-based line and column of the unsaved source (ADT). */
+  codeCompletion?: (input: { sourceUri: string; source: string; line: number; column: number }, signal: AbortSignal) =>
+    Promise<{ text: string; kind: number; prefixLength: number }[]>;
+  /** Eclipse's element info (F2): what the name at the position is (ADT); null when SAP knows nothing there. */
+  elementInfo?: (input: { sourceUri: string; source: string; line: number; column: number }, signal: AbortSignal) =>
+    Promise<{ name: string; type: string; properties: { key: string; value: string }[] } | null>;
   /** Eclipse's Pretty Printer through ADT, with the user's SAP settings; the formatted source, nothing saved. */
   prettyPrint?: (source: string, signal: AbortSignal) => Promise<string>;
   /** SE38's syntax check (Ctrl+F2) on unsaved source; SAP writes nothing. */
@@ -548,6 +554,10 @@ export interface EditorSlotProps {
   /** Double-click or Ctrl+click on a word: open the object it names (forward navigation). */
   /** Double-click / Ctrl+click on a name; `at` is where it stands (1-based line, start and end column). */
   onNavigate?: (word: string, line: string, at?: { line: number; start: number; end: number }) => void;
+  /** An SAP object's source: Ctrl+Space completes and F2 tells what a name is, asked of SAP (ADT). */
+  complete?: (source: string, line: number, column: number) => Promise<{ text: string; kind: number; prefixLength: number }[]>;
+  elementInfo?: (source: string, line: number, column: number) =>
+    Promise<{ name: string; type: string; properties: { key: string; value: string }[] } | null>;
 }
 export interface DiffSlotProps {
   path: string;

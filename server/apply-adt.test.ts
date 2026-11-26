@@ -305,6 +305,32 @@ describe("function modules through ADT", () => {
   });
 });
 
+describe("code completion and element info (ADT)", () => {
+  it("Ctrl+Space and F2 ask SAP at the cursor (0-based column for ADT) with the unsaved source", async () => {
+    const base = fakeSap();
+    vi.stubGlobal("fetch", vi.fn(async (u: string | URL, init?: RequestInit) => {
+      const url = new URL(String(u));
+      if (url.pathname.endsWith("/codecompletion/proposal")) {
+        calls.push({ method: "POST", path: url.pathname, query: url.search, body: String(init?.body) });
+        return new Response("<asx:abap><asx:values><DATA><SCC_COMPLETION><KIND>1</KIND><IDENTIFIER>LV_TEXT</IDENTIFIER>" +
+          "<PREFIXLENGTH>5</PREFIXLENGTH></SCC_COMPLETION></DATA></asx:values></asx:abap>", { status: 200 });
+      }
+      if (url.pathname.endsWith("/codecompletion/elementinfo"))
+        return new Response('<abapsource:elementInfo adtcore:type="PROG/PD" adtcore:name="LV_TEXT"><abapsource:properties>' +
+          '<abapsource:entry abapsource:key="abapType">TYPE STRING</abapsource:entry></abapsource:properties></abapsource:elementInfo>', { status: 200 });
+      return base(u, init);
+    }));
+    const at = { sourceUri: `${PROG}/source/main`, source: "REPORT z.\nlv_te", line: 2, column: 6 };
+    const c = await post("/sap/completion", at);
+    expect(c.data.proposals).toEqual([{ text: "LV_TEXT", kind: 1, prefixLength: 5 }]);
+    const sent = calls.find((x) => x.path.endsWith("/codecompletion/proposal"))!;
+    expect(new URL(`http://x${sent.query}`).searchParams.get("uri")).toBe(`${PROG}/source/main#start=2,5`);
+    expect(sent.body).toBe("REPORT z.\nlv_te");
+    const i = await post("/sap/elementinfo", at);
+    expect(i.data.info).toEqual({ name: "LV_TEXT", type: "PROG/PD", properties: [{ key: "abapType", value: "TYPE STRING" }] });
+  });
+});
+
 describe("activationMessages", () => {
   it("reads the object and line of each error; warnings are left out", () => {
     const xml = `<msg type="W" href="${PROG}/source/main#start=3,1"><shortText><txt>w</txt></shortText></msg>` +

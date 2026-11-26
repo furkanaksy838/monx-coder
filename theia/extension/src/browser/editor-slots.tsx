@@ -10,6 +10,49 @@ import type { EditorSlotProps, DiffSlotProps } from "../../../../src/contracts";
 
 type Host = { provider: MonacoEditorProvider; resources: InMemoryResources };
 let sequence = 0;
+/** The open SAP sources by model: Ctrl+Space and F2 ask SAP through the editor that shows the model. */
+const sapEditors = new Map<string, { complete?: EditorSlotProps["complete"]; elementInfo?: EditorSlotProps["elementInfo"] }>();
+/** F2 asked for the element info at this model's cursor; the hover shows it once, not on every mouse move. */
+let infoRequested = "";
+let providersReady = false;
+function registerSapProviders() {
+  if (providersReady) return;
+  providersReady = true;
+  monaco.languages.registerCompletionItemProvider("abap", {
+    async provideCompletionItems(text, position) {
+      const owner = sapEditors.get(text.uri.toString());
+      if (!owner?.complete) return { suggestions: [] };
+      const proposals = await owner.complete(text.getValue(), position.lineNumber, position.column).catch(() => []);
+      return {
+        suggestions: proposals.map((p, i) => ({
+          label: p.text.toLowerCase(),
+          insertText: p.text.toLowerCase(),
+          kind: p.kind === 1 ? monaco.languages.CompletionItemKind.Variable : monaco.languages.CompletionItemKind.Keyword,
+          sortText: String(i).padStart(4, "0"),
+          range: new monaco.Range(position.lineNumber, Math.max(position.column - p.prefixLength, 1), position.lineNumber, position.column),
+        })),
+      };
+    },
+  });
+  monaco.languages.registerHoverProvider("abap", {
+    async provideHover(text, position) {
+      const key = text.uri.toString();
+      const owner = sapEditors.get(key);
+      if (infoRequested !== key || !owner?.elementInfo) return null;
+      infoRequested = "";
+      const info = await owner.elementInfo(text.getValue(), position.lineNumber, position.column).catch(() => null);
+      if (!info?.name) return { contents: [{ value: "SAP bu konumda bir öğe bilgisi vermedi." }] };
+      const word = text.getWordAtPosition(position);
+      return {
+        range: word ? new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn) : undefined,
+        contents: [
+          { value: `**${info.name}**${info.type ? ` · ${info.type}` : ""}` },
+          ...(info.properties.length ? [{ value: info.properties.map((p) => `${p.key}: \`${p.value}\``).join("  \n") }] : []),
+        ],
+      };
+    },
+  });
+}
 export function TheiaCodeSlot(props: EditorSlotProps & Host) {
   const host = useRef<HTMLDivElement>(null);
   const current = useRef(props);
@@ -54,6 +97,23 @@ export function TheiaCodeSlot(props: EditorSlotProps & Host) {
         });
         const text = control.getModel()!;
         model.current = text;
+        registerSapProviders();
+        const modelKey = text.uri.toString();
+        sapEditors.set(modelKey, {
+          complete: (...a) => current.current.complete?.(...a) ?? Promise.resolve([]),
+          elementInfo: (...a) => current.current.elementInfo?.(...a) ?? Promise.resolve(null),
+        });
+        // F2: what the name at the cursor is (Eclipse's element info), shown as a hover
+        control.addAction({
+          id: "monx.elementInfo",
+          label: "MONX: Öğe bilgisi (F2)",
+          keybindings: [monaco.KeyCode.F2],
+          run: (ed) => {
+            if (!current.current.elementInfo) return;
+            infoRequested = modelKey;
+            void ed.getAction("editor.action.showHover")?.run();
+          },
+        });
         controlRef(control);
         monaco.editor.setModelLanguage(text, current.current.language);
         if (text.getValue() !== current.current.value) {
@@ -99,6 +159,7 @@ export function TheiaCodeSlot(props: EditorSlotProps & Host) {
           () => cursor.dispose(),
           () => click.dispose(),
           () => resize.disconnect(),
+          () => sapEditors.delete(modelKey),
         );
       })
       .catch((e) => {
