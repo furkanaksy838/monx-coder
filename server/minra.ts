@@ -516,10 +516,15 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         throw new MinraError("1-30 nesne kontrol edilebilir.", 400);
       return call("/v1/dev/check", signal, { objects: input.objects });
     },
-    async rollbackApply(input: { apply_id?: unknown; sha256?: unknown }, signal: AbortSignal) {
+    async rollbackApply(input: { apply_id?: unknown; sha256?: unknown; mode?: "prepare" | "record";
+      results?: { seq: number; ok: boolean; message: string }[] }, signal: AbortSignal) {
       if (typeof input.apply_id !== "string" || !/^[0-9a-f]{32}$/.test(input.apply_id)) throw new MinraError("Geçersiz uygulama.", 400);
       if (typeof input.sha256 !== "string" || !HASH.test(input.sha256)) throw new MinraError("Geçersiz onay özeti.", 400);
-      return call("/v1/dev/apply/rollback", signal, { apply_id: input.apply_id, sha256: input.sha256 });
+      return call("/v1/dev/apply/rollback", signal, {
+        apply_id: input.apply_id, sha256: input.sha256,
+        ...(input.mode ? { mode: input.mode } : {}),
+        ...(input.mode === "record" ? { results: (input.results || []).map((r) => ({ ...r, message: r.message.slice(0, 2000) })) } : {}),
+      });
     },
     /** The user's "Yeni request": a Workbench request with his task (TR_INSERT_REQUEST_WITH_TASKS in SAP). */
     async createRequest(input: { text?: unknown; package?: unknown }, signal: AbortSignal) {

@@ -13,7 +13,7 @@ import {
 } from "./sap-enhancement.ts";
 import { createMinraClient, MinraError } from "./minra.ts";
 import { createAgentRoutes } from "./agent-routes.ts";
-import { WRITABLE_SOURCE } from "./sap-repository.ts";
+import { takeBackThroughAdt, WRITABLE_SOURCE } from "./sap-repository.ts";
 import {
   currentUser,
   dropSession,
@@ -491,6 +491,37 @@ export function createApi(env: ServerEnv, root: string) {
       objects: objects.map((o) => answers.get(o) ||
         { type: o.type, name: String(o.name).toUpperCase(), checked: false, ok: true, errors: [] }),
       ...(correlationId ? { correlationId } : {}),
+    };
+  }
+  /**
+   * "Uygulamayı geri al" (26 Nov 2026, ADT): SAP checks the approval and answers what to take back; ADT deletes what the
+   * apply created and writes back what it changed; SAP marks what was taken back. A take-back with a function module or
+   * an object ADT does not restore here (a table's or structure's change) is done by SAP itself, as before.
+   */
+  async function rollbackApply(input: any, signal: AbortSignal) {
+    if (env.MONX_APPLY_ADT === "0") return minra.rollbackApply(input, signal);
+    const prepared: any = await minra.rollbackApply({ ...input, mode: "prepare" }, signal);
+    const rows: any[] = Array.isArray(prepared?.objects) ? prepared.objects : [];
+    if (!prepared?.prepared || !rows.length) return prepared;
+    if (!rows.every((r) => takeBackThroughAdt(r))) return minra.rollbackApply(input, signal);
+    const results = await repository.takeBack({
+      objects: rows.map((r) => ({ seq: Number(r.seq), type: r.type, name: r.name, action: r.action, request: String(r.request || ""),
+        old: r.old_b64 ? Buffer.from(String(r.old_b64), "base64").toString("utf8") : "" })),
+    }, signal);
+    let recordError = "";
+    await minra.rollbackApply({ ...input, mode: "record", results }, signal).catch((e) => {
+      recordError = minraFailure(e);
+      console.error(`[monx] rollback ${input.apply_id}: not logged in SAP: ${recordError}`);
+    });
+    return {
+      ok: true,
+      via: "adt",
+      apply_id: prepared.apply_id,
+      ...(recordError ? { warning: `SAP günlüğüne yazılamadı: ${recordError}` } : {}),
+      objects: rows.map((r) => {
+        const result = results.find((x) => x.seq === Number(r.seq));
+        return { type: r.type, name: r.name, action: r.action, ok: !!result?.ok, message: result?.message || "" };
+      }),
     };
   }
   async function writeUserSource(input: any, activate: boolean, signal: AbortSignal) {
@@ -1054,7 +1085,7 @@ export function createApi(env: ServerEnv, root: string) {
                           : route === "/minra/apply"
                             ? await applyWorkcopy(input, signal)
                             : route === "/minra/apply/rollback"
-                              ? await minra.rollbackApply(input, signal)
+                              ? await rollbackApply(input, signal)
                               : route === "/minra/check"
                               ? await checkWorkcopy(input, signal)
                               : await minra.approve(input, signal);

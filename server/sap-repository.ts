@@ -114,6 +114,26 @@ export function adtTarget(o: AdtApplyObject): { uri: string; collection: string;
   }[o.type as "PROG" | "INCL" | "CLAS"];
   return { uri: `${kind.collection}/${name}`, ...kind, source: o.source.replace(/\r\n/g, "\n") };
 }
+/** A take-back through ADT: what an apply created is deleted, what it changed gets its source / definition back. */
+export interface AdtTakeBackObject {
+  seq: number;
+  type: "PROG" | "INCL" | "CLAS" | DdicType;
+  name: string;
+  action: "CREATED" | "CHANGED";
+  /** The request the apply wrote to ("" for a local object). */
+  request: string;
+  /** CHANGED: the source (or a dictionary object's definition JSON) before the apply. */
+  old: string;
+}
+const SOURCE_COLLECTION: Record<string, string> = {
+  PROG: "/sap/bc/adt/programs/programs", INCL: "/sap/bc/adt/programs/includes", CLAS: "/sap/bc/adt/oo/classes",
+};
+/** Which take-backs ADT does: deleting what the apply created, restoring a changed source object, domain or data element. */
+export function takeBackThroughAdt(o: { type: string; action: string }): boolean {
+  return o.action === "CREATED" ? o.type in SOURCE_COLLECTION || o.type in DDIC_ADT
+    : o.action === "CHANGED" && (o.type in SOURCE_COLLECTION || o.type === "DOMA" || o.type === "DTEL");
+}
+
 /** Errors of an ADT activation answer with the object and line they name (#start=line,col in their link). */
 export function activationMessages(xml: string): { text: string; uri: string; line?: number }[] {
   return [...xml.matchAll(/<msg\b([^>]*)>[\s\S]*?<shortText>[\s\S]*?<txt>([^<]*)<\/txt>/g)]
@@ -1384,7 +1404,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
         : {};
     const jar = new Map<string, string>();
     let token = "";
-    const call = async (method: "GET" | "POST" | "PUT", path: string, query: Record<string, string>,
+    const call = async (method: "GET" | "POST" | "PUT" | "DELETE", path: string, query: Record<string, string>,
       headers: Record<string, string>, body?: string) => {
       const target = sameSapTarget(path, configured);
       target.searchParams.set("sap-client", client);
@@ -1414,6 +1434,79 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       for (const key of [...(session?.cookies.keys() ?? [])]) if (/^sap-contextid/i.test(key)) session!.cookies.delete(key);
     };
     return { call, close };
+  }
+  /**
+   * "Uygulamayı geri al" through ADT (26 Nov 2026): newest first, each object locked and deleted (DELETE, as Eclipse
+   * deletes) or its old source / definition written back; the restored ones activated together. A failing object does
+   * not stop the others (as YCL_MONX_APPLY's own take-back).
+   */
+  async function takeBack(input: { objects: AdtTakeBackObject[] }, signal: AbortSignal) {
+    const { call, close } = adtSession(signal);
+    const results: { seq: number; ok: boolean; message: string }[] = [];
+    const restored: { uri: string; name: string; seq: number }[] = [];
+    const lockOf = async (uri: string, name: string) => {
+      const lock = await call("POST", uri, { _action: "LOCK", accessMode: "MODIFY" }, {
+        Accept: "application/*,application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result",
+      });
+      const handle = lock.text.match(/<LOCK_HANDLE>([^<]+)<\/LOCK_HANDLE>/)?.[1];
+      if (lock.status >= 300 || !handle)
+        throw new Error(adtMessage(lock.text) || `${name} kilitlenemedi (HTTP ${lock.status}); başka biri düzenliyor olabilir.`);
+      return handle;
+    };
+    try {
+      await call("GET", "/sap/bc/adt/discovery", {}, { Accept: "application/atomsvc+xml" });
+      for (const o of input.objects) {
+        const collection = SOURCE_COLLECTION[o.type] || DDIC_ADT[o.type as DdicType].collection;
+        const uri = `${collection}/${encodeURIComponent(o.name.toLowerCase())}`;
+        const corr: Record<string, string> = o.request ? { corrNr: o.request } : {};
+        try {
+          if (o.action === "CREATED") {
+            const handle = await lockOf(uri, o.name);
+            const deleted = await call("DELETE", uri, { lockHandle: handle, ...corr }, {});
+            if (deleted.status >= 300) {
+              await call("POST", uri, { _action: "UNLOCK", lockHandle: handle }, {}).catch(() => undefined);
+              throw new Error(adtMessage(deleted.text) || `${o.name} silinemedi (HTTP ${deleted.status}).`);
+            }
+          } else {
+            let path = `${uri}/source/main`, contentType = "text/plain; charset=utf-8", body = o.old.replace(/\r\n/g, "\n");
+            if (o.type === "DOMA" || o.type === "DTEL") {
+              const type = DDIC_ADT[o.type].contentType;
+              const current = await call("GET", uri, {}, { Accept: type });
+              if (current.status >= 300) throw new Error(adtMessage(current.text) || `${o.name} okunamadı (HTTP ${current.status}).`);
+              path = uri;
+              contentType = type;
+              body = mergeDdicDocument(o.type, current.text, JSON.parse(o.old) as DdicDefinition);
+            }
+            const handle = await lockOf(uri, o.name);
+            try {
+              const put = await call("PUT", path, { lockHandle: handle, ...corr }, { "Content-Type": contentType }, body);
+              if (put.status >= 300) throw new Error(adtMessage(put.text) || `${o.name} eski haline yazılamadı (HTTP ${put.status}).`);
+            } finally {
+              await call("POST", uri, { _action: "UNLOCK", lockHandle: handle }, {}).catch(() => undefined);
+            }
+            restored.push({ uri, name: o.name, seq: o.seq });
+          }
+          results.push({ seq: o.seq, ok: true, message: "" });
+        } catch (e) {
+          results.push({ seq: o.seq, ok: false, message: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      if (restored.length) {
+        const activation = await call("POST", "/sap/bc/adt/activation", { method: "activate", preauditRequested: "true" },
+          { Accept: "application/xml", "Content-Type": "application/xml" },
+          '<?xml version="1.0" encoding="UTF-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
+            restored.map((w) => `<adtcore:objectReference adtcore:uri="${w.uri}" adtcore:name="${w.name}"/>`).join("") +
+            "</adtcore:objectReferences>");
+        for (const m of activationMessages(activation.text)) {
+          const owner = restored.find((w) => m.uri.startsWith(`${w.uri}/`) || m.uri === w.uri) || restored[0];
+          const r = results.find((x) => x.seq === owner.seq)!;
+          r.message = [r.message, `Eski hali yazıldı, aktive edilmedi: ${m.text}`].filter(Boolean).join(" · ");
+        }
+      }
+      return results;
+    } finally {
+      close();
+    }
   }
   /**
    * "Uygula" through ADT (26 Nov 2026, "geçelim ADT'ye"): the objects SAP prepared (checks, request, log rows in
@@ -1609,6 +1702,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     createTransport,
     writeSource,
     applyObjects,
+    takeBack,
     async search(query: string, type: string, signal: AbortSignal) {
       // "DEVC:<package>" lists a package's contents, as SE80 does on a package.
       const inPackage = type.startsWith("DEVC:") ? type.slice(5).toUpperCase() : "";

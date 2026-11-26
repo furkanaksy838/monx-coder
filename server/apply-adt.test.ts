@@ -166,6 +166,40 @@ describe("Uygula through ADT", () => {
   });
 });
 
+describe("Uygulamayı geri al through ADT", () => {
+  it("SAP answers what to take back; ADT writes back the changed program and deletes the created include; SAP marks it", async () => {
+    const base = fakeSap();
+    const old = "REPORT zpo_gr_open_alv.\nWRITE 'eski'.";
+    vi.stubGlobal("fetch", vi.fn(async (u: string | URL, init?: RequestInit) => {
+      const url = new URL(String(u));
+      if (url.pathname.endsWith("/v1/dev/apply/rollback")) {
+        const sent = JSON.parse(String(init?.body));
+        calls.push({ method: "POST", path: url.pathname, query: "", body: String(init?.body) });
+        return Response.json(sent.mode === "prepare"
+          ? { ok: true, prepared: true, apply_id: APPLY_ID, objects: [
+            { seq: 2, type: "PROG", name: "ZPO_GR_OPEN_ALV", action: "CHANGED", request: "", task: "", old_b64: Buffer.from(old).toString("base64") },
+            { seq: 1, type: "INCL", name: "ZPO_GR_OPEN_ALV_TOP", action: "CREATED", request: "MBPK900728", task: "", old_b64: "" }] }
+          : { ok: true, recorded: true });
+      }
+      if ((init?.method || "GET") === "DELETE") {
+        calls.push({ method: "DELETE", path: url.pathname, query: url.search });
+        return new Response("", { status: 200 });
+      }
+      return base(u, init);
+    }));
+    const r = await post("/minra/apply/rollback", { apply_id: APPLY_ID, sha256: "c".repeat(64) });
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    expect(r.data).toMatchObject({ via: "adt", objects: [{ name: "ZPO_GR_OPEN_ALV", ok: true }, { name: "ZPO_GR_OPEN_ALV_TOP", ok: true }] });
+    expect(calls.find((c) => c.method === "PUT")!.body).toBe(old);
+    const del = calls.find((c) => c.method === "DELETE")!;
+    expect(del.path).toBe(INCL);
+    expect(del.query).toContain("corrNr=MBPK900728");
+    const record = JSON.parse(calls.filter((c) => c.path.endsWith("/v1/dev/apply/rollback"))[1].body!);
+    expect(record.mode).toBe("record");
+    expect(record.results).toEqual([{ seq: 2, ok: true, message: "" }, { seq: 1, ok: true, message: "" }]);
+  });
+});
+
 describe("Doğrula", () => {
   it("an existing program is checked by ADT (as Ctrl+F2), a new include by YCL_MONX_DEV; errors about the new include are left out", async () => {
     const base = fakeSap();
