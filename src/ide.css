@@ -539,14 +539,22 @@ button.tree-row:hover {
   background: var(--mx-bg-eff1f2);
   color: var(--mx-fg-475e75);
 }
+/* the object's name is never cut (27 Nov 2026 UI review); the save state and the request chip give way first */
 .object-name {
+  flex: none;
   font-size: var(--sapFontSize);
   font-family: Consolas, "Courier New", monospace;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
+.object-badge,
+.object-mode {
+  flex: none;
+}
 .object-state {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--sapFontSmallSize);
   white-space: nowrap;
 }
@@ -1162,9 +1170,11 @@ body.monx-resizing-rows {
 /* The program's request next to the save state, and the request choice */
 .object-transport {
   display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 26px;
   align-items: center;
   gap: 4px;
-  max-width: 320px;
+  max-width: 260px;
   margin-left: 8px;
   padding: 1px 8px;
   overflow: hidden;
@@ -1179,6 +1189,11 @@ body.monx-resizing-rows {
   border-color: var(--mx-bd-b8cde3);
   background: var(--mx-bg-eef4fb);
   color: var(--mx-fg-0070f2);
+}
+.object-transport-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .object-transport ui5-icon {
   flex: none;

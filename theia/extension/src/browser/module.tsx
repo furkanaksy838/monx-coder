@@ -11,6 +11,8 @@ import {
   bindViewContribution,
 } from "@theia/core/lib/browser/shell/view-contribution";
 import { FrontendApplicationContribution } from "@theia/core/lib/browser/frontend-application-contribution";
+import { CommandRegistry } from "@theia/core/lib/common/command";
+import { KeybindingRegistry, KeybindingScope } from "@theia/core/lib/browser/keybinding";
 import {
   WidgetFactory,
   WidgetManager,
@@ -409,6 +411,7 @@ class MonxContribution
 {
   @inject(MonxSession) protected readonly session!: MonxSession;
   @inject(StatusBar) protected readonly status!: StatusBar;
+  @inject(KeybindingRegistry) protected readonly keybindings!: KeybindingRegistry;
   constructor() {
     super({
       widgetId: MonxWidget.ID,
@@ -416,6 +419,45 @@ class MonxContribution
       defaultWidgetOptions: { area: "main" },
       toggleCommandId: "monx.openWorkbench",
     });
+  }
+  /**
+   * Eclipse's keys for the SAP editor (27 Nov 2026). Theia takes keys on the document before the page, and Monaco's
+   * own bindings (Ctrl+F2 change all occurrences, F3 find next, F2 rename) won, so the toolbar's keys did nothing.
+   * Each key is a monx.sap.* command, sent to the Coder screen as a "monx-sap-key" event; enabled only there.
+   */
+  static readonly SAP_KEYS: { id: string; label: string; keybinding: string; editorOnly?: boolean }[] = [
+    { id: "save", label: "SAP'ye Kaydet", keybinding: "ctrlcmd+s" },
+    { id: "check", label: "Sözdizimi kontrolü", keybinding: "ctrlcmd+f2" },
+    { id: "activate", label: "Aktive et", keybinding: "ctrlcmd+f3" },
+    { id: "atc", label: "ATC", keybinding: "ctrlcmd+shift+f2" },
+    { id: "unit", label: "ABAP Unit", keybinding: "ctrlcmd+shift+f10" },
+    { id: "prettyPrint", label: "Pretty Print", keybinding: "shift+f1" },
+    { id: "elementInfo", label: "Öğe bilgisi", keybinding: "f2", editorOnly: true },
+    { id: "navigate", label: "Tanıma git", keybinding: "f3", editorOnly: true },
+  ];
+  registerCommands(commands: CommandRegistry): void {
+    super.registerCommands(commands);
+    for (const key of MonxContribution.SAP_KEYS) {
+      commands.registerCommand({ id: `monx.sap.${key.id}`, label: `MONX: ${key.label}` }, {
+        execute: () => window.dispatchEvent(new CustomEvent("monx-sap-key", { detail: key.id })),
+        isEnabled: () => {
+          const focus = document.activeElement;
+          return !!focus?.closest?.(key.editorOnly ? ".monx-native-editor" : ".monx-ide") &&
+            !focus.closest(".monx-native-chat");
+        },
+      });
+    }
+  }
+  /** After every contribution registered its keys: Monaco's bindings of these keys give way to the SAP ones. */
+  onDidInitializeLayout(): void {
+    // compared resolved (Monaco registers "ctrl+f2" where these say "ctrlcmd+f2")
+    const keysOf = (keybinding: string) => this.keybindings.resolveKeybinding({ command: "", keybinding }).map(String).join(" ");
+    const ours = new Map(MonxContribution.SAP_KEYS.map((k) => [keysOf(k.keybinding), k]));
+    for (const binding of this.keybindings.getKeybindingsByScope(KeybindingScope.DEFAULT)) {
+      if (ours.has(keysOf(binding.keybinding))) this.keybindings.unregisterKeybinding(binding);
+    }
+    for (const key of MonxContribution.SAP_KEYS)
+      this.keybindings.registerKeybinding({ command: `monx.sap.${key.id}`, keybinding: key.keybinding });
   }
   async initializeLayout(): Promise<void> {
     await this.openView({ activate: true });

@@ -151,6 +151,17 @@ export function TheiaCodeSlot(props: EditorSlotProps & Host) {
             open(position);
           } else last = { at: now, line: position.lineNumber, column: position.column };
         });
+        // F2 (element info) and F3 (open the name at the cursor), sent by the shell's keybindings to the focused editor
+        const onKey = (e: Event) => {
+          if (!control.hasTextFocus()) return;
+          const name = (e as CustomEvent<string>).detail;
+          if (name === "elementInfo" && current.current.elementInfo) {
+            infoRequested = modelKey;
+            void control.getAction("editor.action.showHover")?.run();
+          } else if (name === "navigate") open(control.getPosition());
+        };
+        window.addEventListener("monx-sap-key", onKey);
+        cleanup.push(() => window.removeEventListener("monx-sap-key", onKey));
         const resize = new ResizeObserver(() => control.layout());
         resize.observe(host.current!);
         control.layout();

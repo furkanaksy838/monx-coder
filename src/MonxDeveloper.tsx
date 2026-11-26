@@ -1014,7 +1014,8 @@ export function MonxDeveloper({
     version.current++;
     setWorkspace(next);
     setDirty(true);
-    setDiagnostics((rows) => rows.filter((d) => d.source === "SAP"));
+    // SAP's syntax, ATC and ABAP Unit results are of the saved version: kept until the next run (as in Eclipse)
+    setDiagnostics((rows) => rows.filter((d) => d.source === "SAP" || d.source === "ATC" || d.source === "ABAP Unit"));
     setTestResult(null);
     setPublished(null);
   }
@@ -2016,6 +2017,28 @@ export function MonxDeveloper({
       },
     );
   }
+  /**
+   * Eclipse's keys, sent by the Theia shell's keybindings (it takes keys before the page does, so a React key handler
+   * never sees Ctrl+F2): Ctrl+S, Ctrl+F2, Ctrl+F3, Ctrl+Shift+F2, Ctrl+Shift+F10, Shift+F1.
+   */
+  const sapKeys = useRef<Record<string, () => void>>({});
+  sapKeys.current = {
+    save: () => void saveOrApprove(),
+    check: validate,
+    activate: () => (isProgram ? activateProgram() : undefined),
+    atc: () => (sapMeta?.uri && !workcopyMeta ? runAtc() : setInfoBand("ATC yalnız SAP'deki bir nesnede çalışır.")),
+    unit: () => (sapMeta?.uri && !workcopyMeta ? runUnit() : setInfoBand("ABAP Unit yalnız SAP'deki bir nesnede çalışır.")),
+    prettyPrint: () => (source.language === "abap" && services.prettyPrint ? prettyPrint() : undefined),
+  };
+  useEffect(() => {
+    const onKey = (e: Event) => {
+      const name = (e as CustomEvent<string>).detail;
+      if (busy && name !== "save") return;
+      sapKeys.current[name]?.();
+    };
+    window.addEventListener("monx-sap-key", onKey);
+    return () => window.removeEventListener("monx-sap-key", onKey);
+  }, [busy]);
   function discardChanges() {
     const back = savedSnapshot.current;
     if (!back || !dirty) return;
@@ -2823,15 +2846,17 @@ export function MonxDeveloper({
               }
             >
               <Icon name="shipping-status" />
-              {trInfo.error
-                ? "Request okunamadı"
-                : !trInfo.info
-                  ? "Request…"
-                  : trInfo.info.local
-                    ? `Yerel · ${trInfo.info.package}`
-                    : trInfo.info.locked
-                      ? `${trInfo.info.locked.request} · ${trInfo.info.locked.text}`
-                      : "Request seçilmedi"}
+              <span className="object-transport-text">
+                {trInfo.error
+                  ? "Request okunamadı"
+                  : !trInfo.info
+                    ? "Request…"
+                    : trInfo.info.local
+                      ? `Yerel · ${trInfo.info.package}`
+                      : trInfo.info.locked
+                        ? `${trInfo.info.locked.request} · ${trInfo.info.locked.text}`
+                        : "Request seçilmedi"}
+              </span>
             </span>
           )}
             <div className="object-actions">
@@ -2865,6 +2890,7 @@ export function MonxDeveloper({
                     design="Transparent"
                     icon="text-align-left"
                     text="Pretty Print"
+                    overflowPriority="AlwaysOverflow"
                     tooltip="SAP Pretty Printer (Shift+F1), SAP'deki kendi ayarlarınızla; kaydedilmez"
                     onClick={prettyPrint}
                     disabled={!!busy}
@@ -2885,6 +2911,7 @@ export function MonxDeveloper({
                     design="Transparent"
                     icon="history"
                     text="Sürümler"
+                    overflowPriority="AlwaysOverflow"
                     tooltip="Sürüm geçmişi: SAP'deki sürümleri (kim, ne zaman, hangi request) editördeki kodla karşılaştır"
                     onClick={openVersions}
                     disabled={!!busy}
@@ -2949,6 +2976,8 @@ export function MonxDeveloper({
                     design="Transparent"
                     icon="activate"
                     text="Aktive et"
+                    overflowPriority="NeverOverflow"
+                    tooltip="Aktive et (Ctrl+F3)"
                     onClick={activateProgram}
                     disabled={!!busy}
                   />
