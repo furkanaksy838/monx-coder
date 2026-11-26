@@ -39,6 +39,8 @@ import { createHttpServices } from "../../../../src/http-services";
 import type { DeveloperServices } from "../../../../src/contracts";
 import { TheiaCodeSlot, TheiaDiffSlot } from "./editor-slots";
 import { MonxChatPanel, QUICK_PROMPTS, fillChatInput } from "./chat-panel";
+import { MonxChatCardRenderer } from "./chat-cards";
+import { ChatResponsePartRenderer } from "@theia/ai-chat-ui/lib/browser/chat-response-part-renderer";
 import { QuickInputService } from "@theia/core/lib/browser/quick-input/quick-input-service";
 import { MessageService } from "@theia/core/lib/common/message-service";
 import { ChatAgentLocation, ChatService } from "@theia/ai-chat";
@@ -400,6 +402,9 @@ export default new ContainerModule((bind, unbind, isBound, rebind) => {
       ),
     };
   }).inSingletonScope();
+  // chat cards: the object plan inside the chat answer (26 Nov 2026)
+  bind(MonxChatCardRenderer).toSelf().inSingletonScope();
+  bind(ChatResponsePartRenderer).toService(MonxChatCardRenderer);
   bind(MonxWidget).toSelf().inSingletonScope();
   bind(WidgetFactory)
     .toDynamicValue((context) => ({

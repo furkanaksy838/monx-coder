@@ -24,26 +24,17 @@ const TYPE_TEXT: Record<string, string> = {
 type Row = DevPlan["objects"][number] & { edited: boolean; extra: Record<string, string> };
 
 /**
- * The object plan card (hand-over "Nesne planı kartı"): the package first, then every object with the name SAP
- * builds from the customer's naming rule, checked by SAP as it is typed (namespace, rule, length, existence,
- * authorization). Nothing is created here; "Onayla" sends the final plan to the chat, which writes the code.
+ * The object plan's state, shared by the plan window (PlanDialog) and the chat card (PlanCard, 26 Nov 2026): names
+ * from the package's rule, SAP's checks as names are typed, the type's own fields, and why Onayla is off.
  */
-export function PlanDialog({
-  plan,
-  services,
-  onApprove,
-  onRevise,
-  onClose,
-}: {
-  plan: DevPlan;
-  services: DeveloperServices;
-  /** extras: per object key the type's own fields (YMONX_OBJTYPE), e.g. main program, function group. */
-  onApprove: (plan: DevPlan, extras: Record<string, Record<string, string>>) => void;
-  onRevise: (text: string) => void;
-  onClose: () => void;
-}) {
+export function usePlan(
+  plan: DevPlan,
+  services: DeveloperServices,
+  onApprove: (plan: DevPlan, extras: Record<string, Record<string, string>>) => void,
+  initialPackage = "",
+) {
   // the package the user named in the request, else the one used last (hand-over: "Son kullanılan paket seçili gelir")
-  const [pkg, setPkg] = useState(plan.package || recentPackages()[0] || "");
+  const [pkg, setPkg] = useState(plan.package || initialPackage || recentPackages()[0] || "");
   const [rows, setRows] = useState<Row[]>(() => plan.objects.map((o) => ({ ...o, edited: !!o.name, extra: {} })));
   // the object types SAP registered: names, whether they are applied, the fields each type asks for
   const [types, setTypes] = useState<Record<string, ObjectType>>({});
@@ -209,6 +200,47 @@ export function PlanDialog({
     if (c.code) return { state: "Critical", text: "Uyarı", detail: c.message };
     return { state: "Positive", text: "Uygun" };
   };
+
+  return { pkg, setPkg, rows, types, typeText, extraFields, inactive, extraOf, checks, busy, error, revise, setRevise, pkgOk, module, suggested, ready, why, update, approve, status };
+}
+
+/** The chat message that tells the model the approved plan (same text as the plan window sends). */
+export function planApprovalText(approved: DevPlan, extras: Record<string, Record<string, string>>): string {
+  const detail = (key: string) =>
+    Object.entries(extras[key] || {})
+      .filter(([, v]) => String(v || "").trim())
+      .map(([k, v]) => `${k}=${String(v).trim()}`)
+      .join(", ");
+  return (
+    `Plan onaylandı. Paket: ${approved.package}. Nesneler (bu adlarla, değiştirmeden):\n` +
+    approved.objects
+      .map((o) => `- ${o.type} ${o.name} (${o.key}${o.existing ? ", mevcut" : ", yeni"}): ${o.description || o.role}` +
+        (detail(o.key) ? ` [${detail(o.key)}]` : ""))
+      .join("\n") +
+    "\nŞimdi her nesnenin kodunu yaz ve sap_dev_workcopy ile çalışma kopyası olarak ver."
+  );
+}
+
+/**
+ * The object plan card (hand-over "Nesne planı kartı"): the package first, then every object with the name SAP
+ * builds from the customer's naming rule, checked by SAP as it is typed (namespace, rule, length, existence,
+ * authorization). Nothing is created here; "Onayla" sends the final plan to the chat, which writes the code.
+ */
+export function PlanDialog({
+  plan,
+  services,
+  onApprove,
+  onRevise,
+  onClose,
+}: {
+  plan: DevPlan;
+  services: DeveloperServices;
+  /** extras: per object key the type's own fields (YMONX_OBJTYPE), e.g. main program, function group. */
+  onApprove: (plan: DevPlan, extras: Record<string, Record<string, string>>) => void;
+  onRevise: (text: string) => void;
+  onClose: () => void;
+}) {
+  const { pkg, setPkg, rows, types, typeText, extraFields, inactive, extraOf, checks, busy, error, revise, setRevise, pkgOk, module, suggested, ready, why, update, approve, status } = usePlan(plan, services, onApprove);
 
   const STATE_TEXT = { Positive: "Uygun", Negative: "Hata", Critical: "Uyarı", None: "" } as const;
 

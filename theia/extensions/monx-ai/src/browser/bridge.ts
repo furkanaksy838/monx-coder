@@ -19,6 +19,18 @@ export const MONX_FILE_VARIABLE = {
   isContextVariable: true as const,
   iconClasses: ["codicon", "codicon-file"],
 };
+/** The object plan as a card in the chat answer (26 Nov 2026); theia/extension renders it (chat-cards.tsx). The
+ *  card's answer (approved / rejected) stays on the object, so a re-render shows it closed. */
+export class MonxPlanContent {
+  readonly kind = "monx-plan";
+  state: "open" | "approved" | "rejected" = "open";
+  result = "";
+  constructor(readonly plan: DevPlan) {}
+  asString(): string | undefined {
+    return undefined;
+  }
+}
+
 @injectable()
 export class MonxCodeContext {
   /** Attached files by name until the message is sent: base64 content. */

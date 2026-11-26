@@ -14,7 +14,7 @@ import {
 } from "@theia/ai-chat";
 import type { MutableChatRequestModel } from "@theia/ai-chat";
 import {DefaultChatAgentId,FallbackChatAgentId} from '@theia/ai-chat';
-import { MONX_FILE_VARIABLE, MonxCodeContext } from "monx-ai/lib/browser/bridge";
+import { MONX_FILE_VARIABLE, MonxCodeContext, MonxPlanContent } from "monx-ai/lib/browser/bridge";
 import type { Workspace } from "../../../../../src/contracts";
 
 /** Attached files show as chips in the chat input; their content stays in MonxCodeContext.files. */
@@ -169,6 +169,7 @@ class MinraAgent implements ChatAgent {
       }
       const tools = [...counted].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label));
       let note = "";
+      const cards: MonxPlanContent[] = [];
       for (const draft of Array.isArray(body.proposals) ? body.proposals : []) {
         if (draft?.kind === "workspace_files" && Array.isArray(draft.files)) {
           // files of the open workspace: a diff to review and apply; nothing is published or written to SAP
@@ -196,7 +197,9 @@ class MinraAgent implements ChatAgent {
         }
         if (draft?.kind === "dev_plan" && Array.isArray(draft.objects)) {
           // the object plan card: package, names (SAP checks them), approve; no code and nothing in SAP yet
-          this.context.proposeDevPlan({
+          // 26 Nov 2026: the plan is a card in this answer (Onayla · Reddet · Revize), no window over the editor
+          cards.push(new MonxPlanContent({
+            id: crypto.randomUUID(),
             summary: String(draft.summary || ""), package: String(draft.package || ""), module: String(draft.module || ""),
             steps: Array.isArray(draft.steps) ? draft.steps.map(String) : [],
             questions: Array.isArray(draft.questions) ? draft.questions.map(String) : [],
@@ -205,8 +208,7 @@ class MinraAgent implements ChatAgent {
               description: String(o.description || ""), role: String(o.role || ""),
               depends_on: Array.isArray(o.depends_on) ? o.depends_on.map(String) : [], existing: !!o.existing,
             })),
-          });
-          note += "\n\n> **Nesne planı** kartı açıldı. Paketi seçin, adları kontrol edip **Onayla** deyin.";
+          }));
           continue;
         }
         if (draft?.kind === "dev_workcopy" && Array.isArray(draft.objects)) {
@@ -254,10 +256,9 @@ class MinraAgent implements ChatAgent {
         }
       }
       request.response.response.addContent(
-        new MarkdownChatResponseContentImpl(
-          `${body.answer || ""}${note}${tools.length ? `\n\n<sub>SAP: ${tools.join(", ")}</sub>` : ""}`,
-        ),
+        new MarkdownChatResponseContentImpl(`${body.answer || ""}${note}`),
       );
+      for (const card of cards) request.response.response.addContent(card as any);
       request.response.complete();
     } catch (e) {
       // the error is the answer (25 Nov 2026: an empty bubble plus a "Chat request failed" toast before)
