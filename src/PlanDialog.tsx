@@ -183,6 +183,8 @@ export function PlanDialog({
     return { state: "Positive", text: "Uygun" };
   };
 
+  const STATE_TEXT = { Positive: "Uygun", Negative: "Hata", Critical: "Uyarı", None: "" } as const;
+
   return (
     <Dialog
       open
@@ -190,9 +192,26 @@ export function PlanDialog({
       accessibleName="Nesne planı"
       onClose={onClose}
       header={
-        <div className="transport-dialog-head plan-head">
-          <Title level="H4">Nesne planı</Title>
-          {plan.summary && <Text className="plan-subtitle">{plan.summary}</Text>}
+        <div className="plan-head">
+          <div className="plan-head-title">
+            <Title level="H4">Nesne planı</Title>
+            {plan.summary && <Text className="plan-subtitle">{plan.summary}</Text>}
+          </div>
+          {/* Fiori dialog sub-header: the package stays in sight while the content scrolls */}
+          <div className="plan-form-row plan-package">
+            <Label for="plan-package" required showColon>
+              Paket
+            </Label>
+            <PackagePicker
+              id="plan-package"
+              value={pkg}
+              services={services}
+              onChange={(next) => {
+                setPkg(next);
+                suggested.current = null;
+              }}
+            />
+          </div>
         </div>
       }
       footer={
@@ -204,7 +223,9 @@ export function PlanDialog({
                 <BusyIndicator active size="S" />
                 <Text>{busy}…</Text>
               </span>
-            ) : undefined
+            ) : (
+              <Text className="plan-footnote">Plan SAP&apos;de nesne yaratmaz; SAP&apos;ye yalnız Uygula yazar.</Text>
+            )
           }
           endContent={
             <>
@@ -220,188 +241,162 @@ export function PlanDialog({
       }
     >
       <div className="plan-body">
-        <MessageStrip design="Information" hideCloseButton>
-          Bu plan SAP&apos;de nesne yaratmaz. Onaylayınca kod yazılır ve çalışma kopyası açılır; SAP&apos;ye yalnız
-          Uygula yazar.
-        </MessageStrip>
         {error && (
           <MessageStrip design="Negative" hideCloseButton>
             {error}
           </MessageStrip>
         )}
 
-        <section className="plan-section">
-          <Title level="H5" className="plan-section-title">Paket</Title>
-          <div className="plan-field">
-            <Label for="plan-package" required showColon>
-              Geliştirme paketi
-            </Label>
-            <PackagePicker
-              id="plan-package"
-              value={pkg}
-              services={services}
-              onChange={(next) => {
-                setPkg(next);
-                suggested.current = null;
-              }}
-            />
-          </div>
-        </section>
-
         {plan.steps.length > 0 && (
           <section className="plan-section">
             <Title level="H5" className="plan-section-title">Ne yapılacak</Title>
             <ol className="plan-steps">
               {plan.steps.map((s, i) => (
-                <li key={i}>{s}</li>
+                <li key={i}>
+                  <span className="plan-step-no">{i + 1}</span>
+                  <span>{s}</span>
+                </li>
               ))}
             </ol>
           </section>
         )}
 
-        {(plan.questions.length > 0 || inactive.length > 0) && (
-          <section className="plan-section">
-            {plan.questions.length > 0 && (
-              <MessageStrip design="Critical" hideCloseButton>
-                <strong>Açık sorular</strong>
-                <ul className="plan-questions">
-                  {plan.questions.map((q, i) => (
-                    <li key={i}>{q}</li>
-                  ))}
-                </ul>
-              </MessageStrip>
-            )}
-            {inactive.length > 0 && (
-              <MessageStrip design="Critical" hideCloseButton>
-                {inactive.map((r) => `${typeText(r.type)} ${r.name || r.key}`).join(", ")}: bu tür bu sürümde Uygula ile
-                yazılmaz (YMONX_OBJTYPE&apos;de etkin değil); planda kalabilir, SAP&apos;de elle oluşturulur.
-              </MessageStrip>
-            )}
-          </section>
+        {plan.questions.length > 0 && (
+          <MessageStrip design="Critical" hideCloseButton>
+            <strong>Netleşmesi gerekenler</strong>
+            <ul className="plan-questions">
+              {plan.questions.map((q, i) => (
+                <li key={i}>{q}</li>
+              ))}
+            </ul>
+            <span className="plan-questions-hint">Yanıtınızı aşağıdaki &quot;Planı değiştir&quot; alanına yazabilirsiniz.</span>
+          </MessageStrip>
+        )}
+        {inactive.length > 0 && (
+          <MessageStrip design="Critical" hideCloseButton>
+            {inactive.map((r) => `${typeText(r.type)} ${r.name || r.key}`).join(", ")}: bu tür bu sürümde Uygula ile
+            yazılmaz (YMONX_OBJTYPE&apos;de etkin değil); planda kalabilir, SAP&apos;de elle oluşturulur.
+          </MessageStrip>
         )}
 
         <section className="plan-section">
           <Title level="H5" className="plan-section-title">Nesneler ({rows.length})</Title>
-          <div className="plan-table-wrap">
-            <table className="plan-table">
-              <thead>
-                <tr>
-                  <th>Nesne</th>
-                  <th>Ad</th>
-                  <th>Kısa tanım</th>
-                  <th>Görevi</th>
-                  <th>Durum</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const c = checks[r.key];
-                  const fresh = c && c.name === r.name;
-                  const st = status(r);
-                  return (
-                    <tr key={r.key}>
-                      <td>
-                        <span className="plan-type">{typeText(r.type)}</span>
-                        <span className="plan-meta">
-                          {r.existing ? "Değişecek" : "Yeni"}
-                          {types[r.type]?.transaction ? ` · ${types[r.type].transaction}` : ""}
-                        </span>
-                      </td>
-                      <td>
-                        <Input
-                          value={r.name}
-                          maxlength={40}
-                          accessibleName={`${typeText(r.type)} adı`}
-                          valueState={fresh && !c.ok ? "Negative" : fresh && c.severity === "W" && c.code ? "Critical" : "None"}
-                          onInput={(e) => update(r.key, { name: value(e).toUpperCase(), edited: true })}
-                        />
-                      </td>
-                      <td>
-                        <Input
-                          value={r.description}
-                          maxlength={70}
-                          accessibleName="Kısa tanım"
-                          onInput={(e) => update(r.key, { description: value(e) })}
-                        />
-                      </td>
-                      <td>
-                        <Text className="plan-role">{r.role}</Text>
-                        {r.depends_on.length > 0 && <span className="plan-meta">Kullanır: {r.depends_on.join(", ")}</span>}
-                        {!r.existing &&
-                          extraFields(r.type).map((f) => (
-                            <div key={f.name} className="plan-field plan-extra">
-                              <Label required={!!f.required} showColon>
-                                {f.label}
-                              </Label>
-                              {f.options?.length ? (
-                                <Select
-                                  accessibleName={f.label}
-                                  onChange={(e) =>
-                                    update(r.key, {
-                                      extra: { ...r.extra, [f.name]: String((e.detail.selectedOption as any)?.value ?? "") },
-                                    })
-                                  }
-                                >
-                                  {!f.required && (
-                                    <Option value="" selected={!r.extra[f.name]}>
-                                      —
-                                    </Option>
-                                  )}
-                                  {f.options.map((o) => (
-                                    <Option key={o} value={o} selected={r.extra[f.name] === o}>
-                                      {o}
-                                    </Option>
-                                  ))}
-                                </Select>
-                              ) : (
-                                <Input
-                                  value={r.extra[f.name] || ""}
-                                  accessibleName={f.label}
-                                  maxlength={f.max || 120}
-                                  onInput={(e) => update(r.key, { extra: { ...r.extra, [f.name]: value(e) } })}
-                                />
-                              )}
-                            </div>
-                          ))}
-                      </td>
-                      <td>
-                        <ObjectStatus state={st.state as any} showDefaultIcon={st.state !== "None"} inverted={false}>
-                          {st.text}
-                        </ObjectStatus>
-                        {st.detail && <span className="plan-status-detail">{st.detail}</span>}
-                        {c?.code === "already_exists" && !c.ok && !r.existing && (
-                          <Button design="Transparent" onClick={() => update(r.key, { existing: true })}>
-                            Mevcut nesneyi değiştir
-                          </Button>
+          {rows.map((r) => {
+            const c = checks[r.key];
+            const fresh = c && c.name === r.name;
+            const st = status(r);
+            return (
+              <article key={r.key} className="plan-object" aria-label={`${typeText(r.type)} ${r.name}`}>
+                <header className="plan-object-head">
+                  <div className="plan-object-title">
+                    <span className="plan-type">{typeText(r.type)}</span>
+                    <span className="plan-meta">
+                      {r.existing ? "Mevcut nesne değişecek" : "Yeni nesne"}
+                      {types[r.type]?.transaction ? ` · ${types[r.type].transaction}` : ""}
+                    </span>
+                  </div>
+                  <ObjectStatus state={st.state as any} showDefaultIcon={st.state !== "None"}>
+                    {st.state === "None" ? st.text : STATE_TEXT[st.state]}
+                  </ObjectStatus>
+                </header>
+                {r.role && <Text className="plan-role">{r.role}</Text>}
+                <div className="plan-form">
+                  <div className="plan-form-row">
+                    <Label required showColon>
+                      Ad
+                    </Label>
+                    <Input
+                      value={r.name}
+                      maxlength={40}
+                      accessibleName={`${typeText(r.type)} adı`}
+                      valueState={fresh && !c.ok ? "Negative" : fresh && c.severity === "W" && c.code ? "Critical" : "None"}
+                      onInput={(e) => update(r.key, { name: value(e).toUpperCase(), edited: true })}
+                    />
+                  </div>
+                  <div className="plan-form-row">
+                    <Label showColon>Kısa tanım</Label>
+                    <Input
+                      value={r.description}
+                      maxlength={70}
+                      accessibleName="Kısa tanım"
+                      onInput={(e) => update(r.key, { description: value(e) })}
+                    />
+                  </div>
+                  {!r.existing &&
+                    extraFields(r.type).map((f) => (
+                      <div key={f.name} className="plan-form-row">
+                        <Label required={!!f.required} showColon>
+                          {f.label}
+                        </Label>
+                        {f.options?.length ? (
+                          <Select
+                            accessibleName={f.label}
+                            onChange={(e) =>
+                              update(r.key, {
+                                extra: { ...r.extra, [f.name]: String((e.detail.selectedOption as any)?.value ?? "") },
+                              })
+                            }
+                          >
+                            {!f.required && (
+                              <Option value="" selected={!r.extra[f.name]}>
+                                —
+                              </Option>
+                            )}
+                            {f.options.map((o) => (
+                              <Option key={o} value={o} selected={r.extra[f.name] === o}>
+                                {o}
+                              </Option>
+                            ))}
+                          </Select>
+                        ) : (
+                          <Input
+                            value={r.extra[f.name] || ""}
+                            accessibleName={f.label}
+                            maxlength={f.max || 120}
+                            onInput={(e) => update(r.key, { extra: { ...r.extra, [f.name]: value(e) } })}
+                          />
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    ))}
+                  {r.depends_on.length > 0 && (
+                    <div className="plan-form-row">
+                      <Label showColon>Kullanır</Label>
+                      <Text>{r.depends_on.join(", ")}</Text>
+                    </div>
+                  )}
+                </div>
+                {st.detail && (
+                  <MessageStrip design={st.state === "Negative" ? "Negative" : "Critical"} hideCloseButton>
+                    {st.detail}
+                    {c?.code === "already_exists" && !c.ok && !r.existing && (
+                      <Button design="Transparent" onClick={() => update(r.key, { existing: true })}>
+                        Mevcut nesneyi değiştir
+                      </Button>
+                    )}
+                  </MessageStrip>
+                )}
+              </article>
+            );
+          })}
         </section>
 
         <section className="plan-section">
           <Title level="H5" className="plan-section-title">Planı değiştir</Title>
-          <div className="plan-field">
-            <Label for="plan-revise" showColon>
-              Yapıda ne değişsin? (tek cümle)
-            </Label>
+          <div className="plan-revise">
             <TextArea
               id="plan-revise"
+              accessibleName="Planda ne değişsin"
               value={revise}
               rows={2}
+              growing
+              growingMaxRows={5}
               maxlength={500}
-              placeholder="ör. iş mantığı global sınıfta olsun, program include'lara bölünsün"
+              placeholder="Yapıda ne değişsin? ör. iş mantığı global sınıfta olsun, program include'lara bölünsün"
               onInput={(e) => setRevise(value(e))}
             />
-            <div className="plan-actions">
-              <Button design="Default" icon="edit" disabled={!revise.trim()} onClick={() => onRevise(revise.trim())}>
-                Planı düzelt
-              </Button>
-            </div>
+            <Button design="Default" icon="edit" disabled={!revise.trim()} onClick={() => onRevise(revise.trim())}>
+              Planı düzelt
+            </Button>
           </div>
         </section>
       </div>
