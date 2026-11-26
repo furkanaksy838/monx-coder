@@ -99,3 +99,18 @@ describe("functionKeepingInterface (existing function module through ADT)", () =
       "FUNCTION z_fm\n  IMPORTING\n    iv_s TYPE string DEFAULT 'a.b'\n    iv_t TYPE i.\n  x = 2.\nENDFUNCTION.");
   });
 });
+
+describe("parseDataPreview", () => {
+  it("turns SAP's column-wise answer into rows with labels", async () => {
+    const { parseDataPreview } = await import("./sap-repository.ts");
+    const xml = `<dataPreview:tableData xmlns:dataPreview="x"><dataPreview:name>T000</dataPreview:name><dataPreview:queryExecutionTime>0.21</dataPreview:queryExecutionTime>`
+      + `<dataPreview:columns><dataPreview:metadata dataPreview:name="MANDT" dataPreview:type="C" dataPreview:description="Üst birim" dataPreview:keyAttribute="true" dataPreview:length="3"/><dataPreview:dataSet><dataPreview:data>000</dataPreview:data><dataPreview:data>100</dataPreview:data></dataPreview:dataSet></dataPreview:columns>`
+      + `<dataPreview:columns><dataPreview:metadata dataPreview:name="MTEXT" dataPreview:type="C" dataPreview:description="Tanım" dataPreview:keyAttribute="false" dataPreview:length="25"/><dataPreview:dataSet><dataPreview:data>SAP &amp; Co</dataPreview:data><dataPreview:data/></dataPreview:dataSet></dataPreview:columns></dataPreview:tableData>`;
+    expect(parseDataPreview(xml)).toEqual({
+      name: "T000", seconds: 0.21,
+      columns: [{ name: "MANDT", description: "Üst birim", type: "C", length: 3, key: true },
+        { name: "MTEXT", description: "Tanım", type: "C", length: 25, key: false }],
+      rows: [["000", "SAP & Co"], ["100", ""]],
+    });
+  });
+});

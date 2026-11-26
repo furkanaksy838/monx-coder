@@ -109,6 +109,10 @@ function createRawHttpServices(basePath: string): DeveloperServices {
       if (typeof result.source !== "string") throw new Error("Sürüm okunamadı.");
       return result.source;
     },
+    dataPreview: async (name, rows, signal) => {
+      const r = await sapPost("/sap/datapreview", { name, rows }, signal);
+      return { name: r.name || name, columns: r.columns || [], rows: r.rows || [], seconds: r.seconds || 0 };
+    },
     unitRun: async (uri, signal) => {
       const result = await sapPost("/sap/unit", { uri }, signal);
       return { methods: result.methods || [], alerts: result.alerts || [] };

@@ -115,6 +115,13 @@ export interface SapNavigationTarget {
   line?: number;
   column?: number;
 }
+/** Eclipse's Data Preview of a table, view or CDS entity. */
+export interface DataPreview {
+  name: string;
+  columns: { name: string; description: string; type: string; length: number; key: boolean }[];
+  rows: string[][];
+  seconds: number;
+}
 /** One entry of an SAP source's version history: who, when, with which request. */
 export interface SourceVersion {
   id: string;
@@ -215,6 +222,8 @@ export interface DeveloperServices {
   /** Eclipse's ATC run on an SAP object's saved version (system check variant); priority 1 error, 2 warning, 3 note. */
   atcCheck?: (uri: string, signal: AbortSignal) =>
     Promise<{ priority: number; checkTitle: string; messageTitle: string; uri: string; line?: number; column?: number }[]>;
+  /** Eclipse's Data Preview: the first rows of a table, view or CDS entity, with SAP's column labels. */
+  dataPreview?: (name: string, rows: number, signal: AbortSignal) => Promise<DataPreview>;
   /** Eclipse's version history of an SAP source (newest first) and one version's source. */
   sourceVersions?: (sourceUri: string, signal: AbortSignal) => Promise<SourceVersion[]>;
   versionSource?: (sourceUri: string, contentUri: string, signal: AbortSignal) => Promise<string>;

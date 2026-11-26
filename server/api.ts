@@ -1059,6 +1059,14 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if (route === "/sap/datapreview" && req.method === "POST") {
+        try {
+          json(res, 200, await repository.dataPreview(input, AbortSignal.timeout(60000)));
+        } catch (e: any) {
+          json(res, 502, { error: e?.message || "Veri önizlemesi çalışmadı." });
+        }
+        return;
+      }
       if (route === "/sap/unit" && req.method === "POST") {
         const started = Date.now();
         try {

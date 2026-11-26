@@ -396,6 +396,32 @@ export function parseNavigationTarget(xml: string) {
 }
 /** Repository objects in an ADT usage-reference answer; packages and table fields are folded away. */
 /** Rows of an ADT data preview result (column-wise XML) as objects keyed by column name. */
+/** Eclipse's Data Preview of a table, view or CDS entity: the columns (with SAP's labels) and the first rows. */
+export interface DataPreview {
+  name: string;
+  columns: { name: string; description: string; type: string; length: number; key: boolean }[];
+  rows: string[][];
+  seconds: number;
+}
+export function parseDataPreview(xml: string): DataPreview {
+  const unescape = (v: string) => v.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const columns: DataPreview["columns"] = [];
+  const data: string[][] = [];
+  for (const c of xml.matchAll(/<dataPreview:columns>([\s\S]*?)<\/dataPreview:columns>/g)) {
+    const meta = c[1].match(/<dataPreview:metadata\b[^>]*>/)?.[0] || "";
+    const attr = (n: string) => unescape(meta.match(new RegExp(`dataPreview:${n}="([^"]*)"`))?.[1] || "");
+    columns.push({ name: attr("name"), description: attr("description"), type: attr("type"), length: Number(attr("length")) || 0,
+      key: attr("keyAttribute") === "true" });
+    data.push([...c[1].matchAll(/<dataPreview:data(?:\s*\/>|>([\s\S]*?)<\/dataPreview:data>)/g)].map((d) => unescape(d[1] || "")));
+  }
+  const count = Math.max(0, ...data.map((d) => d.length));
+  return {
+    name: unescape(xml.match(/<dataPreview:name>([^<]*)<\/dataPreview:name>/)?.[1] || ""),
+    columns,
+    rows: Array.from({ length: count }, (_, i) => data.map((d) => d[i] ?? "")),
+    seconds: Number(xml.match(/<dataPreview:queryExecutionTime>([^<]*)</)?.[1]) || 0,
+  };
+}
 export function parsePreviewRows(xml: string): Record<string, string>[] {
   const rows: Record<string, string>[] = [];
   for (const column of xml.matchAll(/<dataPreview:columns>([\s\S]*?)<\/dataPreview:columns>/g)) {
@@ -1525,6 +1551,19 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       close();
     }
   }
+  /**
+   * Eclipse's Data Preview (F8 on a table): the first rows of a table, view or CDS entity, read by SAP's ADT with the
+   * user's own authorization (S_TABU_*); only the validated name and a row count go to SAP, no SQL from the user.
+   */
+  async function dataPreview(input: { name?: unknown; rows?: unknown }, signal: AbortSignal): Promise<DataPreview> {
+    const name = String(input.name || "").trim().toUpperCase();
+    if (!/^(?:\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,30}$/.test(name)) throw new Error("Geçersiz tablo adı.");
+    const rows = Math.min(Math.max(Number(input.rows) || 100, 1), 1000);
+    const response = await adtPost("/sap/bc/adt/datapreview/ddic", { rowNumber: String(rows), ddicEntityName: name },
+      { Accept: "application/xml, application/vnd.sap.adt.datapreview.table.v1+xml", "Content-Type": "text/plain" }, "", signal);
+    if (response.status !== 200) throw new Error(adtMessage(response.text) || `SAP veri önizlemesi çalışmadı (HTTP ${response.status}).`);
+    return parseDataPreview(response.text);
+  }
   /** Eclipse's ABAP Unit run (Ctrl+Shift+F10) on an object's saved (active) version: all its local test classes. */
   async function unitRun(input: { uri?: unknown }, signal: AbortSignal): Promise<UnitResult> {
     const object = sameSapTarget(String(input.uri || ""), new URL(env.SAP_ODATA_METADATA_URL!)).pathname.replace(/\/source\/main$/, "");
@@ -1972,6 +2011,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     prettyPrint,
     atcCheck,
     unitRun,
+    dataPreview,
     versions,
     versionSource,
     codeCompletion,

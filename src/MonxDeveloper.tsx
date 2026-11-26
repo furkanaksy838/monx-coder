@@ -10,6 +10,7 @@ import { sapKind, sapTypeIcon } from "./sap-icons";
 import { TransportDialog } from "./TransportDialog";
 import { NewProgramDialog } from "./NewProgramDialog";
 import { ApplyDialog } from "./ApplyDialog";
+import { DataPreviewDialog } from "./DataPreviewDialog";
 import { NotificationBell } from "./NotificationBell";
 import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
 import { orderRequests, rememberRequest, requestLabel } from "./requests";
@@ -2001,6 +2002,9 @@ export function MonxDeveloper({
     setView("code");
     setInfoBand(`Sürüm ${entry?.id || ""} (${entry?.author || ""}) editöre alındı (kaydedilmedi).`);
   }
+  /** Eclipse's Data Preview (F8): a table, view or CDS entity open from SAP; the dialog shows its first rows. */
+  const [previewName, setPreviewName] = useState("");
+  const previewable = workspace.mode === "sap" && !workcopyMeta && /^(TABL\/DT|VIEW\/DV|DDLS\/DF)/.test(String(sapMeta?.type || info?.type || ""));
   /** Eclipse's ABAP Unit on the object's saved version; failures go to Sorunlar (source "ABAP Unit"), with the line. */
   function runUnit() {
     if (!sapMeta?.uri || !services.unitRun) return;
@@ -2941,6 +2945,15 @@ export function MonxDeveloper({
                     disabled={!!busy}
                   />
                 ) : null}
+                {previewable && services.dataPreview ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="table-view"
+                    text="Veri önizleme"
+                    tooltip="Tablonun ilk satırları (F8), SAP'deki kendi yetkinizle; salt okunur"
+                    onClick={() => setPreviewName(String(sapMeta?.name || info?.name || workspace.name).toUpperCase())}
+                  />
+                ) : null}
                 {sapMeta?.sourceUri && !workcopyMeta && services.sourceVersions && source.language === "abap" ? (
                   <ToolbarButton
                     design="Transparent"
@@ -3769,6 +3782,7 @@ export function MonxDeveloper({
         />
       )}
       {devTool === "rules" && <NamingRulesDialog services={services} onClose={() => setDevTool("")} />}
+      {previewName && <DataPreviewDialog name={previewName} services={services} onClose={() => setPreviewName("")} />}
       {applyOpen && workcopyMeta && (
         <ApplyDialog
           objects={workcopyObjects()}
