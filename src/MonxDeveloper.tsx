@@ -97,6 +97,12 @@ const WORKCOPY_FILE = "monx-workcopy.json";
 /** The request dialog's "create a new request" choice (not a request number). */
 const NEW_REQUEST = "__new__";
 
+/** The editor language as people write it, for the status bar. */
+const LANGUAGE_NAMES: Record<string, string> = {
+  abap: "ABAP", json: "JSON", yaml: "YAML", xml: "XML", python: "Python", javascript: "JavaScript",
+  typescript: "TypeScript", markdown: "Markdown", html: "HTML", css: "CSS", plaintext: "Metin",
+};
+
 export function MonxDeveloper({
   initialWorkspace,
   initialWorkflow,
@@ -3646,12 +3652,16 @@ export function MonxDeveloper({
               </aside>
             )}
           <footer className="status-bar">
-            <span title={localOnly ? undefined : `Revizyon: ${workspace.serverRevision || "Yeni"}`}>
-              <Icon name="document" />
-              {localOnly ? "Yerel taslak" : workspace.serverRevision ? "Kaydedildi" : "Yeni"}
+            <span
+              className={dirty ? "status-unsaved" : undefined}
+              title={localOnly ? undefined : `Revizyon: ${workspace.serverRevision || "Yeni"}`}
+            >
+              <Icon name={dirty ? "edit" : "document"} />
+              {/* the same state as the editor header (27 Nov 2026: it said "Kaydedildi" while the header said "Kaydedilmedi") */}
+              {dirty ? "Kaydedilmedi" : localOnly ? "Yerel taslak" : workspace.serverRevision ? "Kaydedildi" : "Yeni"}
             </span>
             <span>
-              {source.language} · Satır {selection.line}, Sütun{" "}
+              {LANGUAGE_NAMES[source.language] || source.language} · Satır {selection.line}, Sütun{" "}
               {selection.column}
             </span>
             <span>

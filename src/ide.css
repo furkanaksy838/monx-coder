@@ -1820,3 +1820,6 @@ body.monx-resizing-rows {
   font-size: var(--sapFontSmallSize);
   line-height: 1.4;
 }
+.status-bar .status-unsaved {
+  color: var(--mx-fg-a65300);
+}
