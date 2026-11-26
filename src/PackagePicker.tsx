@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Input } from "@ui5/webcomponents-react/Input";
 import { List } from "@ui5/webcomponents-react/List";
+import { ListItemGroup } from "@ui5/webcomponents-react/ListItemGroup";
 import { ListItemStandard } from "@ui5/webcomponents-react/ListItemStandard";
 import type { DeveloperServices } from "./contracts";
 import { scopedKey } from "./user-scope";
@@ -36,16 +37,44 @@ export function PackagePicker({
   onChange,
   services,
   id,
+  module = "",
 }: {
   value: string;
   onChange: (pkg: string) => void;
   services: DeveloperServices;
   id?: string;
+  /** The SAP module of the development (MM, SD...): its packages (Z<module>*, Y<module>*) are offered. */
+  module?: string;
 }) {
   const [query, setQuery] = useState(selected);
   const [found, setFound] = useState<{ name: string; description: string }[]>([]);
   const [error, setError] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [modulePackages, setModulePackages] = useState<{ name: string; description: string }[]>([]);
   useEffect(() => setQuery(selected), [selected]);
+  // the module's packages (26 Nov 2026), as SE80's package search finds them for this user
+  useEffect(() => {
+    const m = module.trim().toUpperCase();
+    if (!/^[A-Z]{2,4}$/.test(m) || !services.searchSapObjects) return setModulePackages([]);
+    const controller = new AbortController();
+    Promise.all(
+      [`Z${m}*`, `Y${m}*`].map((q) =>
+        services.searchSapObjects!(q, "DEVC", controller.signal).then((a) => a.objects).catch(() => []),
+      ),
+    ).then((lists) => {
+      if (controller.signal.aborted) return;
+      const seen = new Set<string>();
+      setModulePackages(
+        lists
+          .flat()
+          .filter((o) => !seen.has(o.name) && seen.add(o.name))
+          .slice(0, 15)
+          .map((o) => ({ name: o.name, description: o.description || "" })),
+      );
+    });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [module]);
   useEffect(() => {
     const q = query.trim().toUpperCase();
     setError("");
@@ -64,10 +93,13 @@ export function PackagePicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
   const recent = recentPackages().filter((p) => p !== selected);
+  const typing = !!query && query !== selected;
+  const ofModule = typing ? [] : modulePackages.filter((p) => p.name !== selected);
   const choose = (pkg: string) => {
     onChange(pkg);
     setQuery(pkg);
     setFound([]);
+    setFocused(false);
   };
   return (
     <div className="package-picker">
@@ -88,12 +120,22 @@ export function PackagePicker({
           const v = value(e).toUpperCase().trim();
           if (/^\$?[A-Z0-9_/]{1,30}$/.test(v)) onChange(v);
         }}
+        onFocus={() => setFocused(true)}
+        // a click on the list comes before the list closes
+        onBlur={() => window.setTimeout(() => setFocused(false), 200)}
       />
-      {(found.length > 0 || (!query && recent.length > 0) || !selected) && (
+      {(found.length > 0 || (!query && recent.length > 0) || !selected || (focused && !typing)) && (
         <List className="package-picker-list" separators="Inner" accessibleName="Paketler">
           {found.map((p) => (
             <ListItemStandard key={p.name} icon="product" text={p.name} description={p.description} onClick={() => choose(p.name)} />
           ))}
+          {!found.length && ofModule.length > 0 && (
+            <ListItemGroup headerText={`${module.toUpperCase()} modülü paketleri`}>
+              {ofModule.map((p) => (
+                <ListItemStandard key={p.name} icon="product" text={p.name} description={p.description} onClick={() => choose(p.name)} />
+              ))}
+            </ListItemGroup>
+          )}
           {!found.length &&
             recent.map((p) => (
               <ListItemStandard key={p} icon="history" text={p} description="Son kullanılan" onClick={() => choose(p)} />

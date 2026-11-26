@@ -197,7 +197,7 @@ class MinraAgent implements ChatAgent {
         if (draft?.kind === "dev_plan" && Array.isArray(draft.objects)) {
           // the object plan card: package, names (SAP checks them), approve; no code and nothing in SAP yet
           this.context.proposeDevPlan({
-            summary: String(draft.summary || ""), package: String(draft.package || ""),
+            summary: String(draft.summary || ""), package: String(draft.package || ""), module: String(draft.module || ""),
             steps: Array.isArray(draft.steps) ? draft.steps.map(String) : [],
             questions: Array.isArray(draft.questions) ? draft.questions.map(String) : [],
             objects: draft.objects.map((o: any) => ({

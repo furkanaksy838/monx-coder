@@ -394,6 +394,8 @@ export interface DevPlan {
   id: string;
   summary: string;
   package: string;
+  /** The SAP module (MM, SD, PM...): the package field offers that module's packages. */
+  module?: string;
   steps: string[];
   questions: string[];
   objects: {

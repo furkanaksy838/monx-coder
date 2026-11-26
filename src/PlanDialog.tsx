@@ -79,6 +79,11 @@ export function PlanDialog({
   const [error, setError] = useState("");
   const [revise, setRevise] = useState("");
   const pkgOk = /^\$?[A-Z0-9_/]{1,30}$/.test(pkg.trim());
+  // the module whose packages the package field offers: the plan's, else the one in the object names (ZMM_... -> MM)
+  const module =
+    (plan.module || "").toUpperCase() ||
+    rows.map((r) => /^[ZY]([A-Z]{2})_/.exec(r.name)?.[1] || "").find(Boolean) ||
+    "";
   const suggested = useRef<string | null>(null);
 
   // names from the package's rule for rows the user did not name (SAP builds them; the hint is the variable part)
@@ -205,6 +210,7 @@ export function PlanDialog({
             <PackagePicker
               id="plan-package"
               value={pkg}
+              module={module}
               services={services}
               onChange={(next) => {
                 setPkg(next);
