@@ -97,6 +97,12 @@ export function createHttpServices(basePath = "/v1/dev"): DeveloperServices {
     codeCompletion: async (input, signal) => (await sapPost("/sap/completion", input, signal)).proposals || [],
     elementInfo: async (input, signal) => (await sapPost("/sap/elementinfo", input, signal)).info ?? null,
     atcCheck: async (uri, signal) => (await sapPost("/sap/atc", { uri }, signal)).findings || [],
+    sourceVersions: async (sourceUri, signal) => (await sapPost("/sap/versions", { sourceUri }, signal)).versions || [],
+    versionSource: async (sourceUri, contentUri, signal) => {
+      const result = await sapPost("/sap/version", { sourceUri, contentUri }, signal);
+      if (typeof result.source !== "string") throw new Error("Sürüm okunamadı.");
+      return result.source;
+    },
     unitRun: async (uri, signal) => {
       const result = await sapPost("/sap/unit", { uri }, signal);
       return { methods: result.methods || [], alerts: result.alerts || [] };

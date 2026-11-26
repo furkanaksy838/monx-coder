@@ -163,6 +163,30 @@ export function atcFindings(xml: string): AtcFinding[] {
     .sort((a, b) => a.priority - b.priority || (a.line ?? 0) - (b.line ?? 0))
     .slice(0, 500);
 }
+/** One entry of a source's version history. */
+export interface SourceVersion {
+  id: string;
+  author: string;
+  date: string;
+  request: string;
+  title: string;
+  contentUri: string;
+}
+/** A version list (atom feed), as SAP orders it (newest first). */
+export function versionList(xml: string): SourceVersion[] {
+  const unescape = (v: string) => v.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return [...xml.matchAll(/<atom:entry>([\s\S]*?)<\/atom:entry>/g)]
+    .map((m) => ({
+      id: m[1].match(/<atom:id>([^<]*)<\/atom:id>/)?.[1] || "",
+      author: unescape(m[1].match(/<atom:author>\s*<atom:name>([^<]*)<\/atom:name>/)?.[1] || ""),
+      date: m[1].match(/<atom:updated>([^<]*)<\/atom:updated>/)?.[1] || "",
+      request: m[1].match(/<atom:link adtcore:name="([^"]*)"/)?.[1] || "",
+      title: unescape(m[1].match(/<atom:title>([^<]*)<\/atom:title>/)?.[1] || ""),
+      contentUri: unescape(m[1].match(/<atom:content\b[^>]*src="([^"]*)"/)?.[1] || ""),
+    }))
+    .filter((v) => v.contentUri)
+    .slice(0, 200);
+}
 /** One ABAP Unit alert: a failed assertion, an exception, a warning, with where SAP stopped (first stack entry). */
 export interface UnitAlert {
   kind: string;
@@ -1441,6 +1465,40 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       close();
     }
   }
+  /** Where SAP keeps a source's version list (a class's is its main include's, as in Eclipse). */
+  function versionsBase(sourceUri: unknown) {
+    const source = programSource(sourceUri);
+    const cls = source.match(/^(\/sap\/bc\/adt\/oo\/classes\/[^/]+)\/source\/main$/);
+    return cls ? `${cls[1]}/includes/main/versions` : `${source}/versions`;
+  }
+  /** Eclipse's version history (Compare With > Revision History): who, when, with which request; newest first. */
+  async function versions(input: { sourceUri?: unknown }, signal: AbortSignal): Promise<SourceVersion[]> {
+    const base = versionsBase(input.sourceUri);
+    const { call, close } = adtSession(signal);
+    try {
+      const response = await call("GET", base, {}, { Accept: "application/atom+xml;type=feed" });
+      if (response.status === 404) return [];
+      if (response.status !== 200) throw new Error(adtMessage(response.text) || `Sürüm geçmişi okunamadı (HTTP ${response.status}).`);
+      return versionList(response.text).filter((v) => v.contentUri.startsWith(`${base}/`));
+    } finally {
+      close();
+    }
+  }
+  /** One version's source, by the content address the version list gave (nothing else is read). */
+  async function versionSource(input: { sourceUri?: unknown; contentUri?: unknown }, signal: AbortSignal): Promise<string> {
+    const base = versionsBase(input.sourceUri);
+    const content = String(input.contentUri || "");
+    if (!content.startsWith(`${base}/`) || !/^[\w/%.-]+\/content$/.test(content) || content.includes(".."))
+      throw new Error("Geçersiz sürüm adresi.");
+    const { call, close } = adtSession(signal);
+    try {
+      const response = await call("GET", content, {}, { Accept: "text/plain" });
+      if (response.status !== 200) throw new Error(adtMessage(response.text) || `Sürüm okunamadı (HTTP ${response.status}).`);
+      return response.text.replace(/\r\n/g, "\n");
+    } finally {
+      close();
+    }
+  }
   /** Eclipse's ABAP Unit run (Ctrl+Shift+F10) on an object's saved (active) version: all its local test classes. */
   async function unitRun(input: { uri?: unknown }, signal: AbortSignal): Promise<UnitResult> {
     const object = sameSapTarget(String(input.uri || ""), new URL(env.SAP_ODATA_METADATA_URL!)).pathname.replace(/\/source\/main$/, "");
@@ -1870,6 +1928,8 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     prettyPrint,
     atcCheck,
     unitRun,
+    versions,
+    versionSource,
     codeCompletion,
     elementInfo,
     async search(query: string, type: string, signal: AbortSignal) {

@@ -115,6 +115,15 @@ export interface SapNavigationTarget {
   line?: number;
   column?: number;
 }
+/** One entry of an SAP source's version history: who, when, with which request. */
+export interface SourceVersion {
+  id: string;
+  author: string;
+  date: string;
+  request: string;
+  title: string;
+  contentUri: string;
+}
 /** One ABAP Unit alert, with where SAP stopped (source address and line) when it says. */
 export interface UnitAlert {
   kind: string;
@@ -206,6 +215,9 @@ export interface DeveloperServices {
   /** Eclipse's ATC run on an SAP object's saved version (system check variant); priority 1 error, 2 warning, 3 note. */
   atcCheck?: (uri: string, signal: AbortSignal) =>
     Promise<{ priority: number; checkTitle: string; messageTitle: string; uri: string; line?: number; column?: number }[]>;
+  /** Eclipse's version history of an SAP source (newest first) and one version's source. */
+  sourceVersions?: (sourceUri: string, signal: AbortSignal) => Promise<SourceVersion[]>;
+  versionSource?: (sourceUri: string, contentUri: string, signal: AbortSignal) => Promise<string>;
   /** Eclipse's ABAP Unit run on an SAP object's saved version: each test method and its alerts (failed assertions...). */
   unitRun?: (uri: string, signal: AbortSignal) => Promise<{
     methods: { testClass: string; method: string; seconds: number; alerts: UnitAlert[] }[];

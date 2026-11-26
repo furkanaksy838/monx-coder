@@ -1049,6 +1049,16 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if ((route === "/sap/versions" || route === "/sap/version") && req.method === "POST") {
+        try {
+          json(res, 200, route === "/sap/versions"
+            ? { versions: await repository.versions(input, AbortSignal.timeout(60000)) }
+            : { source: await repository.versionSource(input, AbortSignal.timeout(60000)) });
+        } catch (e: any) {
+          json(res, 502, { error: e?.message || "Sürüm geçmişi okunamadı." });
+        }
+        return;
+      }
       if (route === "/sap/unit" && req.method === "POST") {
         const started = Date.now();
         try {

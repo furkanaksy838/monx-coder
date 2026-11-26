@@ -372,3 +372,18 @@ describe("unitResult", () => {
     });
   });
 });
+
+describe("versionList", () => {
+  it("reads who, when, request and the content address, newest first", async () => {
+    const { versionList } = await import("./sap-repository.ts");
+    const xml = `<atom:feed><atom:title>Version List of ZP (REPS)</atom:title>`
+      + `<atom:entry><atom:author><atom:name>MCELEN</atom:name></atom:author><atom:content type="text/plain" src="/sap/bc/adt/programs/programs/zp/source/main/versions/20240906124734/00005/content"/><atom:id>00005</atom:id><atom:link adtcore:name="MBPK900563" href="/x" rel="http://www.sap.com/adt/relations/transport/request"/><atom:title>ZEHO paket req</atom:title><atom:updated>2024-09-06T12:47:34Z</atom:updated></atom:entry>`
+      + `<atom:entry><atom:author><atom:name>BAKTURK</atom:name></atom:author><atom:content type="text/plain" src="/sap/bc/adt/programs/programs/zp/source/main/versions/20240906124734/00000/content"/><atom:id>00000</atom:id><atom:updated>2023-03-23T07:55:36Z</atom:updated></atom:entry></atom:feed>`;
+    expect(versionList(xml)).toEqual([
+      { id: "00005", author: "MCELEN", date: "2024-09-06T12:47:34Z", request: "MBPK900563", title: "ZEHO paket req",
+        contentUri: "/sap/bc/adt/programs/programs/zp/source/main/versions/20240906124734/00005/content" },
+      { id: "00000", author: "BAKTURK", date: "2023-03-23T07:55:36Z", request: "", title: "",
+        contentUri: "/sap/bc/adt/programs/programs/zp/source/main/versions/20240906124734/00000/content" },
+    ]);
+  });
+});

@@ -35,6 +35,7 @@ import type {
   SapApproval,
   Diagnostic,
   UnitAlert,
+  SourceVersion,
   TestResult,
   Workspace,
   WorkspaceMode,
@@ -1921,6 +1922,52 @@ export function MonxDeveloper({
       },
     );
   }
+  /** Eclipse's revision history: SAP's versions of the open source, one compared with the editor (diff tab). */
+  const [versionView, setVersionView] = useState<{
+    wsId: string;
+    path: string;
+    sourceUri: string;
+    list: SourceVersion[];
+    pick: string;
+    original: string | null;
+  } | null>(null);
+  function loadVersion(view: NonNullable<typeof versionView>, contentUri: string) {
+    setVersionView({ ...view, pick: contentUri, original: null });
+    void run(
+      "Sürüm okunuyor",
+      (signal) => services.versionSource!(view.sourceUri, contentUri, signal),
+      (text) => setVersionView((cur) => (cur && cur.pick === contentUri ? { ...cur, original: text } : cur)),
+    );
+  }
+  function openVersions() {
+    if (!sapMeta?.sourceUri || !services.sourceVersions) return;
+    const sourceUri = String(sapMeta.sourceUri);
+    const wsId = wsRef.current.id;
+    const path = source.path;
+    void run(
+      "Sürüm geçmişi",
+      (signal) => services.sourceVersions!(sourceUri, signal),
+      (list) => {
+        if (!list.length) {
+          setInfoBand("Sürüm geçmişi: SAP'de kayıtlı sürüm yok.");
+          return;
+        }
+        const view = { wsId, path, sourceUri, list, pick: list[0].contentUri, original: null };
+        setView("diff");
+        loadVersion(view, list[0].contentUri);
+      },
+    );
+  }
+  function takeVersion() {
+    const v = versionView;
+    if (!v || v.original === null || v.wsId !== wsRef.current.id) return;
+    const entry = v.list.find((x) => x.contentUri === v.pick);
+    if (!window.confirm("Bu sürüm editöre alınsın mı? Editördeki kod değişir; SAP'ye ancak Kaydet ile yazılır.")) return;
+    updateFile(v.original);
+    setVersionView(null);
+    setView("code");
+    setInfoBand(`Sürüm ${entry?.id || ""} (${entry?.author || ""}) editöre alındı (kaydedilmedi).`);
+  }
   /** Eclipse's ABAP Unit on the object's saved version; failures go to Sorunlar (source "ABAP Unit"), with the line. */
   function runUnit() {
     if (!sapMeta?.uri || !services.unitRun) return;
@@ -2827,6 +2874,16 @@ export function MonxDeveloper({
                     disabled={!!busy}
                   />
                 ) : null}
+                {sapMeta?.sourceUri && !workcopyMeta && services.sourceVersions && source.language === "abap" ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="history"
+                    text="Sürümler"
+                    tooltip="Sürüm geçmişi: SAP'deki sürümleri (kim, ne zaman, hangi request) editördeki kodla karşılaştır"
+                    onClick={openVersions}
+                    disabled={!!busy}
+                  />
+                ) : null}
                 {sapMeta?.uri && !workcopyMeta && services.unitRun &&
                 /\/(programs\/programs|oo\/classes|functions\/groups)\//.test(String(sapMeta.uri)) ? (
                   <ToolbarButton
@@ -3178,6 +3235,67 @@ export function MonxDeveloper({
                       </Button>
                     </div>
                   </>
+                ) : versionView && versionView.wsId === workspace.id ? (
+                  (() => {
+                    // revision history: an SAP version (left) against the editor's code (right), read-only
+                    const v = versionView;
+                    const entry = v.list.find((x) => x.contentUri === v.pick);
+                    const current = workspace.files.find((f) => f.path === v.path)?.content ?? "";
+                    const when = (d: string) => {
+                      const t = new Date(d);
+                      return Number.isNaN(t.getTime()) ? d : t.toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
+                    };
+                    return (
+                      <>
+                        <div className="diff-controls">
+                          <label>
+                            Sürüm{" "}
+                            <select value={v.pick} onChange={(e) => loadVersion(v, e.target.value)}>
+                              {v.list.map((x) => (
+                                <option key={x.contentUri} value={x.contentUri}>
+                                  {`${x.id} · ${when(x.date)} · ${x.author}${x.request ? ` · ${x.request}` : ""}${x.title ? ` · ${x.title}` : ""}`}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <span>{v.list.length} sürüm</span>
+                          <Button design="Transparent" disabled={v.original === null || !!busy} onClick={takeVersion}>
+                            Bu sürümü editöre al
+                          </Button>
+                          <Button design="Transparent" onClick={() => { setVersionView(null); setView("code"); }}>
+                            Koda dön
+                          </Button>
+                        </div>
+                        <div className="diff-caption">
+                          <span>{`SAP sürüm ${entry?.id || ""} · ${entry ? when(entry.date) : ""}`}</span>
+                          <span>Editördeki kod · salt okunur</span>
+                        </div>
+                        <div className="monaco-container">
+                          {v.original === null ? (
+                            <div className="object-busy" role="status"><span className="spinner" />Sürüm okunuyor…</div>
+                          ) : renderDiffEditor ? (
+                            renderDiffEditor({
+                              path: `version-${v.pick}`,
+                              original: v.original,
+                              modified: current,
+                              language: "abap",
+                              onChange: () => undefined,
+                            })
+                          ) : (
+                            <DiffEditor
+                              key={`version:${v.pick}`}
+                              original={v.original}
+                              modified={current}
+                              language="abap"
+                              theme="monx-fiori"
+                              options={{ automaticLayout: true, readOnly: true, renderSideBySide: true, minimap: { enabled: false },
+                                scrollBeyondLastLine: false, fontSize: 13 }}
+                            />
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()
                 ) : wcDiff && wcDiff.wsId === workspace.id && wcDiff.items.length ? (
                   (() => {
                     // a chat card's Diff Göster: SAP's active version against the working copy, read-only
