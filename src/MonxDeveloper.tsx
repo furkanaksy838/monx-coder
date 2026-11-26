@@ -1877,6 +1877,9 @@ export function MonxDeveloper({
           errors ? "error" : "success",
         );
         if (!errors) cleanCheck.current = { ws: wsRef.current.id, version: startVersion };
+        setInfoBand(errors
+          ? `Sözdizimi: ${errors} hata${first?.line ? `, ilki satır ${first.line}` : ""} (Sorunlar).`
+          : rows.length ? `Sözdizimi temiz; ${rows.length} uyarı (Sorunlar).` : "Sözdizimi temiz.");
         then?.(rows.filter((d) => d.severity === "error"));
       },
     );
@@ -2053,7 +2056,12 @@ export function MonxDeveloper({
   sapKeys.current = {
     save: () => void saveOrApprove(),
     check: validate,
-    activate: () => (isProgram ? activateProgram() : undefined),
+    activate: () =>
+      isProgram && services.activateSapSource
+        ? activateProgram()
+        : setInfoBand(workcopyMeta
+          ? "Aktive et (Ctrl+F3) SAP'den açılan kaynakta çalışır; çalışma kopyasını Uygula yazar ve aktive eder."
+          : "Aktive et (Ctrl+F3) yalnız SAP'den açılan bir program, include, sınıf ya da fonksiyon modülünde çalışır."),
     atc: () => (sapMeta?.uri && !workcopyMeta ? runAtc() : setInfoBand("ATC yalnız SAP'deki bir nesnede çalışır.")),
     unit: () => (sapMeta?.uri && !workcopyMeta ? runUnit() : setInfoBand("ABAP Unit yalnız SAP'deki bir nesnede çalışır.")),
     prettyPrint: () => (source.language === "abap" && services.prettyPrint ? prettyPrint() : undefined),
@@ -2061,7 +2069,7 @@ export function MonxDeveloper({
   useEffect(() => {
     const onKey = (e: Event) => {
       const name = (e as CustomEvent<string>).detail;
-      if (busy && name !== "save") return;
+      if (busy) return setInfoBand(`${busy} sürüyor; bitince yeniden deneyin.`);
       sapKeys.current[name]?.();
     };
     window.addEventListener("monx-sap-key", onKey);
@@ -2907,6 +2915,7 @@ export function MonxDeveloper({
                   design="Transparent"
                   icon="validate"
                   text="Sözdizimi"
+                  overflowPriority="NeverOverflow"
                   tooltip="SAP sözdizimi kontrolü (Ctrl+F2); hiçbir şey kaydedilmez"
                   onClick={validate}
                   disabled={!!busy}

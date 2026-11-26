@@ -525,6 +525,7 @@ button.tree-row:hover {
   color: var(--mx-fg-8d5200);
 }
 .object-bar {
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -568,9 +569,11 @@ button.tree-row:hover {
   justify-content: flex-end;
 }
 /* the UI5 toolbar measures the space it gets and moves what does not fit into its overflow menu */
+/* room for what never overflows (Sözdizimi, Aktive et, SAP'ye Kaydet and the ••• button): the request chip and the
+   busy text give way, they no longer run under Kaydet (27 Nov 2026 UI review at 1600 px) */
 .object-actions .object-toolbar {
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: 380px;
   border: 0;
   height: auto;
   padding: 0;
@@ -614,6 +617,12 @@ button.tree-row:hover {
 }
 .object-busy {
   display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 18px;
+  max-width: 180px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   align-items: center;
   gap: 6px;
   margin-right: 8px;
