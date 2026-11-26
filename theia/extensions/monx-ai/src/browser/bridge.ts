@@ -41,7 +41,7 @@ export type MonxChange =
   | { kind: "draft"; proposalId: string; approval: SapApproval; source: string; before?: string; type: string; ddic: boolean };
 export class MonxChangeContent {
   readonly kind = "monx-change";
-  state: "open" | "applied" | "partial" | "rejected" | "revise" = "open";
+  state: "open" | "applied" | "partial" | "rejected" | "revise" | "rolledback" = "open";
   /** "MBPK900728 · aktif" of a write, or why it was closed. */
   result = "";
   applyResult?: ApplyResult;

@@ -163,7 +163,13 @@ function ChangeCardHost({ card, services, context, sessionId, send }: {
         initialRequest={sessionRequest(sessionId)}
         onState={(next, result, applyResult) => {
           if (applyResult) card.applyResult = applyResult;
+          const was = card.state;
           update(next, result);
+          // 27 Nov 2026: the model hears what SAP did, so it offers the next step (VexHub); one short turn
+          if (next === "applied" && was !== "applied" && applyResult?.applied)
+            send(writtenNote(change.copy.objects.map((o) => o.name), applyResult.request || "", applyResult.activated !== false));
+          if (next === "rolledback" && was !== "rolledback")
+            send(`SAP'deki yazmayı geri aldım: ${change.copy.objects.map((o) => o.name).join(", ")}. Kod yazma; kısaca durumu özetle.`);
         }}
         onApplied={(result) => {
           if (result.applied && result.request) keepSessionRequest(sessionId, result.request);
@@ -188,6 +194,7 @@ function ChangeCardHost({ card, services, context, sessionId, send }: {
       onState={update}
       onWritten={(request) => {
         keepSessionRequest(sessionId, request);
+        send(writtenNote([change.approval.name], request, true));
         context.cardCommand({ action: "draft-written", proposalId: change.proposalId, name: change.approval.name,
           approval: change.approval, request });
       }}
@@ -196,6 +203,12 @@ function ChangeCardHost({ card, services, context, sessionId, send }: {
       onShow={() => context.cardCommand({ action: "show", proposalId: change.proposalId, name: change.approval.name })}
     />
   );
+}
+
+/** The note a card's write sends to the model: what SAP has now; the model answers with one next step. */
+function writtenNote(names: string[], request: string, active: boolean): string {
+  return `SAP'ye yazıldı${active ? " ve aktive edildi" : " (inaktif)"}: ${names.join(", ")}` +
+    `${request ? ` · request ${request}` : " · yerel ($TMP)"}. Kod yazma; bir cümleyle sonraki adımı öner (ör. test, ATC).`;
 }
 
 const clock = (ms: number) => {

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ApplyResult, DevWorkcopy, DeveloperServices, SapApproval } from "./contracts";
-import { NEW_REQUEST, useApply, useRequestChoice, type RequestChoice } from "./apply-flow";
+import { NEW_REQUEST, rollbackHash, useApply, useRequestChoice, type RequestChoice } from "./apply-flow";
 import { rememberRequest, requestLabel } from "./requests";
 import { DDIC_TYPES, ddicRows, lineCount, workcopyApplyObjects } from "./workcopy";
 import "./plan-card.css";
 
-export type ChangeState = "open" | "applied" | "partial" | "rejected" | "revise";
+export type ChangeState = "open" | "applied" | "partial" | "rejected" | "revise" | "rolledback";
 type Issue = { message: string; line?: number };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -169,23 +169,46 @@ function Revise({ onSend }: { onSend: (text: string) => void }) {
     </div>
   );
 }
-function Closed({ isNew, name, state, result, types, pkg, onCode }: {
+function Closed({ isNew, name, state, result, types, pkg, onCode, onRollback }: {
   isNew: boolean; name: string; state: ChangeState; result: string; types: string[]; pkg: string; onCode: () => void;
+  /** A written card (27 Nov 2026): SAP takes the write back (created objects deleted, changed ones restored). */
+  onRollback?: () => Promise<string>;
 }) {
   const ok = state === "applied";
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  async function rollback() {
+    if (!onRollback || !window.confirm("Bu yazmada yaratılan nesneler SAP'den silinsin, değişenler eski haline dönsün mü?"))
+      return;
+    setBusy(true);
+    try {
+      setNote(await onRollback());
+    } catch (e) {
+      setNote(`Geri alınamadı: ${errorText(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className={`mxc mxc-closed ${ok ? "approved" : "rejected"}`}>
       <div className="mxc-head">
         <CardTitle isNew={isNew} name={name} />
         <span className={`mxc-badge ${ok ? "ok" : "off"}`}>
-          <span className={`codicon ${ok ? "codicon-check" : "codicon-close"}`} />
-          {ok ? "Uygulandı" : state === "revise" ? "Revize istendi" : "Reddedildi"}
+          <span className={`codicon ${ok ? "codicon-check" : state === "rolledback" ? "codicon-discard" : "codicon-close"}`} />
+          {ok ? "Uygulandı" : state === "revise" ? "Revize istendi" : state === "rolledback" ? "Geri alındı" : "Reddedildi"}
         </span>
+        {ok && onRollback && (
+          <button className="mxc-ghost small" disabled={busy} onClick={() => void rollback()}
+            title="SAP'deki bu yazmayı geri al: yaratılanlar silinir, değişenler eski haline döner">
+            <span className={`codicon ${busy ? "codicon-loading codicon-modifier-spin" : "codicon-discard"}`} /> Geri al
+          </button>
+        )}
         <button className="mxc-ghost small" onClick={onCode} title="Kodu editörde aç">
-          <span className="codicon codicon-code" /> Kod
+          <span className="codicon codicon-go-to-file" /> Editörde aç
         </button>
       </div>
       <Chips types={types} pkg={pkg} extra={ok ? result : undefined} />
+      {note && <div className="mxc-muted">{note}</div>}
     </div>
   );
 }
@@ -217,8 +240,21 @@ export function WorkcopyCard(props: {
   const isNew = copy.objects.every((o) => !o.existing);
   const name = copy.objects.length === 1 ? copy.objects[0].name : `${copy.objects.length} nesne`;
   const types = copy.objects.map((o) => o.type);
-  if (props.state === "applied" || props.state === "rejected" || props.state === "revise")
-    return <Closed isNew={isNew} name={name} state={props.state} result={props.result} types={types} pkg={copy.package} onCode={props.onShow} />;
+  const applyId = props.applyResult?.applied ? props.applyResult.apply_id : "";
+  const rollback = applyId && props.services.rollbackApply
+    ? async () => {
+      const answer = await props.services.rollbackApply!({ apply_id: applyId, sha256: await rollbackHash(applyId) },
+        AbortSignal.timeout(180000));
+      const failed = answer.objects.filter((o) => !o.ok);
+      if (!failed.length) props.onState("rolledback", "");
+      return failed.length
+        ? `Geri alınamayanlar: ${failed.map((o) => `${o.name} (${o.message})`).join(", ")}`
+        : `Geri alındı: ${answer.objects.map((o) => `${o.name} ${o.action === "CREATED" ? "silindi" : "eski haline döndü"}`).join(", ")}.`;
+    }
+    : undefined;
+  if (props.state !== "open" && props.state !== "partial")
+    return <Closed isNew={isNew} name={name} state={props.state} result={props.result} types={types} pkg={copy.package}
+      onCode={props.onShow} onRollback={rollback} />;
   return <OpenWorkcopy {...props} isNew={isNew} name={name} types={types} />;
 }
 
