@@ -1057,3 +1057,9 @@ html:root {
 }
 .lm-Menu-item, .p-Menu-item { border-radius: 8px; }
 .theia-ChatNode .theia-ChatNodeToolbar, .theia-ChatInputOptions { border-radius: 10px; }
+/* Chat input row (27 Nov 2026): the model chip gives way first, so "@ MONX" and the tools never slide under the voice
+   and send buttons on a narrow chat. */
+.theia-ChatInputOptions { gap: 6px; }
+.theia-ChatInputOptions .theia-ChatInputOptions-left { flex: 1 1 auto; overflow: hidden; }
+.monx-model-host { min-width: 32px; flex: 0 1 auto; }
+.monx-model-button { min-width: 0; max-width: 100%; }

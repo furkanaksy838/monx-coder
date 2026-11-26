@@ -88,6 +88,45 @@ const TURKISH_TEXTS: Record<string, string> = {
   "theia/ai/chat-ui/sessionModelDefault": "Bu sohbetin modeli ({0})",
   "theia/ai/chat-ui/manageModels": "Modelleri yönet…",
   "theia/ai/chat-ui/aiDisabled": "Yapay zekâ özellikleri kapalı",
+  "theia/ai/chat-ui/unpinAgent": "Sabit ajanı kaldır",
+  "theia/ai/chat-ui/toggleCapabilitiesConfig": "Yetenekleri göster / gizle",
+  "theia/ai/chat-ui/chatRequestFailedWithDetail": "Sohbet isteği başarısız: {0}",
+  "theia/ai/chat-ui/errorChatInvocation": "Sohbet sırasında bir hata oluştu.",
+  "theia/ai/chat-ui/failedToRetry": "Mesaj yeniden gönderilemedi",
+  "theia/ai/chat-ui/code-part-renderer/generatedCode": "Üretilen kod",
+  "theia/ai/chat-ui/openImage": "Görseli aç",
+  "theia/ai/chat-ui/modelUnavailable": "kullanılamıyor",
+  "theia/ai/chat-ui/selectContextVariableQuickPickPlaceholder": "Mesaja eklenecek bağlamı seçin",
+  "theia/ai/chat-ui/tokenUsageLabel": "Token kullanımı",
+  "theia/ai/chat-ui/removeChat": "Sohbeti sil",
+  "theia/ai/chat-ui/selectChat": "Sohbet seçin",
+  "theia/ai/chat-ui/enterChatName": "Sohbet adı",
+  "theia/ai/chat-ui/persistedSession": "Kayıtlı sohbet (açmak için tıklayın)",
+  "theia/ai/chat-ui/failedToLoadChats": "Sohbetler yüklenemedi",
+  "theia/ai/chat-ui/failedToDeleteSession": "Sohbet silinemedi",
+  "theia/ai/chat-ui/failedToRestoreSession": "Sohbet geri yüklenemedi",
+  "theia/ai/chat-ui/toolcall-part-renderer/finished": "Çalıştı",
+};
+/** Theia texts it localizes by their English wording (nls.localizeByDefault): the chat's code blocks and dialogs. */
+const TURKISH_DEFAULTS: Record<string, string> = {
+  Copy: "Kopyala",
+  Copied: "Kopyalandı",
+  "Insert At Cursor": "İmlecin olduğu yere ekle",
+  Cancel: "İptal",
+  Close: "Kapat",
+  Delete: "Sil",
+  "Delete Chat": "Sohbeti sil",
+  "Are you sure you want to delete this chat?": "Bu sohbet silinsin mi?",
+  Edit: "Düzenle",
+  Apply: "Uygula",
+  Details: "Ayrıntılar",
+  Error: "Hata",
+  Expand: "Genişlet",
+  Collapse: "Daralt",
+  Dismiss: "Kapat",
+  Allow: "İzin ver",
+  Deny: "Reddet",
+  "Always Allow": "Hep izin ver",
 };
 const fill = (text: string, args: unknown[]) => text.replace(/\{(\d+)\}/g, (m, i) => (args[+i] === undefined ? m : String(args[+i])));
 (() => {
@@ -95,6 +134,10 @@ const fill = (text: string, args: unknown[]) => text.replace(/\{(\d+)\}/g, (m, i
   const original = target.localize;
   target.localize = (key, defaultValue, ...args) =>
     key in TURKISH_TEXTS ? fill(TURKISH_TEXTS[key], args) : original(key, defaultValue, ...args);
+  const byDefault = target as unknown as { localizeByDefault: (value: string, ...args: unknown[]) => string };
+  const originalDefault = byDefault.localizeByDefault;
+  byDefault.localizeByDefault = (value, ...args) =>
+    value in TURKISH_DEFAULTS ? fill(TURKISH_DEFAULTS[value], args) : originalDefault(value, ...args);
 })();
 
 function Workbench({
