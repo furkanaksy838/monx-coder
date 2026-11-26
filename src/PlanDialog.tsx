@@ -71,9 +71,18 @@ export function PlanDialog({
   const typeText = (t: string) => types[t]?.text || TYPE_TEXT[t] || t;
   const extraFields = (t: string) => (types[t]?.fields || []).filter((f) => f.name !== "title");
   const inactive = rows.filter((r) => types[r.type] && !types[r.type].active);
-  const missingExtra = rows.some(
-    (r) => !r.existing && extraFields(r.type).some((f) => f.required && !(r.extra[f.name] || "").trim()),
+  // an include's main program comes from the plan (26 Nov 2026): the program that uses it, else the plan's program;
+  // it follows that program's name until the user types another one
+  const mainProgramOf = (r: Row) => {
+    if (r.type !== "INCL") return "";
+    const programs = rows.filter((p) => p.type === "PROG");
+    return (programs.find((p) => p.depends_on.includes(r.key)) || programs[0])?.name || "";
+  };
+  const extraOf = (r: Row, field: string) => r.extra[field] ?? (field === "main_program" ? mainProgramOf(r) : "");
+  const missing = rows.flatMap((r) =>
+    r.existing ? [] : extraFields(r.type).filter((f) => f.required && !extraOf(r, f.name).trim()).map((f) => `${r.name || typeText(r.type)}: ${f.label}`),
   );
+  const missingExtra = missing.length > 0;
   const [checks, setChecks] = useState<Record<string, NameCheck>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -157,6 +166,17 @@ export function PlanDialog({
       rows.every((r) => r.name && checks[r.key] && checks[r.key].name === r.name && checks[r.key].ok),
     [pkgOk, busy, rows, checks, missingExtra],
   );
+  const why = ready
+    ? ""
+    : !pkgOk
+      ? "Onaylamak için paket seçin."
+      : rows.some((r) => !r.name)
+        ? "Onaylamak için her nesneye ad verin."
+        : missing.length
+          ? `Zorunlu alan boş: ${missing.join(", ")}.`
+          : rows.some((r) => checks[r.key]?.name === r.name && !checks[r.key].ok)
+            ? "Hatalı adları düzeltin."
+            : "Adlar SAP'de kontrol ediliyor…";
   const update = (key: string, change: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
@@ -164,7 +184,9 @@ export function PlanDialog({
     rememberPackage(pkg.trim().toUpperCase());
     onApprove(
       { ...plan, package: pkg.trim().toUpperCase(), objects: rows.map(({ edited: _edited, extra: _extra, ...r }) => r) },
-      Object.fromEntries(rows.map((r) => [r.key, r.extra])),
+      Object.fromEntries(
+        rows.map((r) => [r.key, { ...Object.fromEntries(extraFields(r.type).map((f) => [f.name, extraOf(r, f.name)])), ...r.extra }]),
+      ),
     );
   };
   // Fiori object status of a row: the state and its short text; the long text goes under it
@@ -230,7 +252,7 @@ export function PlanDialog({
                 <Text>{busy}…</Text>
               </span>
             ) : (
-              <Text className="plan-footnote">Plan SAP&apos;de nesne yaratmaz; SAP&apos;ye yalnız Uygula yazar.</Text>
+              <Text className="plan-footnote">{why || "Plan SAP'de nesne yaratmaz; SAP'ye yalnız Uygula yazar."}</Text>
             )
           }
           endContent={
@@ -356,7 +378,7 @@ export function PlanDialog({
                           </Select>
                         ) : (
                           <Input
-                            value={r.extra[f.name] || ""}
+                            value={extraOf(r, f.name)}
                             accessibleName={f.label}
                             maxlength={f.max || 120}
                             onInput={(e) => update(r.key, { extra: { ...r.extra, [f.name]: value(e) } })}
