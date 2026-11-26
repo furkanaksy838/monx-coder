@@ -3521,8 +3521,8 @@ export function MonxDeveloper({
                     ) : (
                       <div className="empty-log">
                         {workspace.mode === "sap"
-                          ? "Sorun yok. Sözdizimi ve SAP kontrolü için Doğrula’yı kullanın."
-                          : "Henüz kontrol çalıştırılmadı. Dosya ve manifest için Doğrula’yı kullanın."}
+                          ? "Sorun yok. Denetlemek için Sözdizimi (Ctrl+F2), ATC (Ctrl+Shift+F2) ya da ABAP Unit (Ctrl+Shift+F10)."
+                          : "Henüz kontrol çalıştırılmadı. Dosya ve manifest için Sözdizimi (Ctrl+F2)."}
                       </div>
                     )
                   ) : logs.length ? (
