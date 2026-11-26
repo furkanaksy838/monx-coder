@@ -2063,7 +2063,12 @@ export function MonxDeveloper({
           ? "Aktive et (Ctrl+F3) SAP'den açılan kaynakta çalışır; çalışma kopyasını Uygula yazar ve aktive eder."
           : "Aktive et (Ctrl+F3) yalnız SAP'den açılan bir program, include, sınıf ya da fonksiyon modülünde çalışır."),
     atc: () => (sapMeta?.uri && !workcopyMeta ? runAtc() : setInfoBand("ATC yalnız SAP'deki bir nesnede çalışır.")),
-    unit: () => (sapMeta?.uri && !workcopyMeta ? runUnit() : setInfoBand("ABAP Unit yalnız SAP'deki bir nesnede çalışır.")),
+    unit: () =>
+      !sapMeta?.uri || workcopyMeta
+        ? setInfoBand("ABAP Unit yalnız SAP'deki bir nesnede çalışır.")
+        : /\/(programs\/programs|oo\/classes|functions\/groups)\//.test(String(sapMeta.uri))
+          ? runUnit()
+          : setInfoBand("ABAP Unit program, sınıf ya da fonksiyon grubunda çalışır; include'un testleri ana programıyla çalıştırılır."),
     prettyPrint: () => (source.language === "abap" && services.prettyPrint ? prettyPrint() : undefined),
   };
   useEffect(() => {

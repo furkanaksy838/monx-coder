@@ -34,6 +34,29 @@ function registerSapProviders() {
       };
     },
   });
+  /** F2's window in the user's words: what kind of thing the name is and its dictionary facts, not ADT's field names. */
+  const KINDS: Record<string, string> = {
+    "TABL/DS": "Yapı", "TABL/DT": "Tablo", "DTEL/DE": "Veri öğesi", "DOMA/DD": "Domain", "TTYP/DA": "Tablo tipi",
+    "PROG/P": "Program", "PROG/I": "Include", "CLAS/OC": "Sınıf", "INTF/OI": "Arayüz", "FUGR/FF": "Fonksiyon modülü",
+    "FUGR/F": "Fonksiyon grubu", "VIEW/DV": "View", "CLAS/OM": "Metot", "CLAS/OA": "Öznitelik", "INTF/IO": "Arayüz metodu",
+  };
+  const LABELS: Record<string, string> = {
+    ddicDataElement: "Veri öğesi", ddicDataType: "Tip", ddicLength: "Uzunluk", ddicDecimals: "Ondalık",
+    ddicIsKey: "Anahtar", ddicDomain: "Domain", ddicRefTable: "Referans tablo", ddicRefField: "Referans alan",
+    parentName: "Üst nesne", description: "Tanım", shortText: "Tanım",
+  };
+  const elementInfoText = (info: { name: string; type: string; properties: { key: string; value: string }[] }) => {
+    const value = (p: { key: string; value: string }) =>
+      p.value === "true" ? "evet" : p.value === "false" ? "hayır"
+        : /^0+\d/.test(p.value) ? String(Number(p.value)) : /ddicDataType|ddicDataElement/.test(p.key) ? p.value.toUpperCase() : p.value;
+    const rows = info.properties
+      .filter((p) => p.value !== "" && !(p.key === "ddicIsKey" && p.value === "false"))
+      .map((p) => `| ${LABELS[p.key] || p.key.replace(/^ddic/, "").replace(/([a-z])([A-Z])/g, "$1 $2")} | \`${value(p)}\` |`);
+    return [
+      { value: `**${info.name.toUpperCase()}**${info.type ? ` · ${KINDS[info.type] || info.type}` : ""}` },
+      ...(rows.length ? [{ value: ["| | |", "|---|---|", ...rows].join("\n") }] : []),
+    ];
+  };
   monaco.languages.registerHoverProvider("abap", {
     async provideHover(text, position) {
       const key = text.uri.toString();
@@ -45,10 +68,7 @@ function registerSapProviders() {
       const word = text.getWordAtPosition(position);
       return {
         range: word ? new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn) : undefined,
-        contents: [
-          { value: `**${info.name}**${info.type ? ` · ${info.type}` : ""}` },
-          ...(info.properties.length ? [{ value: info.properties.map((p) => `${p.key}: \`${p.value}\``).join("  \n") }] : []),
-        ],
+        contents: elementInfoText(info),
       };
     },
   });
