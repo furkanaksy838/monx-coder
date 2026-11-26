@@ -162,3 +162,14 @@ describe("monx.notify (26 Nov 2026)", () => {
     expect(() => guard(settings, "notify", { subject: " " }, { tokens: 0, calls: 0 })).toThrow(/konu boş/);
   });
 });
+
+describe("monx.report (26 Nov 2026)", () => {
+  it("needs a title and a list of rows, at most five files per run", () => {
+    const settings = agentSettings({ files: [] } as any);
+    const spent = { tokens: 0, calls: 0 };
+    for (let i = 0; i < 5; i++) expect(() => guard(settings, "report", { title: "R", rows: [] }, spent)).not.toThrow();
+    expect(() => guard(settings, "report", { title: "R", rows: [] }, spent)).toThrow(/en fazla 5 rapor/);
+    expect(() => guard(settings, "report", { title: "", rows: [] }, { tokens: 0, calls: 0 })).toThrow(/başlık/);
+    expect(() => guard(settings, "report", { title: "R", rows: "x" }, { tokens: 0, calls: 0 })).toThrow(/liste/);
+  });
+});

@@ -22,6 +22,9 @@ const MAX_CALLS = 200;
 export const MAX_RECORDS = 1000;
 /** monx.notify calls of one run (26 Nov 2026): a loop must not flood the bell or the Teams channel. */
 export const MAX_NOTIFY = 10;
+/** monx.report files of one run and rows of one file (26 Nov 2026). */
+export const MAX_REPORTS = 5;
+export const MAX_REPORT_ROWS = 5000;
 /** SAP's agent read answers at most this many rows per call (YMINRA_DATA_HANDLER, agent_read). */
 export const MAX_READ_ROWS = 100;
 
@@ -81,13 +84,21 @@ export function agentSettings(ws: Workspace): AgentSettings {
 
 /** The checks between the code and the brain: what monx.agent.yaml allows, and the budget of the run. */
 export function guard(settings: AgentSettings, op: string, args: any,
-  spent: { tokens: number; calls: number; notify?: number }) {
+  spent: { tokens: number; calls: number; notify?: number; reports?: number }) {
   if (op === "record") return;                       // local: counted against MAX_RECORDS by the runner
   if (++spent.calls > MAX_CALLS) throw new Error(`Bir koşuda en fazla ${MAX_CALLS} monX çağrısı yapılabilir.`);
   if (op === "notify") {
     spent.notify = (spent.notify || 0) + 1;
     if (spent.notify > MAX_NOTIFY) throw new Error(`Bir koşuda en fazla ${MAX_NOTIFY} bildirim gönderilebilir.`);
     if (!String(args?.subject || "").trim()) throw new Error("monx.notify: konu boş olamaz.");
+    return;
+  }
+  if (op === "report") {
+    spent.reports = (spent.reports || 0) + 1;
+    if (spent.reports > MAX_REPORTS) throw new Error(`Bir koşuda en fazla ${MAX_REPORTS} rapor üretilebilir.`);
+    if (!String(args?.title || "").trim()) throw new Error("monx.report: başlık boş olamaz.");
+    if (!Array.isArray(args?.rows) || args.rows.length > MAX_REPORT_ROWS)
+      throw new Error(`monx.report: rows bir liste olmalı, en fazla ${MAX_REPORT_ROWS} satır.`);
     return;
   }
   if (op === "sap.read") {
@@ -110,7 +121,7 @@ export function guard(settings: AgentSettings, op: string, args: any,
 }
 
 /** The `monx` module the agent imports (and the entry that runs main()). */
-export const SDK = String.raw`"""monX ajan kütüphanesi: SAP okuma, yapay zekâ, SAP içi ajanlar, bildirim. Ajan dış dünyaya yalnız bunun üzerinden ulaşır."""
+export const SDK = String.raw`"""monX ajan kütüphanesi: SAP okuma, yapay zekâ, SAP içi ajanlar, bildirim, rapor. Ajan dış dünyaya yalnız bunun üzerinden ulaşır."""
 import itertools, json, sys
 
 _ids = itertools.count(1)
@@ -179,11 +190,34 @@ def record(key, status, message="", label=None, type="", plant="", info=None, no
          plant=str(plant or ""), info=info or {}, note=note)
 
 
-def notify(subject, body="", channel="teams", user=None, role=None):
+def notify(subject, body="", channel="teams", user=None, role=None, files=None):
     """Bildirim gönderir: alıcının Fiori ziline düşer; channel="teams" ve monX'te Teams bağlantısı varsa Teams'e de gider.
-    Alıcı: user="KULLANICI" ya da role="PFCG_ROLU"; ikisi de yoksa ajan sahibi. Test koşusunda yalnız size [TEST] diye gelir."""
+    Alıcı: user="KULLANICI" ya da role="PFCG_ROLU"; ikisi de yoksa ajan sahibi. Test koşusunda yalnız size [TEST] diye gelir.
+    files: monx.report'un döndürdükleri; Teams kartında "indir" düğmesi, zilde bağlantı olur."""
     to = {"kind": "user", "user": str(user)} if user else {"kind": "role", "role": str(role)} if role else {"kind": "owner"}
-    return _rpc("notify", subject=str(subject), body=str(body or ""), channel=str(channel or "teams"), to=to)
+    if isinstance(files, dict):
+        files = [files]
+    linked = [{"fileId": f["fileId"]} for f in files or [] if isinstance(f, dict) and f.get("fileId")]
+    return _rpc("notify", subject=str(subject), body=str(body or ""), channel=str(channel or "teams"), to=to,
+                files=linked)
+
+
+def _column(c):
+    return {"name": str(c.get("name")), "label": str(c.get("label") or c.get("name"))} if isinstance(c, dict) \
+        else {"name": str(c), "label": str(c)}
+
+
+def report(title, rows, columns=None, file_name=None, format="xlsx"):
+    """Tabloyu Excel (ya da format="csv") dosyası yapar; monX saklar. Dönen sözlüğü monx.notify(..., files=[...]) ile
+    gönderin, alıcı SAP girişiyle indirir. columns: ["VBELN", ...] ya da [{"name": "VBELN", "label": "Satış belgesi"}];
+    verilmezse ilk satırın alanları. En fazla 5000 satır. Döner: {"fileId", "fileName", "rows", "url"}."""
+    rows = [dict(r) for r in rows or []]
+    cols = [_column(c) for c in (columns or (list(rows[0].keys()) if rows else []))]
+    if not cols:
+        raise MonxError("monx.report: sütun yok (columns verin ya da en az bir satır)")
+    names = [c["name"] for c in cols]
+    return _rpc("report", title=str(title), fileName=str(file_name or ""), format=str(format or "xlsx"),
+                columns=cols, rows=[{n: r.get(n) for n in names} for r in rows])
 
 
 def log(*parts):
