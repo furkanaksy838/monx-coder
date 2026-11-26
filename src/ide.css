@@ -1556,10 +1556,104 @@ body.monx-resizing-rows {
   flex-wrap: wrap;
 }
 
-.plan-extra {
+/* Object plan card in Fiori form (26 Nov 2026): sections with group titles, a list-like table, object status */
+.plan-dialog::part(content) {
+  max-height: min(72vh, 760px);
+}
+.plan-head {
+  gap: 4px;
+}
+.plan-subtitle {
+  color: var(--sapContent_LabelColor);
+}
+.plan-body {
   display: grid;
-  gap: 2px;
-  margin-top: 6px;
+  gap: 1.5rem;
+  padding: 1rem 1.5rem 1.5rem;
+}
+.plan-section {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.plan-section-title {
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--sapGroup_TitleBorderColor, var(--sapList_BorderColor));
+}
+.plan-field {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 40rem;
+}
+.plan-field ui5-input,
+.plan-field ui5-textarea,
+.plan-field ui5-select {
+  width: 100%;
+}
+.plan-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.25rem;
+}
+.plan-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.375rem;
+  color: var(--sapTextColor);
+  font-size: var(--sapFontSize);
+  line-height: 1.4;
+}
+.plan-questions {
+  margin: 0.25rem 0 0;
+  padding-left: 1.125rem;
+}
+.plan-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: var(--sapElement_BorderCornerRadius, 8px);
+}
+.plan-dialog .plan-table {
+  font-size: var(--sapFontSize);
+}
+.plan-dialog .plan-table th {
+  background: var(--sapList_HeaderBackground);
+  color: var(--sapList_HeaderTextColor, var(--sapContent_LabelColor));
+  font-size: var(--sapFontSmallSize);
+  padding: 0.625rem 0.75rem;
+  white-space: nowrap;
+}
+.plan-dialog .plan-table td {
+  background: var(--sapList_Background);
+  padding: 0.75rem;
+}
+.plan-dialog .plan-table tr:last-child td {
+  border-bottom: 0;
+}
+.plan-type {
+  display: block;
+  font-family: var(--sapFontBoldFamily, var(--sapFontFamily));
+  font-weight: bold;
+}
+.plan-meta,
+.plan-status-detail {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--sapContent_LabelColor);
+  font-size: var(--sapFontSmallSize);
+  line-height: 1.35;
+}
+.plan-role {
+  display: block;
+  font-size: var(--sapFontSmallSize);
+}
+.plan-extra {
+  margin-top: 0.625rem;
+}
+.plan-busy {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 /* the bell (26 Nov 2026): same notifications as the Fiori bell */
