@@ -484,7 +484,22 @@ export function createMinraClient(env: Record<string, string | undefined>) {
       return call("/v1/dev/names/suggest", signal, { rows, package: pkg });
     },
     /** Only the user's "Uygula" reaches this; the brain and SAP check the hash of everything he saw. */
-    async applyWorkcopy(input: { apply_id?: unknown; request?: unknown; objects?: unknown; sha256?: unknown; mode?: "prepare" },
+    /**
+     * The brain's log of an apply written through ADT (27 Nov 2026): "start" with the rows and old contents before the
+     * write, "result" after it, "rolledback" after a take-back; and reading it back (the owner only).
+     */
+    async applyLog(input: { apply_id: string; step: "start" | "result" | "rolledback"; request?: string;
+      rows?: { seq: number; type: string; name: string; action: string; request: string; old?: string }[];
+      results?: { seq: number; ok: boolean; message: string; action?: "CREATED_FG" }[] }, signal: AbortSignal) {
+      if (!/^[0-9a-f]{32}$/.test(input.apply_id)) throw new MinraError("Geçersiz uygulama.", 400);
+      return call("/v1/dev/source/applylog", signal, { request: "", rows: [], results: [], ...input });
+    },
+    async applyLogGet(applyId: string, signal: AbortSignal): Promise<{ request: string; state: string;
+      rows: { seq: number; type: string; name: string; action: string; request: string; old: string; status: string; message: string }[] }> {
+      if (!/^[0-9a-f]{32}$/.test(applyId)) throw new MinraError("Geçersiz uygulama.", 400);
+      return call(`/v1/dev/source/applylog/${applyId}`, signal);
+    },
+    async applyWorkcopy(input: { apply_id?: unknown; request?: unknown; objects?: unknown; sha256?: unknown; mode?: "prepare" | "authorize" },
       signal: AbortSignal) {
       if (typeof input.apply_id !== "string" || !/^[0-9a-f]{32}$/.test(input.apply_id)) throw new MinraError("Geçersiz uygulama.", 400);
       if (typeof input.sha256 !== "string" || !HASH.test(input.sha256)) throw new MinraError("Geçersiz onay özeti.", 400);
@@ -496,7 +511,7 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         objects: input.objects,
         sha256: input.sha256,
         activate: (input as { activate?: unknown }).activate !== false,
-        ...(input.mode === "prepare" ? { mode: "prepare" } : {}),
+        ...(input.mode === "prepare" || input.mode === "authorize" ? { mode: input.mode } : {}),
       });
     },
     /** After the ADT write of a prepared apply: its outcome per log row in SAP (the take-back reads that log). */

@@ -391,6 +391,9 @@ export function createApi(env: ServerEnv, root: string) {
    */
   async function applyWorkcopy(input: any, signal: AbortSignal) {
     const objects: any[] = Array.isArray(input?.objects) ? input.objects : [];
+    if (env.MONX_APPLY_V2 === "1" && env.MONX_APPLY_ADT !== "0" && objects.length > 0 && objects.every((o) => o &&
+      ["PROG", "INCL", "CLAS", "FUGR", "FUNC", "DOMA", "DTEL", "TABL", "STRU", "TTYP"].includes(o.type)))
+      return applyWorkcopyV2(input, signal);
     // ADT writes programs, includes, classes, function modules (a new one with its new group; an existing one keeps
     // its interface), domains, data elements, tables, structures (an existing one: new fields added to SAP's DDL, its
     // includes kept) and table types; an apply with a view or a search help (no ADT for them on 7.57) keeps
@@ -498,7 +501,160 @@ export function createApi(env: ServerEnv, root: string) {
    * apply created and writes back what it changed; SAP marks what was taken back. A take-back with a function module or
    * an object ADT does not restore here (a table's or structure's change) is done by SAP itself, as before.
    */
+  /** YCL_MONX_APPLY's write order: domain, data element, structure / table, table type, group, module, class... */
+  // a declaration (hoisted): this part of createApi comes after its return
+  function APPLY_RANK(type: string) {
+    return ({ DOMA: 10, DTEL: 20, STRU: 30, TABL: 30, TTYP: 35, VIEW: 40, SHLP: 40, FUGR: 50, FUNC: 60, INTF: 70, CLAS: 80, INCL: 90, PROG: 100 } as Record<string, number>)[type] ?? 100;
+  }
+  /**
+   * "Uygula" v2 (27 Nov 2026, "hazırlığı ADT'ye taşı", MONX_APPLY_V2=1): SAP only authorizes (the approval hash, YMONX
+   * DEV, client, customer namespace, S_DEVELOP, naming rules, lock rules; nothing written). Then, as Eclipse does:
+   * every object's request from ADT's transport check (a new request through ADT); an EXISTING object is checked by
+   * ADT first and written only without errors (no unchecked write over an inactive version); the old contents go to
+   * the brain's log; the objects are written inactive and activated together, which is the check of the NEW ones;
+   * an activation with errors is undone (created deleted, changed written back), so one error writes nothing.
+   */
+  async function applyWorkcopyV2(input: any, signal: AbortSignal) {
+    const objects: any[] = Array.isArray(input?.objects) ? input.objects : [];
+    const applyId = String(input?.apply_id || "");
+    const refused = (rows: { type: string; name: string; errors: { code: string; message: string; line?: number }[] }[]) =>
+      ({ ok: true, applied: false, via: "adt", apply_id: applyId,
+        precheck: objects.map((o) => {
+          const row = rows.find((r) => r.type === o.type && r.name === String(o.name).toUpperCase());
+          return { type: o.type, name: String(o.name).toUpperCase(), ok: !row?.errors.length, errors: row?.errors || [] };
+        }) });
+    // 1. SAP: the user approved exactly this, and every gate lets it through
+    const authorized: any = await minra.applyWorkcopy({ ...input, mode: "authorize" }, signal);
+    if (!authorized?.authorized) {
+      if (Array.isArray(authorized?.precheck)) return { ...authorized, via: "adt" };
+      return authorized;
+    }
+    const sorted = [...objects].sort((a, b) => APPLY_RANK(a.type) - APPLY_RANK(b.type));
+    const rows = sorted.filter((o) => o.type !== "FUGR").map((o, i) => ({
+      seq: i + 1, type: String(o.type), name: String(o.name).toUpperCase(), kind: o.kind === "E" ? "E" : "N",
+      package: String(o.package || "").toUpperCase(), title: String(o.title || ""), source: String(o.source || ""), request: "",
+    }));
+    const newNames = rows.filter((r) => r.kind === "N").map((r) => r.name);
+    // 2. where each object lives, its content now (existing ones) and its request (ADT's transport check)
+    const states = new Map<number, { uri: string; old?: any }>();
+    const errorsOf = new Map<number, { code: string; message: string; line?: number }[]>();
+    for (const r of rows) {
+      try {
+        states.set(r.seq, await repository.objectState(r as any, signal));
+      } catch (e: any) {
+        errorsOf.set(r.seq, [{ code: "adt", message: e?.message || String(e) }]);
+      }
+    }
+    const wanted = String(input?.request || "");
+    let created = "";
+    for (const r of rows) {
+      const state = states.get(r.seq);
+      if (!state) continue;
+      try {
+        const info = await repository.objectTransport({ ...r, uri: state.uri }, signal);
+        if (info.local) r.request = "";
+        else if (info.locked) r.request = info.locked.request;     // SAP's lock rules ran in authorize
+        else if (/^[A-Z0-9]{3}K\d{6}$/.test(wanted.toUpperCase())) r.request = wanted.toUpperCase();
+        else if (wanted.startsWith("NEW:")) {
+          created ||= await repository.newRequest({ package: info.package || r.package, text: wanted.slice(4), ref: state.uri }, signal);
+          r.request = created;
+        } else errorsOf.set(r.seq, [{ code: "package_and_transport_required", message: `${r.name}: paket ${info.package} bir request istiyor.` }]);
+      } catch (e: any) {
+        errorsOf.set(r.seq, [{ code: "transport", message: e?.message || String(e) }]);
+      }
+    }
+    // 3. an existing source object: ADT's check of the new source before anything is written
+    const checkable = rows.filter((r) => r.kind === "E" && ["PROG", "INCL", "CLAS"].includes(r.type) && states.get(r.seq));
+    if (checkable.length && !errorsOf.size) {
+      const messages = await repository.syntaxCheck({ objects: checkable.map((r) => ({
+        uri: states.get(r.seq)!.uri, sourceUri: `${states.get(r.seq)!.uri}/source/main`, source: r.source })) }, signal);
+      for (const r of checkable) {
+        const own = `${states.get(r.seq)!.uri}/source/main`;
+        const mine = messages.filter((m) => m.severity === "error" && (m.uri === own || (!m.uri && r === checkable[0])) &&
+          !newNames.some((n) => n !== r.name && m.message.toUpperCase().includes(n)));
+        if (mine.length) errorsOf.set(r.seq, mine.map((m) => ({ code: "syntax_error", message: m.message, ...(m.line ? { line: m.line } : {}) })));
+      }
+    }
+    if (errorsOf.size)
+      return refused(rows.map((r) => ({ type: r.type, name: r.name, errors: errorsOf.get(r.seq) || [] })));
+    // 4. the brain's log before the write: the take-back has the old contents even if this stops halfway
+    await minra.applyLog({ apply_id: applyId, step: "start", request: created || wanted, rows: rows.map((r) => ({
+      seq: r.seq, type: r.type, name: r.name, action: r.kind === "N" ? "CREATED" : "CHANGED", request: r.request,
+      // a changed object's exact old content; a created one's address (the take-back deletes it there)
+      old: JSON.stringify(states.get(r.seq)?.old || { uri: states.get(r.seq)!.uri }) })) }, signal);
+    // 5. written inactive, activated together
+    const activate = input.activate !== false;
+    const outcome = await repository.applyObjects({ activate, objects: rows as any[] }, signal);
+    const written = outcome.results.filter((x) => x.ok);
+    const failed = outcome.results.some((x) => !x.ok) || outcome.results.length < rows.length || (activate && !outcome.activated);
+    let undone = false;
+    if (failed && written.length) {
+      // 6. one error writes nothing: what this apply wrote is undone
+      const back = await repository.restoreObjects({ objects: [...written].reverse().map((x) => {
+        const r = rows.find((y) => y.seq === x.seq)!;
+        return { seq: r.seq, name: r.name, action: r.kind === "N" ? (x.action || "CREATED") : "CHANGED",
+          uri: states.get(r.seq)!.uri, request: r.request, old: states.get(r.seq)?.old };
+      }) }, signal);
+      undone = back.every((b) => b.ok);
+      if (!undone) console.error(`[monx] apply ${applyId}: undo incomplete: ${JSON.stringify(back.filter((b) => !b.ok))}`);
+    }
+    const results = rows.map((r) => {
+      const x = outcome.results.find((y) => y.seq === r.seq);
+      return { seq: r.seq, ok: !failed && !!x?.ok, message: (x?.errors || []).map((e) => e.message).join(" · ").slice(0, 2000),
+        ...(x?.action ? { action: x.action } : {}) };
+    });
+    let logError = "";
+    await minra.applyLog({ apply_id: applyId, step: failed && undone ? "rolledback" : "result",
+      results: failed && undone ? written.map((x) => ({ seq: x.seq, ok: true, message: "" })) : results }, signal).catch((e) => {
+      logError = minraFailure(e);
+      console.error(`[monx] apply ${applyId}: outcome not logged: ${logError}`);
+    });
+    if (failed && undone)
+      return refused(rows.map((r) => {
+        const x = outcome.results.find((y) => y.seq === r.seq);
+        const errs = (x?.errors || []).map((e) => ({ code: e.code, message: e.message, ...(e.line ? { line: e.line } : {}) }));
+        return { type: r.type, name: r.name, errors: errs.length || r !== rows[rows.length - 1] ? errs
+          : outcome.activationErrors.map((message) => ({ code: "activation", message })) };
+      }));
+    return {
+      ok: true, applied: true, via: "adt", apply_id: applyId,
+      status: failed ? "PARTIAL" : "DONE", request: created || wanted, activated: outcome.activated,
+      ...(logError ? { warning: `Günlüğe yazılamadı (geri alma çalışmayabilir): ${logError}` } : {}),
+      objects: rows.map((r) => {
+        const x = outcome.results.find((y) => y.seq === r.seq);
+        return { type: r.type, name: r.name, action: x?.action || (r.kind === "N" ? "CREATED" : "CHANGED"), request: r.request,
+          ok: !!x?.ok && !failed, errors: x ? x.errors : [{ code: "not_run", message: "Yazılmadı: önceki nesnede durdu." }] };
+      }),
+    };
+  }
+  /** The take-back of an apply logged in the brain (v2): the exact old contents written back, the created deleted. */
+  async function rollbackApplyV2(applyId: string, signal: AbortSignal) {
+    const log = await minra.applyLogGet(applyId, signal);
+    const rows = log.rows.filter((r) => r.status === "OK").sort((a, b) => b.seq - a.seq);
+    if (!rows.length) return { ok: false, code: "nothing_to_take_back", message: "Geri alınacak bir şey yok." };
+    const objects = rows.map((r) => {
+      const old = r.old ? JSON.parse(r.old) : {};
+      return { seq: r.seq, name: r.name, action: r.action, request: r.request, uri: String(old.uri || ""),
+        ...(r.action === "CHANGED" ? { old } : {}) };
+    });
+    const results = await repository.restoreObjects({ objects }, signal);
+    let logError = "";
+    await minra.applyLog({ apply_id: applyId, step: "rolledback", results }, signal).catch((e) => { logError = minraFailure(e); });
+    return {
+      ok: true, via: "adt", apply_id: applyId,
+      ...(logError ? { warning: `Günlüğe yazılamadı: ${logError}` } : {}),
+      objects: rows.map((r) => {
+        const x = results.find((y) => y.seq === r.seq);
+        return { type: r.type, name: r.name, action: r.action, ok: !!x?.ok, message: x?.message || "" };
+      }),
+    };
+  }
   async function rollbackApply(input: any, signal: AbortSignal) {
+    // an apply logged in the brain (v2) is taken back from that log; an older one by SAP's YMONX_APPLY as before
+    if (env.MONX_APPLY_V2 === "1" && /^[0-9a-f]{32}$/.test(String(input?.apply_id || ""))) {
+      const logged = await minra.applyLogGet(String(input.apply_id), signal).catch((e: any) => (e?.status === 404 ? null : Promise.reject(e)));
+      if (logged) return rollbackApplyV2(String(input.apply_id), signal);
+    }
     if (env.MONX_APPLY_ADT === "0") return minra.rollbackApply(input, signal);
     const prepared: any = await minra.rollbackApply({ ...input, mode: "prepare" }, signal);
     const rows: any[] = Array.isArray(prepared?.objects) ? prepared.objects : [];

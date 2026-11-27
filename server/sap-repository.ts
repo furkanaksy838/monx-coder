@@ -140,6 +140,13 @@ export function functionKeepingInterface(current: string, incoming: string): str
   while (body < mine.length && /^\*"/.test(mine[body])) body++;
   return [...sap.slice(0, theirs.end + 1), ...mine.slice(body)].join("\n");
 }
+/** An object's content exactly as SAP keeps it, where it is read and written (the take-back of an ADT apply). */
+export interface RawContent {
+  uri: string;
+  path: string;
+  contentType: string;
+  body: string;
+}
 /** A take-back through ADT: what an apply created is deleted, what it changed gets its source / definition back. */
 export interface AdtTakeBackObject {
   seq: number;
@@ -2021,6 +2028,145 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     if (response.status !== 200) throw new Error(`SAP request bilgisi okunamadı (HTTP ${response.status}).`);
     return parseTransportCheck(response.text);
   }
+  /**
+   * Uygula through ADT (27 Nov 2026, "hazırlığı ADT'ye taşı"): the request facts of any object of a working copy, as
+   * Eclipse asks them before a save: a new object by type, name and package, an existing one by its address.
+   */
+  async function objectTransport(o: { type: string; name: string; package: string; kind: string; uri: string },
+    signal: AbortSignal): Promise<TransportInfo> {
+    const r3tr = ({ INCL: "PROG", STRU: "TABL", FUNC: "FUGR" } as Record<string, string>)[o.type] || o.type;
+    const name = o.type === "FUNC" ? decodeURIComponent(o.uri.split("/functions/groups/")[1]?.split("/")[0] || "").toUpperCase()
+      : o.name.toUpperCase();
+    const fields = o.kind === "N"
+      ? `<PGMID>R3TR</PGMID><OBJECT>${xmlText(r3tr)}</OBJECT><OBJECTNAME>${xmlText(name)}</OBJECTNAME><DEVCLASS>${xmlText(o.package.toUpperCase())}</DEVCLASS>`
+      : "<PGMID/><OBJECT/><OBJECTNAME/><DEVCLASS/>";
+    const body =
+      '<?xml version="1.0" encoding="UTF-8"?><asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values><DATA>' +
+      `${fields}<SUPER_PACKAGE/><OPERATION>I</OPERATION><URI>${xmlText(o.uri)}</URI></DATA></asx:values></asx:abap>`;
+    const response = await adtPost("/sap/bc/adt/cts/transportchecks", {},
+      { Accept: TRANSPORT_CHECK, "Content-Type": TRANSPORT_CHECK }, body, signal);
+    if (response.status !== 200) throw new Error(adtMessage(response.text) || `${o.name}: SAP request bilgisi okunamadı (HTTP ${response.status}).`);
+    return parseTransportCheck(response.text);
+  }
+  /** A new Workbench request for a package (ADT's "Create a new request"), referring to the object it is for. */
+  async function newRequest(input: { package: string; text: string; ref: string }, signal: AbortSignal): Promise<string> {
+    const text = input.text.trim();
+    if (!text || text.length > 60) throw new Error("Request açıklaması 1-60 karakter olmalı.");
+    const body =
+      '<?xml version="1.0" encoding="ASCII"?><asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values><DATA>' +
+      `<OPERATION>I</OPERATION><DEVCLASS>${xmlText(input.package.toUpperCase())}</DEVCLASS><REQUEST_TEXT>${xmlText(text)}</REQUEST_TEXT>` +
+      `<REF>${xmlText(input.ref)}</REF></DATA></asx:values></asx:abap>`;
+    const response = await adtPost("/sap/bc/adt/cts/transports", {},
+      { Accept: "text/plain", "Content-Type": "application/vnd.sap.as+xml; charset=UTF-8; dataname=com.sap.adt.CreateCorrectionRequest" },
+      body, signal);
+    const request = response.text.match(/([A-Z0-9]{3}K\d{6})/)?.[1];
+    if (response.status >= 300 || !request) throw new Error(adtMessage(response.text) || `SAP yeni request oluşturmadı (HTTP ${response.status}).`);
+    return request;
+  }
+  /**
+   * Where an object of a working copy lives in ADT and, for an existing one, its content now exactly as SAP keeps it
+   * (source, DDL or XML document): the take-back writes this back as it is.
+   */
+  async function objectState(o: AdtApplyObject, signal: AbortSignal): Promise<{ uri: string; old?: RawContent }> {
+    const { call, close } = adtSession(signal);
+    try {
+      let uri: string;
+      if (o.type === "FUNC") {
+        if (o.kind === "N") uri = adtTarget(o).uri;
+        else {
+          const hit = await call("GET", "/sap/bc/adt/repository/informationsystem/search",
+            { operation: "quickSearch", query: o.name.toUpperCase(), maxResults: "20", objectType: "FUGR/FF" }, { Accept: "application/xml" });
+          const fm = [...hit.text.matchAll(/<adtcore:objectReference\b[^>]*>/g)].map((m) => m[0])
+            .find((r) => r.match(/adtcore:name="([^"]*)"/)?.[1]?.toUpperCase() === o.name.toUpperCase());
+          uri = fm?.match(/adtcore:uri="([^"]*)"/)?.[1] || "";
+          if (!/^\/sap\/bc\/adt\/functions\/groups\/[^/]+\/fmodules\/[^/]+$/.test(uri)) throw new Error(`${o.name} fonksiyon modülü SAP'de bulunamadı.`);
+        }
+      } else if (o.type in DDIC_ADT) uri = `${DDIC_ADT[o.type as DdicType].collection}/${encodeURIComponent(o.name.toLowerCase())}`;
+      else uri = adtTarget(o).uri;
+      if (o.kind === "N") return { uri };
+      const xml = o.type === "DOMA" || o.type === "DTEL" || o.type === "TTYP";
+      const path = xml ? uri : `${uri}/source/main`;
+      const contentType = xml ? DDIC_ADT[o.type as DdicType].contentType : "text/plain; charset=utf-8";
+      const current = await call("GET", path, {}, { Accept: xml ? contentType : "text/plain" });
+      if (current.status !== 200) throw new Error(adtMessage(current.text) || `${o.name} okunamadı (HTTP ${current.status}).`);
+      return { uri, old: { uri, path, contentType, body: current.text } };
+    } finally {
+      close();
+    }
+  }
+  /**
+   * The take-back of an ADT apply (and the undo of one that did not activate): what it created is deleted, what it
+   * changed gets the exact content it had; the restored objects are activated together.
+   */
+  async function restoreObjects(input: { objects: { seq: number; name: string; action: string; uri: string; request: string;
+    old?: RawContent }[] }, signal: AbortSignal) {
+    const { call, close } = adtSession(signal);
+    const results: { seq: number; ok: boolean; message: string }[] = [];
+    const restored: { uri: string; name: string; seq: number }[] = [];
+    const lockOf = async (uri: string, name: string) => {
+      const lock = await call("POST", uri, { _action: "LOCK", accessMode: "MODIFY" }, {
+        Accept: "application/*,application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result",
+      });
+      const handle = lock.text.match(/<LOCK_HANDLE>([^<]+)<\/LOCK_HANDLE>/)?.[1];
+      if (lock.status >= 300 || !handle) throw new Error(adtMessage(lock.text) || `${name} kilitlenemedi (HTTP ${lock.status}).`);
+      return handle;
+    };
+    try {
+      await call("GET", "/sap/bc/adt/discovery", {}, { Accept: "application/atomsvc+xml" });
+      for (const o of input.objects) {
+        const corr: Record<string, string> = o.request ? { corrNr: o.request } : {};
+        try {
+          if (!/^\/sap\/bc\/adt\//.test(o.uri)) throw new Error(`${o.name}: geçersiz adres.`);
+          if (o.action !== "CHANGED") {
+            const handle = await lockOf(o.uri, o.name);
+            const deleted = await call("DELETE", o.uri, { lockHandle: handle, ...corr }, {});
+            if (deleted.status >= 300) {
+              await call("POST", o.uri, { _action: "UNLOCK", lockHandle: handle }, {}).catch(() => undefined);
+              throw new Error(adtMessage(deleted.text) || `${o.name} silinemedi (HTTP ${deleted.status}).`);
+            }
+            // a new function module that opened its group: the group goes too
+            if (o.action === "CREATED_FG" && o.uri.includes("/fmodules/")) {
+              const group = o.uri.split("/fmodules/")[0];
+              const groupHandle = await lockOf(group, o.name);
+              const gone = await call("DELETE", group, { lockHandle: groupHandle, ...corr }, {});
+              if (gone.status >= 300) {
+                await call("POST", group, { _action: "UNLOCK", lockHandle: groupHandle }, {}).catch(() => undefined);
+                throw new Error(adtMessage(gone.text) || `${o.name}: fonksiyon grubu silinemedi (HTTP ${gone.status}).`);
+              }
+            }
+          } else {
+            if (!o.old || !o.old.path.startsWith(o.uri)) throw new Error(`${o.name}: eski hali kayıtlı değil.`);
+            const handle = await lockOf(o.uri, o.name);
+            try {
+              const put = await call("PUT", o.old.path, { lockHandle: handle, ...corr }, { "Content-Type": o.old.contentType }, o.old.body);
+              if (put.status >= 300) throw new Error(adtMessage(put.text) || `${o.name} eski haline yazılamadı (HTTP ${put.status}).`);
+            } finally {
+              await call("POST", o.uri, { _action: "UNLOCK", lockHandle: handle }, {}).catch(() => undefined);
+            }
+            restored.push({ uri: o.uri, name: o.name, seq: o.seq });
+          }
+          results.push({ seq: o.seq, ok: true, message: "" });
+        } catch (e) {
+          results.push({ seq: o.seq, ok: false, message: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      if (restored.length) {
+        const activation = await call("POST", "/sap/bc/adt/activation", { method: "activate", preauditRequested: "true" },
+          { Accept: "application/xml", "Content-Type": "application/xml" },
+          '<?xml version="1.0" encoding="UTF-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
+            restored.map((w) => `<adtcore:objectReference adtcore:uri="${w.uri}" adtcore:name="${xmlAttr(w.name.toUpperCase())}"/>`).join("") +
+            "</adtcore:objectReferences>");
+        for (const m of activationMessages(activation.text)) {
+          const owner = restored.find((w) => m.uri.startsWith(`${w.uri}/`) || m.uri === w.uri) || restored[0];
+          const r = results.find((x) => x.seq === owner.seq)!;
+          r.message = [r.message, `Eski hali yazıldı, aktive edilmedi: ${m.text}`].filter(Boolean).join(" · ");
+        }
+      }
+      return results;
+    } finally {
+      close();
+    }
+  }
   /** A new Workbench request for the object's package (ADT's "Create a new request"); returns its number. */
   async function createTransport(input: { uri?: unknown; text?: unknown; package?: unknown }, signal: AbortSignal) {
     const source = programSource(input.uri);
@@ -2047,6 +2193,10 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     transportInfo,
     navigationTarget,
     createTransport,
+    objectTransport,
+    newRequest,
+    objectState,
+    restoreObjects,
     writeSource,
     applyObjects,
     takeBack,
