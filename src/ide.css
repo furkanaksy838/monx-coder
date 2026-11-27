@@ -1910,26 +1910,43 @@ body.monx-resizing-rows {
 .data-preview-empty {
   padding: 16px;
 }
-/* Dark themes (27 Nov 2026, "the lines tire the eyes"): the panel dividers that cut the whole screen (status bar, tab
-   strip, editor header, activity bar, side panel, chat pane and its header, bottom panel) are almost invisible, as in
-   VS Code; surfaces and spacing separate the areas. Field edges keep their 3:1 contrast. The code's indent guides are
-   quieter too. */
-:root[data-monx-tone="dark"] :is(.status-bar, .editor-tabs, .object-bar, .activity-bar, .side-panel, .ai-pane,
-  .bottom-panel, .bottom-title, .chat-header, .chat-context, .sap-drafts, .panel-tabs, .side-content > *) {
-  border-color: rgba(255, 255, 255, 0.06) !important;
+/* Every theme except high contrast (27 Nov 2026, "the lines tire the eyes; remove them in all themes"): the
+   dividers that cut the whole screen (status bar, tab strip, editor header, activity bar, side panel, chat pane and
+   its header, bottom panel and its title) are gone, as in VS Code; surfaces and spacing separate the areas. Field
+   edges keep their 3:1 contrast. The editor's ruler edge and the tab strip's scroll arrows are gone too, and the
+   code's indent guides are quieter. */
+:root:not([data-monx-theme="hc"]) :is(.status-bar, .editor-tabs, .object-bar, .activity-bar, .side-panel, .ai-pane,
+  .bottom-panel, .bottom-title, .chat-header, .chat-context, .sap-drafts, .panel-tabs, .side-content > *,
+  .editor-tab, .monx-native-chat, .monx-chat-panel) {
+  border-color: transparent !important;
+}
+:root:not([data-monx-theme="hc"]) :is(.ai-pane-resizer, .side-resizer, .bottom-resizer):not(:hover):not(:focus-visible) {
+  background: transparent !important;
+  box-shadow: none !important;
 }
 :root[data-monx-tone="dark"] .theia-ChatInput-Editor-Box {
   border-color: rgba(255, 255, 255, 0.12) !important;
 }
-:root[data-monx-tone="dark"] .monaco-editor .core-guide {
+:root:not([data-monx-theme="hc"]) .monaco-editor .core-guide {
   opacity: 0.4;
 }
-:root[data-monx-tone="dark"] .monaco-editor .current-line {
+:root:not([data-monx-theme="hc"]) .monaco-editor .current-line {
   border-color: transparent !important;
 }
-:root[data-monx-tone="dark"] .monaco-editor .decorationsOverviewRuler {
+:root:not([data-monx-theme="hc"]) .monaco-editor .decorationsOverviewRuler {
   /* no lanes are used (overviewRulerLanes: 0); only its edge was left, a full-height line next to the scrollbar */
   visibility: hidden;
+}
+/* the tab strip scrolls sideways only: no vertical arrows at its right end */
+.editor-tabs {
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.editor-tabs::-webkit-scrollbar {
+  height: 4px;
+}
+.editor-tabs::-webkit-scrollbar-button {
+  display: none;
 }
 
 /* The save state and the request chip on a narrow bar (27 Nov 2026 UI review, 1600 px with the chat open): a cut

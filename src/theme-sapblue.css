@@ -76,12 +76,11 @@
   gap: 0;
   padding: 0;
   background: #dfe9ff;
-  border-bottom: 1px solid #c4d6f7;
 }
 :root[data-monx-theme="sapblue"] .editor-tab {
   margin: 0;
   border-radius: 0;
-  border-right: 1px solid #c4d6f7;
+  border-right: 1px solid rgba(26, 63, 174, 0.12);
   color: #3d5a80;
   box-shadow: none;
 }
@@ -117,16 +116,13 @@
 /* the editor header and the status bar get a clear light blue too, so the blue frame reads as one theme */
 :root[data-monx-theme="sapblue"] .object-bar {
   background: #f3f7ff;
-  border-bottom: 1px solid #c4d6f7;
 }
 :root[data-monx-theme="sapblue"] .status-bar {
   background: #dfe9ff;
-  border-top: 1px solid #c4d6f7;
   color: #1d2d3e;
 }
 :root[data-monx-theme="sapblue"] .bottom-panel {
   background: #f3f7ff;
-  border-top-color: #c4d6f7;
 }
 :root[data-monx-theme="sapblue"] .side-panel .sap-repository-search {
   background: transparent;
