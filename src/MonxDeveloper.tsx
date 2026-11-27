@@ -929,13 +929,31 @@ export function MonxDeveloper({
   const [ddicJson, setDdicJson] = useState(false);
   const pendingProposal = useRef<CodeProposal | null>(null);
   /** One entry per SAP object name: the most recently stored working copy. */
-  const recentSap = [
-    ...new Map(
-      catalog
-        .filter((row) => row.mode === "sap" && row.name !== workspace.name && !/\s/.test(row.name))
-        .map((row) => [row.name, row] as const),
-    ).values(),
-  ];
+  // 27 Nov 2026: the open object stays in the list (marked) and every name keeps its place; a newly opened name goes
+  // to the top. Before, the open one vanished and came back elsewhere, as the catalog is sorted by the last save.
+  const RECENT_ORDER_KEY = scopedKey("monx.recentSapOrder");
+  const recentOrder = useRef<string[] | null>(null);
+  if (!recentOrder.current) {
+    try {
+      const kept = JSON.parse(localStorage.getItem(RECENT_ORDER_KEY) || "[]");
+      recentOrder.current = Array.isArray(kept) ? kept.filter((n) => typeof n === "string") : [];
+    } catch {
+      recentOrder.current = [];
+    }
+  }
+  const latestSap = new Map(
+    catalog
+      .filter((row) => row.mode === "sap" && !/\s/.test(row.name))
+      .map((row) => [row.name, row] as const),
+  );
+  const freshNames = [...latestSap.keys()].filter((n) => !recentOrder.current!.includes(n));
+  if (freshNames.length) {
+    recentOrder.current = [...freshNames, ...recentOrder.current].slice(0, 200);
+    try {
+      localStorage.setItem(RECENT_ORDER_KEY, JSON.stringify(recentOrder.current));
+    } catch {}
+  }
+  const recentSap = recentOrder.current.filter((n) => latestSap.has(n)).map((n) => latestSap.get(n)!);
   const saveRef = useRef(save);
   saveRef.current = save;
   const connections = useConnections(services.checkConnections);
@@ -2694,10 +2712,11 @@ export function MonxDeveloper({
                     const description = String(meta.description || "");
                     return (
                       <button
-                        key={row.id}
-                        className="file-item sap-recent"
+                        key={row.name}
+                        className={`file-item sap-recent ${row.name === workspace.name ? "selected" : ""}`}
+                        aria-current={row.name === workspace.name ? "true" : undefined}
                         title={[row.name, type && sapKind(type), description].filter(Boolean).join(" · ")}
-                        onClick={() => replaceWorkspace(row)}
+                        onClick={() => row.name !== workspace.name && replaceWorkspace(row)}
                       >
                         <Icon name={sapTypeIcon(type)} />
                         <span className="sap-recent-name">{row.name}</span>
