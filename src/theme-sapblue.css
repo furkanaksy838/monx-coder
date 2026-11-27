@@ -32,7 +32,7 @@
   background: transparent;
 }
 :root[data-monx-theme="sapblue"] :is(.side-panel, .ai-pane, .chat-header) {
-  border-color: #dfe8ff;
+  border-color: #c4d6f7;
 }
 
 /* The filled blue (27 Nov 2026, the user's sample: bright royal blue in the middle, deep blue at the edges) */
@@ -41,7 +41,7 @@
   --mx-sapblue-fill-v: linear-gradient(180deg, #2f6bff 0%, #2456e0 45%, #1a3fae 100%);
   --mx-sapblue-fill-h: linear-gradient(90deg, #1a3fae 0%, #2f6bff 55%, #2456e0 100%);
   /* SAP Fiori launchpad's soft background: a light blue wash that fades to white */
-  --mx-sapblue-wash: linear-gradient(180deg, #e9f0ff 0%, #f4f7ff 45%, #fbfcff 100%);
+  --mx-sapblue-wash: linear-gradient(180deg, #c9dbff 0%, #d7e5ff 50%, #e3edff 100%);
 }
 :root[data-monx-theme="sapblue"] .activity-bar {
   background: var(--mx-sapblue-fill-v);
@@ -68,25 +68,25 @@
 }
 :root[data-monx-theme="sapblue"] .monx-chat-panel .theia-ChatInput-Editor-Box {
   background: #ffffff;
-  border-color: #c9dcf7;
+  border-color: #a9c3ef;
 }
 /* Tabs as VexHub draws them (the user's sample): flat, thin separators, the open tab white with the blue line
    underneath; no rounded pills here */
 :root[data-monx-theme="sapblue"] .editor-tabs {
   gap: 0;
   padding: 0;
-  background: #f4f7ff;
-  border-bottom: 1px solid #dfe8ff;
+  background: #dfe9ff;
+  border-bottom: 1px solid #c4d6f7;
 }
 :root[data-monx-theme="sapblue"] .editor-tab {
   margin: 0;
   border-radius: 0;
-  border-right: 1px solid #dfe8ff;
-  color: #556b82;
+  border-right: 1px solid #c4d6f7;
+  color: #3d5a80;
   box-shadow: none;
 }
 :root[data-monx-theme="sapblue"] .editor-tab:hover:not(.selected) {
-  background: #eaf0ff;
+  background: #ecf2ff;
   color: #1d2d3e;
 }
 :root[data-monx-theme="sapblue"] .editor-tab.selected {
@@ -111,6 +111,23 @@
 /* Theia paints the "SİZ" / "MONX" header rows white (they stay on top while scrolling): the chat's own blue */
 :root[data-monx-theme="sapblue"] .monx-chat-panel .theia-ChatNodeHeader {
   /* sticky while scrolling: a frosted strip of the wash, so text never shows through */
-  background: rgba(244, 247, 255, 0.9);
+  background: rgba(220, 232, 255, 0.92);
   backdrop-filter: blur(6px);
+}
+/* the editor header and the status bar get a clear light blue too, so the blue frame reads as one theme */
+:root[data-monx-theme="sapblue"] .object-bar {
+  background: #f3f7ff;
+  border-bottom: 1px solid #c4d6f7;
+}
+:root[data-monx-theme="sapblue"] .status-bar {
+  background: #dfe9ff;
+  border-top: 1px solid #c4d6f7;
+  color: #1d2d3e;
+}
+:root[data-monx-theme="sapblue"] .bottom-panel {
+  background: #f3f7ff;
+  border-top-color: #c4d6f7;
+}
+:root[data-monx-theme="sapblue"] .side-panel .sap-repository-search {
+  background: transparent;
 }

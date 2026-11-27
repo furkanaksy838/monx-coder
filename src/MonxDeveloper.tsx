@@ -2729,7 +2729,11 @@ export function MonxDeveloper({
                         className={`file-item sap-recent ${row.name === workspace.name ? "selected" : ""}`}
                         aria-current={row.name === workspace.name ? "true" : undefined}
                         title={[row.name, type && sapKind(type), description].filter(Boolean).join(" · ")}
-                        onClick={() => row.name !== workspace.name && replaceWorkspace(row)}
+                        onClick={() =>
+                          row.name !== workspace.name &&
+                          // the source, never the object's info file (sap-object.json opened as JSON, 27 Nov 2026)
+                          replaceWorkspace(row, row.files.find((f) => f.path !== "sap-object.json")?.path)
+                        }
                       >
                         <Icon name={sapTypeIcon(type)} />
                         <span className="sap-recent-name">{row.name}</span>
