@@ -104,7 +104,8 @@ function OpenPlan({ plan, services, initialPackage, onApprove, onReject, onRevis
       <div className="mxc-table" role="table" aria-label="Nesneler">
         {p.rows.map((r) => {
           const st = p.status(r);
-          const missing = r.existing ? [] : p.extraFields(r.type).filter((f) => f.required && !p.extraOf(r, f.name).trim());
+          // a new object's required fields stay in its row while typed (27 Nov 2026: the box vanished at the first letter)
+          const missing = r.existing ? [] : p.extraFields(r.type).filter((f) => f.required);
           return (
             <div key={r.key} className={`mxc-row ${st.state}`} role="row">
               <div className="mxc-tr">
@@ -165,7 +166,7 @@ function OpenPlan({ plan, services, initialPackage, onApprove, onReject, onRevis
         Bu görev için hatırla
       </label>
 
-      {(plan.steps.length > 0 || p.rows.some((r) => !r.existing && p.extraFields(r.type).length)) && (
+      {(plan.steps.length > 0 || p.rows.some((r) => !r.existing && p.extraFields(r.type).some((f) => !f.required))) && (
         <>
           <button className="mxc-link" aria-expanded={details} onClick={() => setDetails(!details)}>
             <span className={`codicon codicon-chevron-${details ? "down" : "right"}`} />
@@ -174,10 +175,10 @@ function OpenPlan({ plan, services, initialPackage, onApprove, onReject, onRevis
           {details && (
             <div className="mxc-details">
               {plan.steps.length > 0 && <ol>{plan.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
-              {p.rows.filter((r) => !r.existing && p.extraFields(r.type).length).map((r) => (
+              {p.rows.filter((r) => !r.existing && p.extraFields(r.type).some((f) => !f.required)).map((r) => (
                 <div key={r.key} className="mxc-extra-group">
                   <code>{r.name || r.key}</code>
-                  {p.extraFields(r.type).map((f) => (
+                  {p.extraFields(r.type).filter((f) => !f.required).map((f) => (
                     <Extra key={f.name} label={f.label} options={f.options} value={p.extraOf(r, f.name)}
                       onChange={(v) => p.update(r.key, { extra: { ...r.extra, [f.name]: v } })} />
                   ))}
