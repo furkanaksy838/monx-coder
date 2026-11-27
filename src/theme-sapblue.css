@@ -32,3 +32,54 @@
 :root[data-monx-theme="sapblue"] :is(.side-panel, .ai-pane, .chat-header) {
   border-color: #dceaff;
 }
+
+/* The filled blue (27 Nov 2026, the user's sample: bright royal blue in the middle, deep blue at the edges) */
+:root[data-monx-theme="sapblue"] {
+  --mx-sapblue-fill: radial-gradient(120% 90% at 30% 30%, #2f6bff 0%, #2456e0 45%, #1a3fae 100%);
+  --mx-sapblue-fill-v: linear-gradient(180deg, #2f6bff 0%, #2456e0 45%, #1a3fae 100%);
+}
+:root[data-monx-theme="sapblue"] .activity-bar {
+  background: var(--mx-sapblue-fill-v);
+  border-right-color: transparent;
+}
+:root[data-monx-theme="sapblue"] .monx-chat-panel .theia-RequestNode {
+  background: var(--mx-sapblue-fill);
+  color: #ffffff;
+}
+:root[data-monx-theme="sapblue"] :is(.chat-new, .mxc-btn.approve) {
+  background: var(--mx-sapblue-fill);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* The whole chat column and the tab strip take the theme (the chat rows were white bands, the tab strip plain) */
+:root[data-monx-theme="sapblue"] .monx-chat-panel :is(.theia-ChatNode, .theia-TreeNode, .theia-TreeContainer,
+  .theia-Tree, .theia-TreeNodeContent, .ReactVirtualized__Grid, .ReactVirtualized__List, .chat-tree-view-widget,
+  .theia-ChatTree, .lm-Widget, .theia-ChatInput, .chat-input-widget, .chat-context) {
+  background: transparent;
+}
+:root[data-monx-theme="sapblue"] .monx-chat-panel .theia-ChatNode {
+  border: 0;
+}
+:root[data-monx-theme="sapblue"] .monx-chat-panel .theia-ChatInput-Editor-Box {
+  background: #ffffff;
+  border-color: #c9dcf7;
+}
+:root[data-monx-theme="sapblue"] .editor-tabs {
+  background: #f5f9ff;
+  border-bottom-color: #dceaff;
+}
+:root[data-monx-theme="sapblue"] .editor-tab:hover:not(.selected) {
+  background: #e8f1ff;
+}
+:root[data-monx-theme="sapblue"] .editor-tab.selected {
+  background: #ffffff;
+  box-shadow: inset 0 3px 0 #2456e0;
+}
+:root[data-monx-theme="sapblue"] .object-bar {
+  background: #ffffff;
+}
+/* Theia paints the "SİZ" / "MONX" header rows white (they stay on top while scrolling): the chat's own blue */
+:root[data-monx-theme="sapblue"] .monx-chat-panel .theia-ChatNodeHeader {
+  background: #f5f9ff;
+}
