@@ -296,9 +296,10 @@ function OpenWorkcopy({ copy, live, services, state, applyResult, initialRequest
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
   const errorsOf = (n: string): Issue[] => {
-    const out = result?.objects?.find((x) => x.name === n);
-    const pre = result?.precheck?.find((x) => x.name === n);
+    const out = result?.objects?.find((x) => same(x.name, n));
+    const pre = result?.precheck?.find((x) => same(x.name, n));
     const fromApply = (out?.errors?.length ? out.errors : pre?.errors) || [];
     return fromApply.length ? fromApply : check.errors[n] || [];
   };
@@ -360,7 +361,18 @@ function OpenWorkcopy({ copy, live, services, state, applyResult, initialRequest
         </div>
       )}
       {result && !result.applied && (
-        <div className="mxc-msg Negative">Ön kontrolde hata var; SAP&apos;ye hiçbir şey yazılmadı.</div>
+        <div className="mxc-msg Negative">
+          Ön kontrolde hata var; SAP&apos;ye hiçbir şey yazılmadı.
+          {/* 27 Nov 2026: SAP's reasons that belong to no row of the card (another object, no message) were not shown */}
+          {[...(result.precheck || []), ...(result.objects || [])]
+            .filter((x) => !x.ok && !copy.objects.some((o) => same(o.name, x.name) && errorsOf(o.name).length))
+            .map((x, i) => (
+              <div key={i} className="mxc-muted">
+                {x.type} {x.name}: {x.errors.length ? x.errors.map((e) => e.message).join(" · ")
+                  : `SAP nedeni bildirmedi${result.correlationId ? ` (Kimlik: ${result.correlationId})` : ""}.`}
+              </div>
+            ))}
+        </div>
       )}
       {a.error && <div className="mxc-msg Negative">{a.error}</div>}
       {showCode && <CodeBlock items={current.objects.map((o) => ({ name: o.name, source: o.source }))} />}
