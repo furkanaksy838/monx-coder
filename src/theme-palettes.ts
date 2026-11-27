@@ -146,6 +146,24 @@ export const PALETTES: Record<string, Palette> = {
       "purple": "#8839ef"
     }
   },
+  "sapblue": {
+    "label": "SAP Mavisi",
+    "note": "Açık zemin, SAP Horizon mavisi vurgular",
+    "type": "light",
+    "bg": "#ffffff",
+    "bg2": "#f5f9ff",
+    "sel": "#dceaff",
+    "fg": "#1d2d3e",
+    "accents": {
+      "blue": "#0070f2",
+      "cyan": "#0064d9",
+      "green": "#256f3a",
+      "yellow": "#a65300",
+      "orange": "#e76500",
+      "red": "#aa0808",
+      "purple": "#6c32a9"
+    }
+  },
   "solarized-dark": {
     "label": "Solarized Koyu",
     "note": "Düşük kontrastlı lacivert",

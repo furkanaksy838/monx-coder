@@ -136,6 +136,12 @@ PALETTES = {
               "bg": "#eff1f5", "bg2": "#e6e9ef", "sel": "#ccd0da", "fg": "#4c4f69",
               "accents": {"blue": "#1e66f5", "cyan": "#179299", "green": "#40a02b", "yellow": "#df8e1d",
                           "orange": "#fe640b", "red": "#d20f39", "purple": "#8839ef"}},
+    # 27 Nov 2026: VexHub's light layout in SAP Horizon blue (#0070f2, not navy); theme-sapblue.css adds the
+    # blue activity bar and the faint blue side and chat columns
+    "sapblue": {"label": "SAP Mavisi", "note": "Açık zemin, SAP Horizon mavisi vurgular", "type": "light",
+                "bg": "#ffffff", "bg2": "#f5f9ff", "sel": "#dceaff", "fg": "#1d2d3e",
+                "accents": {"blue": "#0070f2", "cyan": "#0064d9", "green": "#256f3a", "yellow": "#a65300",
+                            "orange": "#e76500", "red": "#aa0808", "purple": "#6c32a9"}},
     "solarized-dark": {"label": "Solarized Koyu", "note": "Düşük kontrastlı lacivert", "type": "dark",
                        "bg": "#002b36", "bg2": "#073642", "sel": "#0a4a5a", "fg": "#93a1a1",
                        "accents": {"blue": "#268bd2", "cyan": "#2aa198", "green": "#859900", "yellow": "#b58900",

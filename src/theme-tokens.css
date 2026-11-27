@@ -4,10 +4,12 @@
  * (bg = surface, fg = text, bd = border/shadow). Selected on <html data-monx-theme>.
  */
 :root {
+  --mx-bd-0032a5: #0032a5;
   --mx-bd-0070f2: #0070f2;
   --mx-bd-0a6ed1: #0a6ed1;
   --mx-bd-1d2d3e10: #1d2d3e10;
   --mx-bd-1d2d3e30: #1d2d3e30;
+  --mx-bd-556b82: #556b82;
   --mx-bd-5d83ad: #5d83ad;
   --mx-bd-6f92b7: #6f92b7;
   --mx-bd-7b91a8: #7b91a8;
@@ -35,6 +37,8 @@
   --mx-bg-1d2d3e55: #1d2d3e55;
   --mx-bg-256f3a: #256f3a;
   --mx-bg-556b82: #556b82;
+  --mx-bg-5a4a12: #5a4a12;
+  --mx-bg-8396a8: #8396a8;
   --mx-bg-9ba8b4: #9ba8b4;
   --mx-bg-9cb1c7: #9cb1c7;
   --mx-bg-a9c6e3: #a9c6e3;
@@ -43,6 +47,7 @@
   --mx-bg-c9dcef: #c9dcef;
   --mx-bg-cfe0f1: #cfe0f1;
   --mx-bg-d1efff: #d1efff;
+  --mx-bg-d32030: #d32030;
   --mx-bg-d4e2f0: #d4e2f0;
   --mx-bg-d6e4f1: #d6e4f1;
   --mx-bg-d9d9d9: #d9d9d9;
@@ -61,6 +66,7 @@
   --mx-bg-eef4fa: #eef4fa;
   --mx-bg-eef4fb: #eef4fb;
   --mx-bg-eff1f2: #eff1f2;
+  --mx-bg-f0f0f0: #f0f0f0;
   --mx-bg-f3f7fb: #f3f7fb;
   --mx-bg-f3f8fc: #f3f8fc;
   --mx-bg-f4f8fb: #f4f8fb;
@@ -75,7 +81,6 @@
   --mx-bg-ffffff: #ffffff;
   --mx-fg-000000: #000000;
   --mx-fg-0064d9: #0064d9;
-  --mx-fg-0070f2: #0070f2;
   --mx-fg-0a6ed1: #0a6ed1;
   --mx-fg-0b3f8a: #0b3f8a;
   --mx-fg-1d2d3e: #1d2d3e;
@@ -89,11 +94,8 @@
   --mx-fg-4ec3ff: #4ec3ff;
   --mx-fg-556b82: #556b82;
   --mx-fg-5a7795: #5a7795;
-  --mx-fg-5b7997: #5b7997;
-  --mx-fg-6b7f93: #6b7f93;
   --mx-fg-6c4a00: #6c4a00;
   --mx-fg-7b91a8: #7b91a8;
-  --mx-fg-8396a8: #8396a8;
   --mx-fg-8a99a8: #8a99a8;
   --mx-fg-8d4f00: #8d4f00;
   --mx-fg-8d5200: #8d5200;
@@ -106,10 +108,12 @@
   --mx-fg-ffffff: #ffffff;
 }
 :root[data-monx-theme="dark"] {
+  --mx-bd-0032a5: #3d69ce;
   --mx-bd-0070f2: #2f6fba;
   --mx-bd-0a6ed1: #377abc;
   --mx-bd-1d2d3e10: #8096ad10;
   --mx-bd-1d2d3e30: #8096ad30;
+  --mx-bd-556b82: #6b7a8a;
   --mx-bd-5d83ad: #596e85;
   --mx-bd-6f92b7: #54687e;
   --mx-bd-7b91a8: #5c6976;
@@ -137,6 +141,8 @@
   --mx-bg-1d2d3e55: #a0b6cd55;
   --mx-bg-256f3a: #79c990;
   --mx-bg-556b82: #73889d;
+  --mx-bg-5a4a12: #ddc984;
+  --mx-bg-8396a8: #596978;
   --mx-bg-9ba8b4: #505c66;
   --mx-bg-9cb1c7: #405367;
   --mx-bg-a9c6e3: #274462;
@@ -145,6 +151,7 @@
   --mx-bg-c9dcef: #243443;
   --mx-bg-cfe0f1: #22313f;
   --mx-bg-d1efff: #133242;
+  --mx-bg-d32030: #cc2f3d;
   --mx-bg-d4e2f0: #232f3c;
   --mx-bg-d6e4f1: #222f3b;
   --mx-bg-d9d9d9: #363636;
@@ -163,6 +170,7 @@
   --mx-bg-eef4fa: #18222c;
   --mx-bg-eef4fb: #16212d;
   --mx-bg-eff1f2: #222526;
+  --mx-bg-f0f0f0: #252525;
   --mx-bg-f3f7fb: #172028;
   --mx-bg-f3f8fc: #152029;
   --mx-bg-f4f8fb: #172027;
@@ -177,7 +185,6 @@
   --mx-bg-ffffff: #1a1a1a;
   --mx-fg-000000: #ebebeb;
   --mx-fg-0064d9: #5fa9ff;
-  --mx-fg-0070f2: #5ca7ff;
   --mx-fg-0a6ed1: #65aff8;
   --mx-fg-0b3f8a: #8db8f6;
   --mx-fg-1d2d3e: #c1d1e2;
@@ -191,11 +198,8 @@
   --mx-fg-4ec3ff: #5cc8ff;
   --mx-fg-556b82: #9fafc0;
   --mx-fg-5a7795: #94a9be;
-  --mx-fg-5b7997: #92a8be;
-  --mx-fg-6b7f93: #97a5b3;
   --mx-fg-6c4a00: #ffdf9b;
   --mx-fg-7b91a8: #798fa7;
-  --mx-fg-8396a8: #7a8fa2;
   --mx-fg-8a99a8: #7b8c9d;
   --mx-fg-8d4f00: #ffcb89;
   --mx-fg-8d5200: #ffcd89;
@@ -208,10 +212,12 @@
   --mx-fg-ffffff: #f5f5f5;
 }
 :root[data-monx-theme="hc"] {
+  --mx-bd-0032a5: #4d83ff;
   --mx-bd-0070f2: #4d9fff;
   --mx-bd-0a6ed1: #4da6ff;
   --mx-bd-1d2d3e10: #ffffff10;
   --mx-bd-1d2d3e30: #ffffff30;
+  --mx-bd-556b82: #ffffff;
   --mx-bd-5d83ad: #ffffff;
   --mx-bd-6f92b7: #ffffff;
   --mx-bd-7b91a8: #ffffff;
@@ -239,6 +245,8 @@
   --mx-bg-1d2d3e55: #00000055;
   --mx-bg-256f3a: #007020;
   --mx-bg-556b82: #000000;
+  --mx-bg-5a4a12: #705700;
+  --mx-bg-8396a8: #000000;
   --mx-bg-9ba8b4: #000000;
   --mx-bg-9cb1c7: #000000;
   --mx-bg-a9c6e3: #003870;
@@ -247,6 +255,7 @@
   --mx-bg-c9dcef: #000000;
   --mx-bg-cfe0f1: #000000;
   --mx-bg-d1efff: #000000;
+  --mx-bg-d32030: #70000a;
   --mx-bg-d4e2f0: #000000;
   --mx-bg-d6e4f1: #000000;
   --mx-bg-d9d9d9: #000000;
@@ -265,6 +274,7 @@
   --mx-bg-eef4fa: #000000;
   --mx-bg-eef4fb: #000000;
   --mx-bg-eff1f2: #000000;
+  --mx-bg-f0f0f0: #000000;
   --mx-bg-f3f7fb: #000000;
   --mx-bg-f3f8fc: #000000;
   --mx-bg-f4f8fb: #000000;
@@ -279,7 +289,6 @@
   --mx-bg-ffffff: #000000;
   --mx-fg-000000: #ffffff;
   --mx-fg-0064d9: #70b2ff;
-  --mx-fg-0070f2: #70b2ff;
   --mx-fg-0a6ed1: #70b8ff;
   --mx-fg-0b3f8a: #70abff;
   --mx-fg-1d2d3e: #ffffff;
@@ -293,11 +302,8 @@
   --mx-fg-4ec3ff: #70cfff;
   --mx-fg-556b82: #ffffff;
   --mx-fg-5a7795: #ffffff;
-  --mx-fg-5b7997: #ffffff;
-  --mx-fg-6b7f93: #ffffff;
   --mx-fg-6c4a00: #ffd270;
   --mx-fg-7b91a8: #ffffff;
-  --mx-fg-8396a8: #ffffff;
   --mx-fg-8a99a8: #ffffff;
   --mx-fg-8d4f00: #ffc070;
   --mx-fg-8d5200: #ffc370;
@@ -310,10 +316,12 @@
   --mx-fg-ffffff: #ffffff;
 }
 :root[data-monx-theme="nord"] {
+  --mx-bd-0032a5: #81a1c1;
   --mx-bd-0070f2: #81a1c1;
   --mx-bd-0a6ed1: #81a1c1;
   --mx-bd-1d2d3e10: #d8dee910;
   --mx-bd-1d2d3e30: #d8dee930;
+  --mx-bd-556b82: #d8dee9;
   --mx-bd-5d83ad: #bec4cf;
   --mx-bd-6f92b7: #afb5c0;
   --mx-bd-7b91a8: #b0b6c2;
@@ -341,6 +349,8 @@
   --mx-bg-1d2d3e55: #d8dee955;
   --mx-bg-256f3a: #a3be8c;
   --mx-bg-556b82: #a9afba;
+  --mx-bg-5a4a12: #ebcb8b;
+  --mx-bg-8396a8: #868c97;
   --mx-bg-9ba8b4: #777d88;
   --mx-bg-9cb1c7: #6f7580;
   --mx-bg-a9c6e3: #81a1c1;
@@ -349,6 +359,7 @@
   --mx-bg-c9dcef: #3b4555;
   --mx-bg-cfe0f1: #3b4555;
   --mx-bg-d1efff: #3b4555;
+  --mx-bg-d32030: #bf616a;
   --mx-bg-d4e2f0: #3b4555;
   --mx-bg-d6e4f1: #3b4555;
   --mx-bg-d9d9d9: #4e545f;
@@ -367,6 +378,7 @@
   --mx-bg-eef4fa: #3b4555;
   --mx-bg-eef4fb: #3b4555;
   --mx-bg-eff1f2: #3a404c;
+  --mx-bg-f0f0f0: #3a404c;
   --mx-bg-f3f7fb: #3b4555;
   --mx-bg-f3f8fc: #3b4555;
   --mx-bg-f4f8fb: #3b4555;
@@ -381,7 +393,6 @@
   --mx-bg-ffffff: #2e3440;
   --mx-fg-000000: #d8dee9;
   --mx-fg-0064d9: #81a1c1;
-  --mx-fg-0070f2: #81a1c1;
   --mx-fg-0a6ed1: #81a1c1;
   --mx-fg-0b3f8a: #81a1c1;
   --mx-fg-1d2d3e: #d8dee9;
@@ -395,11 +406,8 @@
   --mx-fg-4ec3ff: #81a1c1;
   --mx-fg-556b82: #a9afba;
   --mx-fg-5a7795: #9fa5b0;
-  --mx-fg-5b7997: #9ea4af;
-  --mx-fg-6b7f93: #999faa;
   --mx-fg-6c4a00: #d08770;
   --mx-fg-7b91a8: #898f9b;
-  --mx-fg-8396a8: #868c97;
   --mx-fg-8a99a8: #838994;
   --mx-fg-8d4f00: #d08770;
   --mx-fg-8d5200: #d08770;
@@ -412,10 +420,12 @@
   --mx-fg-ffffff: #2e3440;
 }
 :root[data-monx-theme="dracula"] {
+  --mx-bd-0032a5: #bd93f9;
   --mx-bd-0070f2: #bd93f9;
   --mx-bd-0a6ed1: #bd93f9;
   --mx-bd-1d2d3e10: #f8f8f210;
   --mx-bd-1d2d3e30: #f8f8f230;
+  --mx-bd-556b82: #f8f8f2;
   --mx-bd-5d83ad: #d8d8d5;
   --mx-bd-6f92b7: #c6c6c4;
   --mx-bd-7b91a8: #c8c8c6;
@@ -443,6 +453,8 @@
   --mx-bg-1d2d3e55: #f8f8f255;
   --mx-bg-256f3a: #50fa7b;
   --mx-bg-556b82: #bebfbe;
+  --mx-bg-5a4a12: #f1fa8c;
+  --mx-bg-8396a8: #949597;
   --mx-bg-9ba8b4: #818287;
   --mx-bg-9cb1c7: #77787d;
   --mx-bg-a9c6e3: #bd93f9;
@@ -451,6 +463,7 @@
   --mx-bg-c9dcef: #403b55;
   --mx-bg-cfe0f1: #403b55;
   --mx-bg-d1efff: #403b55;
+  --mx-bg-d32030: #ff5555;
   --mx-bg-d4e2f0: #403b55;
   --mx-bg-d6e4f1: #403b55;
   --mx-bg-d9d9d9: #4f5059;
@@ -469,6 +482,7 @@
   --mx-bg-eef4fa: #403b55;
   --mx-bg-eef4fb: #403b55;
   --mx-bg-eff1f2: #373943;
+  --mx-bg-f0f0f0: #373944;
   --mx-bg-f3f7fb: #403b55;
   --mx-bg-f3f8fc: #403b55;
   --mx-bg-f4f8fb: #403b55;
@@ -483,7 +497,6 @@
   --mx-bg-ffffff: #282a36;
   --mx-fg-000000: #f8f8f2;
   --mx-fg-0064d9: #bd93f9;
-  --mx-fg-0070f2: #bd93f9;
   --mx-fg-0a6ed1: #bd93f9;
   --mx-fg-0b3f8a: #bd93f9;
   --mx-fg-1d2d3e: #f8f8f2;
@@ -497,11 +510,8 @@
   --mx-fg-4ec3ff: #bd93f9;
   --mx-fg-556b82: #bebfbe;
   --mx-fg-5a7795: #b2b3b3;
-  --mx-fg-5b7997: #b1b1b1;
-  --mx-fg-6b7f93: #ababac;
   --mx-fg-6c4a00: #ffb86c;
   --mx-fg-7b91a8: #98999b;
-  --mx-fg-8396a8: #949597;
   --mx-fg-8a99a8: #909194;
   --mx-fg-8d4f00: #ffb86c;
   --mx-fg-8d5200: #ffb86c;
@@ -514,10 +524,12 @@
   --mx-fg-ffffff: #282a36;
 }
 :root[data-monx-theme="onedark"] {
+  --mx-bd-0032a5: #61afef;
   --mx-bd-0070f2: #61afef;
   --mx-bd-0a6ed1: #61afef;
   --mx-bd-1d2d3e10: #abb2bf10;
   --mx-bd-1d2d3e30: #abb2bf30;
+  --mx-bd-556b82: #abb2bf;
   --mx-bd-5d83ad: #979daa;
   --mx-bd-6f92b7: #8b929d;
   --mx-bd-7b91a8: #8c939f;
@@ -545,6 +557,8 @@
   --mx-bg-1d2d3e55: #abb2bf55;
   --mx-bg-256f3a: #98c379;
   --mx-bg-556b82: #878d99;
+  --mx-bg-5a4a12: #e5c07b;
+  --mx-bg-8396a8: #6c717c;
   --mx-bg-9ba8b4: #606570;
   --mx-bg-9cb1c7: #5a5f69;
   --mx-bg-a9c6e3: #61afef;
@@ -553,6 +567,7 @@
   --mx-bg-c9dcef: #314152;
   --mx-bg-cfe0f1: #314152;
   --mx-bg-d1efff: #314152;
+  --mx-bg-d32030: #e06c75;
   --mx-bg-d4e2f0: #314152;
   --mx-bg-d6e4f1: #314152;
   --mx-bg-d9d9d9: #40454e;
@@ -571,6 +586,7 @@
   --mx-bg-eef4fa: #314152;
   --mx-bg-eef4fb: #314152;
   --mx-bg-eff1f2: #31363e;
+  --mx-bg-f0f0f0: #32363e;
   --mx-bg-f3f7fb: #314152;
   --mx-bg-f3f8fc: #314152;
   --mx-bg-f4f8fb: #314152;
@@ -585,7 +601,6 @@
   --mx-bg-ffffff: #282c34;
   --mx-fg-000000: #abb2bf;
   --mx-fg-0064d9: #61afef;
-  --mx-fg-0070f2: #61afef;
   --mx-fg-0a6ed1: #61afef;
   --mx-fg-0b3f8a: #61afef;
   --mx-fg-1d2d3e: #abb2bf;
@@ -599,11 +614,8 @@
   --mx-fg-4ec3ff: #61afef;
   --mx-fg-556b82: #878d99;
   --mx-fg-5a7795: #7f8590;
-  --mx-fg-5b7997: #7e848f;
-  --mx-fg-6b7f93: #7a808b;
   --mx-fg-6c4a00: #d19a66;
   --mx-fg-7b91a8: #6e747f;
-  --mx-fg-8396a8: #6c717c;
   --mx-fg-8a99a8: #6a6f7a;
   --mx-fg-8d4f00: #d19a66;
   --mx-fg-8d5200: #d19a66;
@@ -616,10 +628,12 @@
   --mx-fg-ffffff: #282c34;
 }
 :root[data-monx-theme="mocha"] {
+  --mx-bd-0032a5: #89b4fa;
   --mx-bd-0070f2: #89b4fa;
   --mx-bd-0a6ed1: #89b4fa;
   --mx-bd-1d2d3e10: #cdd6f410;
   --mx-bd-1d2d3e30: #cdd6f430;
+  --mx-bd-556b82: #cdd6f4;
   --mx-bd-5d83ad: #b2bad5;
   --mx-bd-6f92b7: #a3a9c4;
   --mx-bd-7b91a8: #a4abc6;
@@ -647,6 +661,8 @@
   --mx-bg-1d2d3e55: #cdd6f455;
   --mx-bg-256f3a: #a6e3a1;
   --mx-bg-556b82: #9da3bd;
+  --mx-bg-5a4a12: #f9e2af;
+  --mx-bg-8396a8: #797d94;
   --mx-bg-9ba8b4: #696d83;
   --mx-bg-9cb1c7: #606479;
   --mx-bg-a9c6e3: #89b4fa;
@@ -655,6 +671,7 @@
   --mx-bg-c9dcef: #2f364f;
   --mx-bg-cfe0f1: #2f364f;
   --mx-bg-d1efff: #2f364f;
+  --mx-bg-d32030: #f38ba8;
   --mx-bg-d4e2f0: #2f364f;
   --mx-bg-d6e4f1: #2f364f;
   --mx-bg-d9d9d9: #3f4053;
@@ -673,6 +690,7 @@
   --mx-bg-eef4fa: #2f364f;
   --mx-bg-eef4fb: #2f364f;
   --mx-bg-eff1f2: #2a2b3c;
+  --mx-bg-f0f0f0: #2b2c3d;
   --mx-bg-f3f7fb: #2f364f;
   --mx-bg-f3f8fc: #2f364f;
   --mx-bg-f4f8fb: #2f364f;
@@ -687,7 +705,6 @@
   --mx-bg-ffffff: #1e1e2e;
   --mx-fg-000000: #cdd6f4;
   --mx-fg-0064d9: #89b4fa;
-  --mx-fg-0070f2: #89b4fa;
   --mx-fg-0a6ed1: #89b4fa;
   --mx-fg-0b3f8a: #89b4fa;
   --mx-fg-1d2d3e: #cdd6f4;
@@ -701,11 +718,8 @@
   --mx-fg-4ec3ff: #89b4fa;
   --mx-fg-556b82: #9da3bd;
   --mx-fg-5a7795: #9298b2;
-  --mx-fg-5b7997: #9197b0;
-  --mx-fg-6b7f93: #8c91aa;
   --mx-fg-6c4a00: #fab387;
   --mx-fg-7b91a8: #7c8198;
-  --mx-fg-8396a8: #797d94;
   --mx-fg-8a99a8: #767a91;
   --mx-fg-8d4f00: #fab387;
   --mx-fg-8d5200: #fab387;
@@ -718,10 +732,12 @@
   --mx-fg-ffffff: #1e1e2e;
 }
 :root[data-monx-theme="tokyonight"] {
+  --mx-bd-0032a5: #7aa2f7;
   --mx-bd-0070f2: #7aa2f7;
   --mx-bd-0a6ed1: #7aa2f7;
   --mx-bd-1d2d3e10: #c0caf510;
   --mx-bd-1d2d3e30: #c0caf530;
+  --mx-bd-556b82: #c0caf5;
   --mx-bd-5d83ad: #a6afd5;
   --mx-bd-6f92b7: #98a0c3;
   --mx-bd-7b91a8: #99a1c5;
@@ -749,6 +765,8 @@
   --mx-bg-1d2d3e55: #c0caf555;
   --mx-bg-256f3a: #9ece6a;
   --mx-bg-556b82: #929abc;
+  --mx-bg-5a4a12: #e0af68;
+  --mx-bg-8396a8: #707691;
   --mx-bg-9ba8b4: #61667f;
   --mx-bg-9cb1c7: #595d75;
   --mx-bg-a9c6e3: #7aa2f7;
@@ -757,6 +775,7 @@
   --mx-bg-c9dcef: #293147;
   --mx-bg-cfe0f1: #293147;
   --mx-bg-d1efff: #293147;
+  --mx-bg-d32030: #f7768e;
   --mx-bg-d4e2f0: #293147;
   --mx-bg-d6e4f1: #293147;
   --mx-bg-d9d9d9: #393c4d;
@@ -775,6 +794,7 @@
   --mx-bg-eef4fa: #293147;
   --mx-bg-eef4fb: #293147;
   --mx-bg-eff1f2: #262735;
+  --mx-bg-f0f0f0: #262835;
   --mx-bg-f3f7fb: #293147;
   --mx-bg-f3f8fc: #293147;
   --mx-bg-f4f8fb: #293147;
@@ -789,7 +809,6 @@
   --mx-bg-ffffff: #1a1b26;
   --mx-fg-000000: #c0caf5;
   --mx-fg-0064d9: #7aa2f7;
-  --mx-fg-0070f2: #7aa2f7;
   --mx-fg-0a6ed1: #7aa2f7;
   --mx-fg-0b3f8a: #7aa2f7;
   --mx-fg-1d2d3e: #c0caf5;
@@ -803,11 +822,8 @@
   --mx-fg-4ec3ff: #7aa2f7;
   --mx-fg-556b82: #929abc;
   --mx-fg-5a7795: #888faf;
-  --mx-fg-5b7997: #878eae;
-  --mx-fg-6b7f93: #8289a8;
   --mx-fg-6c4a00: #ff9e64;
   --mx-fg-7b91a8: #737995;
-  --mx-fg-8396a8: #707691;
   --mx-fg-8a99a8: #6d728e;
   --mx-fg-8d4f00: #ff9e64;
   --mx-fg-8d5200: #ff9e64;
@@ -820,10 +836,12 @@
   --mx-fg-ffffff: #1a1b26;
 }
 :root[data-monx-theme="rosepine"] {
+  --mx-bd-0032a5: #c4a7e7;
   --mx-bd-0070f2: #c4a7e7;
   --mx-bd-0a6ed1: #c4a7e7;
   --mx-bd-1d2d3e10: #e0def410;
   --mx-bd-1d2d3e30: #e0def430;
+  --mx-bd-556b82: #e0def4;
   --mx-bd-5d83ad: #c1bfd4;
   --mx-bd-6f92b7: #b0aec2;
   --mx-bd-7b91a8: #b2b0c4;
@@ -851,6 +869,8 @@
   --mx-bg-1d2d3e55: #e0def455;
   --mx-bg-256f3a: #3e8fb0;
   --mx-bg-556b82: #a9a7ba;
+  --mx-bg-5a4a12: #f6c177;
+  --mx-bg-8396a8: #807e90;
   --mx-bg-9ba8b4: #6e6c7d;
   --mx-bg-9cb1c7: #656373;
   --mx-bg-a9c6e3: #c4a7e7;
@@ -859,6 +879,7 @@
   --mx-bg-c9dcef: #342e43;
   --mx-bg-cfe0f1: #342e43;
   --mx-bg-d1efff: #342e43;
+  --mx-bg-d32030: #eb6f92;
   --mx-bg-d4e2f0: #342e43;
   --mx-bg-d6e4f1: #342e43;
   --mx-bg-d9d9d9: #3e3c4b;
@@ -877,6 +898,7 @@
   --mx-bg-eef4fa: #342e43;
   --mx-bg-eef4fb: #342e43;
   --mx-bg-eff1f2: #272533;
+  --mx-bg-f0f0f0: #282633;
   --mx-bg-f3f7fb: #342e43;
   --mx-bg-f3f8fc: #342e43;
   --mx-bg-f4f8fb: #342e43;
@@ -891,7 +913,6 @@
   --mx-bg-ffffff: #191724;
   --mx-fg-000000: #e0def4;
   --mx-fg-0064d9: #c4a7e7;
-  --mx-fg-0070f2: #c4a7e7;
   --mx-fg-0a6ed1: #c4a7e7;
   --mx-fg-0b3f8a: #c4a7e7;
   --mx-fg-1d2d3e: #e0def4;
@@ -905,11 +926,8 @@
   --mx-fg-4ec3ff: #c4a7e7;
   --mx-fg-556b82: #a9a7ba;
   --mx-fg-5a7795: #9d9bae;
-  --mx-fg-5b7997: #9c9aad;
-  --mx-fg-6b7f93: #9694a7;
   --mx-fg-6c4a00: #ebbcba;
   --mx-fg-7b91a8: #848294;
-  --mx-fg-8396a8: #807e90;
   --mx-fg-8a99a8: #7d7b8c;
   --mx-fg-8d4f00: #ebbcba;
   --mx-fg-8d5200: #ebbcba;
@@ -922,10 +940,12 @@
   --mx-fg-ffffff: #191724;
 }
 :root[data-monx-theme="rosepine-dawn"] {
+  --mx-bd-0032a5: #907aa9;
   --mx-bd-0070f2: #907aa9;
   --mx-bd-0a6ed1: #907aa9;
   --mx-bd-1d2d3e10: #57527910;
   --mx-bd-1d2d3e30: #57527930;
+  --mx-bd-556b82: #575279;
   --mx-bd-5d83ad: #706b8b;
   --mx-bd-6f92b7: #7f7995;
   --mx-bd-7b91a8: #7d7894;
@@ -953,6 +973,8 @@
   --mx-bg-1d2d3e55: #57527955;
   --mx-bg-256f3a: #286983;
   --mx-bg-556b82: #847f99;
+  --mx-bg-5a4a12: #ea9d34;
+  --mx-bg-8396a8: #a6a0b1;
   --mx-bg-9ba8b4: #b4afbb;
   --mx-bg-9cb1c7: #bcb6c1;
   --mx-bg-a9c6e3: #907aa9;
@@ -961,6 +983,7 @@
   --mx-bg-c9dcef: #ebe3e3;
   --mx-bg-cfe0f1: #ebe3e3;
   --mx-bg-d1efff: #ebe3e3;
+  --mx-bg-d32030: #b4637a;
   --mx-bg-d4e2f0: #ebe3e3;
   --mx-bg-d6e4f1: #ebe3e3;
   --mx-bg-d9d9d9: #dcd6d7;
@@ -979,6 +1002,7 @@
   --mx-bg-eef4fa: #ebe3e3;
   --mx-bg-eef4fb: #ebe3e3;
   --mx-bg-eff1f2: #eee8e5;
+  --mx-bg-f0f0f0: #eee8e4;
   --mx-bg-f3f7fb: #ebe3e3;
   --mx-bg-f3f8fc: #ebe3e3;
   --mx-bg-f4f8fb: #ebe3e3;
@@ -993,7 +1017,6 @@
   --mx-bg-ffffff: #faf4ed;
   --mx-fg-000000: #575279;
   --mx-fg-0064d9: #907aa9;
-  --mx-fg-0070f2: #907aa9;
   --mx-fg-0a6ed1: #907aa9;
   --mx-fg-0b3f8a: #907aa9;
   --mx-fg-1d2d3e: #575279;
@@ -1007,11 +1030,8 @@
   --mx-fg-4ec3ff: #907aa9;
   --mx-fg-556b82: #847f99;
   --mx-fg-5a7795: #8e88a0;
-  --mx-fg-5b7997: #8f8aa1;
-  --mx-fg-6b7f93: #948ea4;
   --mx-fg-6c4a00: #d7827e;
   --mx-fg-7b91a8: #a39daf;
-  --mx-fg-8396a8: #a6a0b1;
   --mx-fg-8a99a8: #a8a3b3;
   --mx-fg-8d4f00: #d7827e;
   --mx-fg-8d5200: #d7827e;
@@ -1024,10 +1044,12 @@
   --mx-fg-ffffff: #faf4ed;
 }
 :root[data-monx-theme="latte"] {
+  --mx-bd-0032a5: #1e66f5;
   --mx-bd-0070f2: #1e66f5;
   --mx-bd-0a6ed1: #1e66f5;
   --mx-bd-1d2d3e10: #4c4f6910;
   --mx-bd-1d2d3e30: #4c4f6930;
+  --mx-bd-556b82: #4c4f69;
   --mx-bd-5d83ad: #65687f;
   --mx-bd-6f92b7: #74768b;
   --mx-bd-7b91a8: #72758a;
@@ -1055,6 +1077,8 @@
   --mx-bg-1d2d3e55: #4c4f6955;
   --mx-bg-256f3a: #40a02b;
   --mx-bg-556b82: #797c90;
+  --mx-bg-5a4a12: #df8e1d;
+  --mx-bg-8396a8: #9b9dad;
   --mx-bg-9ba8b4: #a9acb9;
   --mx-bg-9cb1c7: #b1b3c0;
   --mx-bg-a9c6e3: #1e66f5;
@@ -1063,6 +1087,7 @@
   --mx-bg-c9dcef: #d2def5;
   --mx-bg-cfe0f1: #d2def5;
   --mx-bg-d1efff: #d2def5;
+  --mx-bg-d32030: #d20f39;
   --mx-bg-d4e2f0: #d2def5;
   --mx-bg-d6e4f1: #d2def5;
   --mx-bg-d9d9d9: #d1d3db;
@@ -1081,6 +1106,7 @@
   --mx-bg-eef4fa: #d2def5;
   --mx-bg-eef4fb: #d2def5;
   --mx-bg-eff1f2: #e3e5eb;
+  --mx-bg-f0f0f0: #e3e5eb;
   --mx-bg-f3f7fb: #d2def5;
   --mx-bg-f3f8fc: #d2def5;
   --mx-bg-f4f8fb: #d2def5;
@@ -1095,7 +1121,6 @@
   --mx-bg-ffffff: #eff1f5;
   --mx-fg-000000: #4c4f69;
   --mx-fg-0064d9: #1e66f5;
-  --mx-fg-0070f2: #1e66f5;
   --mx-fg-0a6ed1: #1e66f5;
   --mx-fg-0b3f8a: #1e66f5;
   --mx-fg-1d2d3e: #4c4f69;
@@ -1109,11 +1134,8 @@
   --mx-fg-4ec3ff: #1e66f5;
   --mx-fg-556b82: #797c90;
   --mx-fg-5a7795: #838598;
-  --mx-fg-5b7997: #848799;
-  --mx-fg-6b7f93: #898b9d;
   --mx-fg-6c4a00: #fe640b;
   --mx-fg-7b91a8: #989aaa;
-  --mx-fg-8396a8: #9b9dad;
   --mx-fg-8a99a8: #9da0af;
   --mx-fg-8d4f00: #fe640b;
   --mx-fg-8d5200: #fe640b;
@@ -1125,11 +1147,117 @@
   --mx-fg-e9730c: #fe640b;
   --mx-fg-ffffff: #eff1f5;
 }
+:root[data-monx-theme="sapblue"] {
+  --mx-bd-0032a5: #0070f2;
+  --mx-bd-0070f2: #0070f2;
+  --mx-bd-0a6ed1: #0070f2;
+  --mx-bd-1d2d3e10: #1d2d3e10;
+  --mx-bd-1d2d3e30: #1d2d3e30;
+  --mx-bd-556b82: #1d2d3e;
+  --mx-bd-5d83ad: #404d5c;
+  --mx-bd-6f92b7: #54606d;
+  --mx-bd-7b91a8: #525e6b;
+  --mx-bd-7d93ab: #55616e;
+  --mx-bd-899aaa: #5d6875;
+  --mx-bd-899faf: #616c78;
+  --mx-bd-8fa7c5: #747e89;
+  --mx-bd-a9bfd6: #939ba3;
+  --mx-bd-aa0808: #aa0808;
+  --mx-bd-b4c3d1: #979ea6;
+  --mx-bd-b5d5bb: #9ba2a9;
+  --mx-bd-b7c9db: #a0a7ae;
+  --mx-bd-b8cde3: #a7adb4;
+  --mx-bd-bcc3ca: #989fa7;
+  --mx-bd-d9d9d9: #b7bcc2;
+  --mx-bd-d9dfe4: #bfc3c8;
+  --mx-bd-d9e6f3: #dbebfd;
+  --mx-bd-e5e5e5: #c8ccd0;
+  --mx-bd-eaecee: #d2d5d9;
+  --mx-bd-f0f1f2: #d9dcdf;
+  --mx-bg-0064d9: #0070f2;
+  --mx-bg-0070f2: #0070f2;
+  --mx-bg-1b2b8f: #0070f2;
+  --mx-bg-1d2d3e: #1d2d3e;
+  --mx-bg-1d2d3e55: #1d2d3e55;
+  --mx-bg-256f3a: #256f3a;
+  --mx-bg-556b82: #5c6773;
+  --mx-bg-5a4a12: #a65300;
+  --mx-bg-8396a8: #8a929b;
+  --mx-bg-9ba8b4: #9ea5ac;
+  --mx-bg-9cb1c7: #a9afb6;
+  --mx-bg-a9c6e3: #0070f2;
+  --mx-bg-aa0808: #aa0808;
+  --mx-bg-c9dbec: #dbebfd;
+  --mx-bg-c9dcef: #dbebfd;
+  --mx-bg-cfe0f1: #dbebfd;
+  --mx-bg-d1efff: #dbebfd;
+  --mx-bg-d32030: #aa0808;
+  --mx-bg-d4e2f0: #dbebfd;
+  --mx-bg-d6e4f1: #dbebfd;
+  --mx-bg-d9d9d9: #d5d8db;
+  --mx-bg-d9e6f2: #dbebfd;
+  --mx-bg-dce8f3: #dbebfd;
+  --mx-bg-dfebf5: #dbebfd;
+  --mx-bg-e0e4e8: #e1e3e5;
+  --mx-bg-e5eff8: #dbebfd;
+  --mx-bg-e8f0f8: #dbebfd;
+  --mx-bg-e9730c: #e76500;
+  --mx-bg-eaecee: #eaebed;
+  --mx-bg-eaf0f5: #eeeff0;
+  --mx-bg-ebf8ff: #dbebfd;
+  --mx-bg-edf1f5: #eff1f2;
+  --mx-bg-eef0f2: #eef0f1;
+  --mx-bg-eef4fa: #dbebfd;
+  --mx-bg-eef4fb: #dbebfd;
+  --mx-bg-eff1f2: #eff0f1;
+  --mx-bg-f0f0f0: #eef0f1;
+  --mx-bg-f3f7fb: #dbebfd;
+  --mx-bg-f3f8fc: #dbebfd;
+  --mx-bg-f4f8fb: #dbebfd;
+  --mx-bg-f5f6f7: #f5f6f6;
+  --mx-bg-f5faf6: #f7f7f8;
+  --mx-bg-fdfefe: #fdfdfe;
+  --mx-bg-fff0f0: #f3dcdc;
+  --mx-bg-fff3b8: #f3e7db;
+  --mx-bg-fff4df: #fce9db;
+  --mx-bg-fff4f4: #f3dcdc;
+  --mx-bg-fff8d6: #f3e7db;
+  --mx-bg-ffffff: #ffffff;
+  --mx-fg-000000: #1d2d3e;
+  --mx-fg-0064d9: #0070f2;
+  --mx-fg-0a6ed1: #0070f2;
+  --mx-fg-0b3f8a: #0070f2;
+  --mx-fg-1d2d3e: #1d2d3e;
+  --mx-fg-243d56: #283747;
+  --mx-fg-256f3a: #256f3a;
+  --mx-fg-2b7d2b: #256f3a;
+  --mx-fg-31516e: #3d4a59;
+  --mx-fg-355b82: #4a5764;
+  --mx-fg-385c7e: #495664;
+  --mx-fg-475e75: #4d5967;
+  --mx-fg-4ec3ff: #0070f2;
+  --mx-fg-556b82: #5c6773;
+  --mx-fg-5a7795: #69747f;
+  --mx-fg-6c4a00: #e76500;
+  --mx-fg-7b91a8: #868e97;
+  --mx-fg-8a99a8: #8e969e;
+  --mx-fg-8d4f00: #e76500;
+  --mx-fg-8d5200: #e76500;
+  --mx-fg-9ba8b4: #9ea5ac;
+  --mx-fg-a20000: #aa0808;
+  --mx-fg-a65300: #e76500;
+  --mx-fg-aa0808: #aa0808;
+  --mx-fg-d32030: #aa0808;
+  --mx-fg-e9730c: #e76500;
+  --mx-fg-ffffff: #ffffff;
+}
 :root[data-monx-theme="solarized-dark"] {
+  --mx-bd-0032a5: #268bd2;
   --mx-bd-0070f2: #268bd2;
   --mx-bd-0a6ed1: #268bd2;
   --mx-bd-1d2d3e10: #93a1a110;
   --mx-bd-1d2d3e30: #93a1a130;
+  --mx-bd-556b82: #93a1a1;
   --mx-bd-5d83ad: #7c8f90;
   --mx-bd-6f92b7: #6f8487;
   --mx-bd-7b91a8: #718688;
@@ -1157,6 +1285,8 @@
   --mx-bg-1d2d3e55: #93a1a155;
   --mx-bg-256f3a: #859900;
   --mx-bg-556b82: #6a8083;
+  --mx-bg-5a4a12: #b58900;
+  --mx-bg-8396a8: #4c686d;
   --mx-bg-9ba8b4: #3f5e64;
   --mx-bg-9cb1c7: #38585f;
   --mx-bg-a9c6e3: #268bd2;
@@ -1165,6 +1295,7 @@
   --mx-bg-c9dcef: #063a4f;
   --mx-bg-cfe0f1: #063a4f;
   --mx-bg-d1efff: #063a4f;
+  --mx-bg-d32030: #dc322f;
   --mx-bg-d4e2f0: #063a4f;
   --mx-bg-d6e4f1: #063a4f;
   --mx-bg-d9d9d9: #1b414a;
@@ -1183,6 +1314,7 @@
   --mx-bg-eef4fa: #063a4f;
   --mx-bg-eef4fb: #063a4f;
   --mx-bg-eff1f2: #0a333e;
+  --mx-bg-f0f0f0: #0b343e;
   --mx-bg-f3f7fb: #063a4f;
   --mx-bg-f3f8fc: #063a4f;
   --mx-bg-f4f8fb: #063a4f;
@@ -1197,7 +1329,6 @@
   --mx-bg-ffffff: #002b36;
   --mx-fg-000000: #93a1a1;
   --mx-fg-0064d9: #268bd2;
-  --mx-fg-0070f2: #268bd2;
   --mx-fg-0a6ed1: #268bd2;
   --mx-fg-0b3f8a: #268bd2;
   --mx-fg-1d2d3e: #93a1a1;
@@ -1211,11 +1342,8 @@
   --mx-fg-4ec3ff: #268bd2;
   --mx-fg-556b82: #6a8083;
   --mx-fg-5a7795: #62797d;
-  --mx-fg-5b7997: #61797c;
-  --mx-fg-6b7f93: #5c7579;
   --mx-fg-6c4a00: #cb4b16;
   --mx-fg-7b91a8: #4f6a6f;
-  --mx-fg-8396a8: #4c686d;
   --mx-fg-8a99a8: #4a666c;
   --mx-fg-8d4f00: #cb4b16;
   --mx-fg-8d5200: #cb4b16;
@@ -1228,10 +1356,12 @@
   --mx-fg-ffffff: #002b36;
 }
 :root[data-monx-theme="solarized-light"] {
+  --mx-bd-0032a5: #268bd2;
   --mx-bd-0070f2: #268bd2;
   --mx-bd-0a6ed1: #268bd2;
   --mx-bd-1d2d3e10: #586e7510;
   --mx-bd-1d2d3e30: #586e7530;
+  --mx-bd-556b82: #586e75;
   --mx-bd-5d83ad: #718386;
   --mx-bd-6f92b7: #808f90;
   --mx-bd-7b91a8: #7e8e8f;
@@ -1259,6 +1389,8 @@
   --mx-bg-1d2d3e55: #586e7555;
   --mx-bg-256f3a: #859900;
   --mx-bg-556b82: #869493;
+  --mx-bg-5a4a12: #b58900;
+  --mx-bg-8396a8: #a8b0aa;
   --mx-bg-9ba8b4: #b6bcb4;
   --mx-bg-9cb1c7: #bec2b9;
   --mx-bg-a9c6e3: #268bd2;
@@ -1267,6 +1399,7 @@
   --mx-bg-c9dcef: #dfe7e1;
   --mx-bg-cfe0f1: #dfe7e1;
   --mx-bg-d1efff: #dfe7e1;
+  --mx-bg-d32030: #dc322f;
   --mx-bg-d4e2f0: #dfe7e1;
   --mx-bg-d6e4f1: #dfe7e1;
   --mx-bg-d9d9d9: #deddcf;
@@ -1285,6 +1418,7 @@
   --mx-bg-eef4fa: #dfe7e1;
   --mx-bg-eef4fb: #dfe7e1;
   --mx-bg-eff1f2: #f1ecdb;
+  --mx-bg-f0f0f0: #f1ecdb;
   --mx-bg-f3f7fb: #dfe7e1;
   --mx-bg-f3f8fc: #dfe7e1;
   --mx-bg-f4f8fb: #dfe7e1;
@@ -1299,7 +1433,6 @@
   --mx-bg-ffffff: #fdf6e3;
   --mx-fg-000000: #586e75;
   --mx-fg-0064d9: #268bd2;
-  --mx-fg-0070f2: #268bd2;
   --mx-fg-0a6ed1: #268bd2;
   --mx-fg-0b3f8a: #268bd2;
   --mx-fg-1d2d3e: #586e75;
@@ -1313,11 +1446,8 @@
   --mx-fg-4ec3ff: #268bd2;
   --mx-fg-556b82: #869493;
   --mx-fg-5a7795: #8f9c9a;
-  --mx-fg-5b7997: #919d9b;
-  --mx-fg-6b7f93: #95a19e;
   --mx-fg-6c4a00: #cb4b16;
   --mx-fg-7b91a8: #a4ada8;
-  --mx-fg-8396a8: #a8b0aa;
   --mx-fg-8a99a8: #aab2ac;
   --mx-fg-8d4f00: #cb4b16;
   --mx-fg-8d5200: #cb4b16;

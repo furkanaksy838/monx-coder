@@ -1,0 +1,34 @@
+/*
+ * "SAP Mavisi" (27 Nov 2026, after VexHub's light layout, in SAP Horizon blue instead of its plum): the palette in
+ * theme-tokens.css colours everything; here only what a palette cannot say: a solid Horizon-blue activity bar with
+ * white icons, and a faint blue wash on the side panel and the chat column while the editor stays white.
+ */
+:root[data-monx-theme="sapblue"] .activity-bar {
+  background: #0064d9;
+  border-right-color: #0064d9;
+}
+:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item) {
+  color: rgba(255, 255, 255, 0.82);
+}
+:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item) :is(ui5-icon, .codicon) {
+  color: rgba(255, 255, 255, 0.82);
+}
+:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item):hover,
+:root[data-monx-theme="sapblue"] .activity-bar .activity-item.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+:root[data-monx-theme="sapblue"] .activity-bar .activity-item.active :is(ui5-icon, .codicon),
+:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item):hover :is(ui5-icon, .codicon) {
+  color: #ffffff;
+}
+:root[data-monx-theme="sapblue"] .activity-bar .activity-item.active::before {
+  background: #ffffff;
+}
+:root[data-monx-theme="sapblue"] :is(.side-panel, .monx-chat-panel, .monx-native-chat, .monx-native-chat .theia-Tree,
+  .chat-header) {
+  background: #f5f9ff;
+}
+:root[data-monx-theme="sapblue"] :is(.side-panel, .ai-pane, .chat-header) {
+  border-color: #dceaff;
+}
