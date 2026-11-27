@@ -135,7 +135,7 @@ function RequestField({ choice, local, what }: { choice: RequestChoice; local: b
       {choice.options && !choice.needsRequest && (
         <div className="mxc-info">
           <span className="codicon codicon-lock" />
-          {choice.options.objects.every((o) => o.state === "H")
+          {choice.local
             ? "Yerel nesne; transport gerekmez."
             : `Nesne zaten ${choice.options.objects.find((o) => o.state === "B")?.lock.request || "kendi request'inde"} içinde kilitli; oraya yazılır.`}
         </div>

@@ -55,7 +55,9 @@ export function useRequestChoice({ objects, pkg, services, summary = "", initial
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const blocked = (options?.objects || []).filter((o) => o.state === "C" || o.state === "F");
-  const lockedOnly = !!options && options.objects.every((o) => o.state === "B" || o.state === "H");
+  // 27 Nov 2026: SAP answered "H" (local) for a new structure in package ZFURKAN, the card hid the request and the write
+  // stopped ("bir request istiyor"). Local is the package's word: only a $ package skips the request.
+  const lockedOnly = !!options && options.objects.every((o) => o.state === "B" || (o.state === "H" && local));
   const needsRequest = !local && !lockedOnly;
   const requestReady =
     !needsRequest || (request === NEW_REQUEST ? !!newText.trim() : !!options?.requests.some((r) => r.request === request));
