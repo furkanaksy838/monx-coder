@@ -15,6 +15,7 @@ import type { MonxCodeContext } from "monx-ai/lib/browser/bridge";
 import { ChatViewWidget } from "@theia/ai-chat-ui/lib/browser/chat-view-widget";
 import { TheiaChatSlot } from "./chat-slot";
 import { enhanceChatInput } from "./chat-input-extras";
+import { followChat } from "./chat-autoscroll";
 import { applyTheme, CODER_THEMES, savedTheme, type CoderTheme } from "./coder-theme";
 import monxLogo from "./monx-logo.png";
 import { friendlyModel } from "../../../../src/model-names";
@@ -747,6 +748,7 @@ export function MonxChatPanel({
   // Paperclip = the computer's files, microphone = dictation; both live in Theia's chat input.
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => (body.current ? enhanceChatInput(body.current, widgets, context, messages, chat) : undefined), [widgets, context, messages, chat]);
+  useEffect(() => (body.current ? followChat(body.current) : undefined), []);
   // The model menu lives in Theia's chat input (left of its options); Theia re-renders it, so it is put back.
   const [modelHost] = useState(() => {
     const el = document.createElement("span");

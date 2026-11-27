@@ -1114,3 +1114,34 @@ html:root {
 .monx-chat-panel .theia-ResponseNode-Content:empty {
   display: none;
 }
+/* Chat panel (27 Nov 2026, the user's screenshots) */
+/* attachments sit ABOVE the text, as in Claude (Theia drew them under the placeholder) */
+.monx-chat-panel .theia-ChatInput-Editor-Box > .theia-ChatInput-ChatContext {
+  order: -1;
+  margin-bottom: 4px;
+}
+/* a long line never widens the answer: text wraps, code scrolls inside its own block */
+.monx-chat-panel .theia-ResponseNode,
+.monx-chat-panel .theia-ResponseNode-Content,
+.monx-chat-panel .theia-RequestNode {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.monx-chat-panel .theia-ResponseNode-Content :is(pre, .theia-CodePartRenderer, .monaco-editor, table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.monx-chat-panel .theia-ResponseNode-Content :not(pre) > code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.monx-chat-panel .chat-tree-view-widget,
+.monx-chat-panel .theia-ChatNode {
+  overflow-x: hidden;
+}
+/* the input row keeps the model, the paperclip, voice and send: no "@ agent" and no tools button */
+.monx-chat-panel .theia-ChatInputOptions .option:has(.codicon-mention),
+.monx-chat-panel .theia-ChatInputOptions .option:has(.codicon-tools) {
+  display: none;
+}
