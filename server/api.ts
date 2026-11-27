@@ -631,7 +631,8 @@ export function createApi(env: ServerEnv, root: string) {
   async function rollbackApplyV2(applyId: string, signal: AbortSignal) {
     const log = await minra.applyLogGet(applyId, signal);
     const rows = log.rows.filter((r) => r.status === "OK").sort((a, b) => b.seq - a.seq);
-    if (!rows.length) return { ok: false, code: "nothing_to_take_back", message: "Geri alınacak bir şey yok." };
+    // as SAP's take-back answered it: 409 (the card shows the message)
+    if (!rows.length) throw new MinraError("Geri alınacak bir şey yok (zaten geri alınmış ya da yazılmamış).", 409);
     const objects = rows.map((r) => {
       const old = r.old ? JSON.parse(r.old) : {};
       return { seq: r.seq, name: r.name, action: r.action, request: r.request, uri: String(old.uri || ""),
