@@ -7,10 +7,10 @@ import { ChatService } from "@theia/ai-chat";
 import { ThemeProvider } from "@ui5/webcomponents-react/ThemeProvider";
 import { MonxSap } from "monx-sap/lib/common/protocol";
 import { MonxCodeContext } from "monx-ai/lib/browser/bridge";
-import type { MonxChangeContent, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
+import type { MonxChangeContent, MonxPackageContent, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
 import { createHttpServices } from "../../../../src/http-services";
 import type { DeveloperServices } from "../../../../src/contracts";
-import { PlanCard } from "../../../../src/PlanCard";
+import { PackageCard, PlanCard } from "../../../../src/PlanCard";
 import { planApprovalText } from "../../../../src/plan";
 import { rememberPackage } from "../../../../src/PackagePicker";
 import { DraftCard, WorkcopyCard, type ChangeState } from "../../../../src/ChangeCard";
@@ -63,11 +63,17 @@ export class MonxChatCardRenderer implements ChatResponsePartRenderer<ChatRespon
   private services?: DeveloperServices;
 
   canHandle(content: ChatResponseContent): number {
-    return content.kind === "monx-plan" || content.kind === "monx-change" || content.kind === "monx-progress" ? 100 : -1;
+    return content.kind === "monx-plan" || content.kind === "monx-change" || content.kind === "monx-progress" ||
+      content.kind === "monx-package" ? 100 : -1;
   }
 
   render(content: ChatResponseContent, node: ResponseNode): React.ReactNode {
     const send = (text: string) => void this.chat.sendRequest(node.sessionId, { text });
+    if (content.kind === "monx-package")
+      return (
+        <PackageCardHost card={content as unknown as MonxPackageContent} services={this.developerServices()}
+          sessionId={node.sessionId} send={send} />
+      );
     if (content.kind === "monx-progress")
       return <ProgressLine content={content as unknown as MonxProgressContent} node={node} />;
     if (content.kind === "monx-change")
@@ -130,6 +136,38 @@ function PlanCardHost({ card, services, sessionId, send }: {
       onRevise={(text) => {
         close("rejected", "Revize istendi");
         send(`Planı düzelt: ${text}`);
+      }}
+    />
+  );
+}
+
+function PackageCardHost({ card, services, sessionId, send }: {
+  card: MonxPackageContent;
+  services: DeveloperServices;
+  sessionId: string;
+  send: (text: string) => void;
+}) {
+  const [state, setState] = useState(card.state);
+  return (
+    <PackageCard
+      summary={card.summary}
+      module={card.module}
+      services={services}
+      state={state}
+      result={card.result}
+      initialPackage={remembered(sessionId)}
+      onChoose={(pkg) => {
+        rememberPackage(pkg);
+        remember(sessionId, pkg);
+        card.state = "chosen";
+        card.result = pkg;
+        setState("chosen");
+        send(`Paket: ${pkg}. Devam et; ilk nesneyi hazırla.`);
+      }}
+      onCancel={() => {
+        card.state = "cancelled";
+        setState("cancelled");
+        send("Vazgeçtim; şimdilik bir şey oluşturma.");
       }}
     />
   );

@@ -14,7 +14,7 @@ import {
 } from "@theia/ai-chat";
 import type { MutableChatRequestModel } from "@theia/ai-chat";
 import {DefaultChatAgentId,FallbackChatAgentId} from '@theia/ai-chat';
-import { MONX_FILE_VARIABLE, MonxChangeContent, MonxCodeContext, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
+import { MONX_FILE_VARIABLE, MonxChangeContent, MonxCodeContext, MonxPackageContent, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
 import type { Workspace } from "../../../../../src/contracts";
 import { isApplyIntent, workcopyFromWorkspace } from "../../../../../src/workcopy";
 
@@ -189,7 +189,7 @@ class MinraAgent implements ChatAgent {
       }
       const tools = [...counted].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label));
       let note = "";
-      const cards: (MonxPlanContent | MonxChangeContent)[] = [];
+      const cards: (MonxPlanContent | MonxChangeContent | MonxPackageContent)[] = [];
       for (const draft of Array.isArray(body.proposals) ? body.proposals : []) {
         if (draft?.kind === "workspace_files" && Array.isArray(draft.files)) {
           // files of the open workspace: a diff to review and apply; nothing is published or written to SAP
@@ -213,6 +213,10 @@ class MinraAgent implements ChatAgent {
             params: r.params && typeof r.params === "object" ? r.params : {},
           });
           note += `\n\n> **${String(r.title)}** için SAP içi ajan formu açıldı. Sınıf SAP'de aktif olunca **SAP'ye kaydet** düğmesine basın.`;
+          continue;
+        }
+        if (draft?.kind === "package_choice") {
+          cards.push(new MonxPackageContent(String(draft.summary || ""), String(draft.module || "")));
           continue;
         }
         if (draft?.kind === "dev_plan" && Array.isArray(draft.objects)) {

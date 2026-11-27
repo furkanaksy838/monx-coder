@@ -224,7 +224,7 @@ type Group = { title: string; items: Pkg[] };
  * with a search box on top and the groups Önerilen (the plan's / remembered package), the module's packages
  * (Z<mod>*, Y<mod>*), Son kullanılan and Yerel ($TMP). Typing searches SAP; arrows, Enter and Esc work.
  */
-function PackageSelect({ value, module, services, onChange }: {
+export function PackageSelect({ value, module, services, onChange }: {
   value: string; module: string; services: DeveloperServices; onChange: (pkg: string) => void;
 }) {
   const [ofModule, setOfModule] = useState<Pkg[]>([]);
@@ -383,5 +383,67 @@ function Extra({ label: text, options, value, onChange }: {
         <input className="mxc-input mono" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} />
       )}
     </label>
+  );
+}
+
+/**
+ * The package card (27 Nov 2026, VexHub's flow): before the first new object of a chat the user picks the package
+ * (or local $TMP); the chat remembers it and every object then comes as its own change card.
+ */
+export function PackageCard({ summary, module, services, state, result, initialPackage, onChoose, onCancel }: {
+  summary: string;
+  module: string;
+  services: DeveloperServices;
+  state: "open" | "chosen" | "cancelled";
+  result?: string;
+  initialPackage: string;
+  onChoose: (pkg: string) => void;
+  onCancel: () => void;
+}) {
+  const [pkg, setPkg] = useState(initialPackage || recentPackages()[0] || "");
+  if (state !== "open")
+    return (
+      <div className={`mxc mxc-closed ${state === "chosen" ? "approved" : "rejected"}`}>
+        <div className="mxc-head">
+          <div className="mxc-title">
+            <span className="codicon codicon-package mxc-title-icon new" />
+            <span className="mxc-title-kind new">Paket:</span>
+            <span className="mxc-title-name">{result || "—"}</span>
+          </div>
+          <span className={`mxc-badge ${state === "chosen" ? "ok" : "off"}`}>
+            <span className={`codicon ${state === "chosen" ? "codicon-check" : "codicon-close"}`} />
+            {state === "chosen" ? "Seçildi" : "Vazgeçildi"}
+          </span>
+        </div>
+      </div>
+    );
+  const value = pkg.trim().toUpperCase();
+  return (
+    <div className="mxc" role="group" aria-label="Paket seçimi">
+      <div className="mxc-head">
+        <div className="mxc-title">
+          <span className="codicon codicon-package mxc-title-icon new" />
+          <span className="mxc-title-kind new">Paket seçin</span>
+        </div>
+      </div>
+      {summary && <div className="mxc-summary">{summary}</div>}
+      <div className="mxc-field">
+        <span className="mxc-label">Paket</span>
+        <PackageSelect value={value} module={module} services={services} onChange={setPkg} />
+        {value.startsWith("$") && (
+          <div className="mxc-info"><span className="codicon codicon-info" />$TMP: transport gerekmez, başka sisteme taşınmaz.</div>
+        )}
+      </div>
+      <div className="mxc-actions">
+        <button className="mxc-btn approve" disabled={!value} onClick={() => onChoose(value)}
+          title={value ? "Bu paketle devam et; nesneler tek tek hazırlanır" : "Önce bir paket seçin"}>
+          <span className="codicon codicon-arrow-right" /> Devam et
+        </button>
+        <button className="mxc-ghost" onClick={onCancel}>
+          <span className="codicon codicon-close" /> Vazgeç
+        </button>
+      </div>
+      <div className="mxc-why"><span className="codicon codicon-info" />Seçtiğiniz paket bu sohbette hatırlanır.</div>
+    </div>
   );
 }

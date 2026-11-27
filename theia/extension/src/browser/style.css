@@ -1063,3 +1063,54 @@ html:root {
 .theia-ChatInputOptions .theia-ChatInputOptions-left { flex: 1 1 auto; overflow: hidden; }
 .monx-model-host { min-width: 32px; flex: 0 1 auto; }
 .monx-model-button { min-width: 0; max-width: 100%; }
+
+/* The conversation as boxes (27 Nov 2026, VexHub's screens): the user's message is a bubble on the right in the
+   theme's accent, monX's text answers sit in a box; cards and the progress line keep their own frames. */
+.monx-chat-panel .theia-ChatNode {
+  border: 0;
+  padding: 6px 12px;
+}
+.monx-chat-panel .theia-ChatNode:has(.theia-RequestNode) .theia-ChatNodeHeader {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  min-height: 0;
+  margin-bottom: 2px;
+}
+.monx-chat-panel .theia-ChatNode:has(.theia-RequestNode) .theia-AgentAvatar {
+  display: none;
+}
+.monx-chat-panel .theia-ChatNode .theia-AgentLabel {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--theia-descriptionForeground);
+}
+.monx-chat-panel .theia-RequestNode {
+  width: fit-content;
+  max-width: 88%;
+  margin-left: auto;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--theia-button-background);
+  color: var(--theia-button-foreground);
+}
+.monx-chat-panel .theia-RequestNode > p {
+  margin: 0;
+}
+.monx-chat-panel .theia-ResponseNode-Content:not(:has(.mxc, .mxc-progress, .theia-ChatProgressMessage)) {
+  margin: 4px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--theia-panel-border);
+  border-radius: 12px;
+  background: var(--theia-editorWidget-background);
+}
+.monx-chat-panel .theia-ResponseNode-Content:not(:has(.mxc, .mxc-progress)) :is(p, ul, ol):first-child {
+  margin-top: 0;
+}
+.monx-chat-panel .theia-ResponseNode-Content:not(:has(.mxc, .mxc-progress)) :is(p, ul, ol):last-child {
+  margin-bottom: 0;
+}
+.monx-chat-panel .theia-ResponseNode-Content:empty {
+  display: none;
+}

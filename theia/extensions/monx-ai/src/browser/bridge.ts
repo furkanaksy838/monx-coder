@@ -34,6 +34,17 @@ export class MonxPlanContent {
   }
 }
 
+/** The package card (27 Nov 2026, VexHub's flow): the first step of a creation; the choice goes back as "Paket: X". */
+export class MonxPackageContent {
+  readonly kind = "monx-package";
+  state: "open" | "chosen" | "cancelled" = "open";
+  result = "";
+  constructor(readonly summary: string, readonly module: string) {}
+  asString(): string | undefined {
+    return undefined;
+  }
+}
+
 /** A change to write to SAP, as a card in the chat answer (26 Nov 2026): a working copy (Uygula's objects) or a
  *  monX brain program / change draft (Kaydet's approval). Its answer stays on the object, so a re-render shows it. */
 export type MonxChange =
