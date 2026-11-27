@@ -41,7 +41,6 @@ import type {
   WorkspaceMode,
 } from "./contracts";
 import "./theme-tokens.css";
-import "./theme-bluesides.css";
 import "./styles.css";
 import "./ide.css";
 import {

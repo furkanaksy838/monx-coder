@@ -1906,3 +1906,24 @@ body.monx-resizing-rows {
 .data-preview-empty {
   padding: 16px;
 }
+/* Dark themes (27 Nov 2026, "the lines tire the eyes"): the panel dividers that cut the whole screen (status bar, tab
+   strip, editor header, activity bar, side panel, chat pane and its header, bottom panel) are almost invisible, as in
+   VS Code; surfaces and spacing separate the areas. Field edges keep their 3:1 contrast. The code's indent guides are
+   quieter too. */
+:root[data-monx-tone="dark"] :is(.status-bar, .editor-tabs, .object-bar, .activity-bar, .side-panel, .ai-pane,
+  .bottom-panel, .bottom-title, .chat-header, .chat-context, .sap-drafts, .panel-tabs, .side-content > *) {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+:root[data-monx-tone="dark"] .theia-ChatInput-Editor-Box {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+:root[data-monx-tone="dark"] .monaco-editor .core-guide {
+  opacity: 0.4;
+}
+:root[data-monx-tone="dark"] .monaco-editor .current-line {
+  border-color: transparent !important;
+}
+:root[data-monx-tone="dark"] .monaco-editor .decorationsOverviewRuler {
+  /* no lanes are used (overviewRulerLanes: 0); only its edge was left, a full-height line next to the scrollbar */
+  visibility: hidden;
+}

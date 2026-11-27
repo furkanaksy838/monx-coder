@@ -13,12 +13,10 @@ import { PALETTES, type Palette } from "../../../../src/theme-palettes";
 export type CoderTheme = string;
 
 type Layer = { theia: string; ui5: string };
-const BASE: Record<"light" | "dark" | "hc" | "bluesides", Layer> = {
+const BASE: Record<"light" | "dark" | "hc", Layer> = {
   light: { theia: "light", ui5: "sap_horizon" },
   dark: { theia: "dark", ui5: "sap_horizon_dark" },
   hc: { theia: "hc-theia", ui5: "sap_horizon_hcb" },
-  // the light theme; theme-bluesides.css paints the side and chat columns blue (27 Nov 2026)
-  bluesides: { theia: "light", ui5: "sap_horizon" },
 };
 
 export const CODER_THEMES: { id: CoderTheme; label: string; note: string; group: "Temel" | "Editör temaları"; swatch?: string[] }[] = [
@@ -26,7 +24,6 @@ export const CODER_THEMES: { id: CoderTheme; label: string; note: string; group:
   { id: "light", label: "Açık", note: "SAP Horizon açık zemin", group: "Temel" },
   { id: "dark", label: "Koyu", note: "Uzun süreli kullanım için koyu zemin", group: "Temel" },
   { id: "hc", label: "Yüksek kontrast", note: "Siyah zemin, güçlü renkler", group: "Temel" },
-  { id: "bluesides", label: "Mavi kenarlar", note: "Gezgin ve sohbet mavi, kod alanı beyaz", group: "Temel" },
   ...Object.entries(PALETTES).map(([id, p]) => ({
     id,
     label: p.label,
@@ -68,6 +65,8 @@ export function applyTheme(choice: CoderTheme, themes: ThemeService, save = true
     (applyTheme as any).fade = window.setTimeout(() => html.classList.remove("monx-theme-fade"), 450);
   }
   document.documentElement.dataset.monxTheme = resolved;
+  // dark themes (Koyu and the dark palettes) get quieter dividers (ide.css, 27 Nov 2026); high contrast keeps its lines
+  document.documentElement.dataset.monxTone = resolved === "dark" || PALETTES[resolved]?.type === "dark" ? "dark" : "light";
   void setTheme(layer.ui5);
   // Not persisted by Theia: there is no user preference file; the choice lives in this browser.
   if (themes.getCurrentTheme().id !== layer.theia) themes.setCurrentTheme(layer.theia, false);
