@@ -7,10 +7,11 @@ import { ChatService } from "@theia/ai-chat";
 import { ThemeProvider } from "@ui5/webcomponents-react/ThemeProvider";
 import { MonxSap } from "monx-sap/lib/common/protocol";
 import { MonxCodeContext } from "monx-ai/lib/browser/bridge";
-import type { MonxChangeContent, MonxPackageContent, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
+import type { MonxAskContent, MonxChangeContent, MonxPackageContent, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
 import { createHttpServices } from "../../../../src/http-services";
 import type { DeveloperServices } from "../../../../src/contracts";
 import { PackageCard, PlanCard } from "../../../../src/PlanCard";
+import { AskCard, askAnswerText } from "../../../../src/AskCard";
 import { planApprovalText } from "../../../../src/plan";
 import { rememberPackage } from "../../../../src/PackagePicker";
 import { DraftCard, WorkcopyCard, type ChangeState } from "../../../../src/ChangeCard";
@@ -64,11 +65,15 @@ export class MonxChatCardRenderer implements ChatResponsePartRenderer<ChatRespon
 
   canHandle(content: ChatResponseContent): number {
     return content.kind === "monx-plan" || content.kind === "monx-change" || content.kind === "monx-progress" ||
-      content.kind === "monx-package" ? 100 : -1;
+      content.kind === "monx-package" || content.kind === "monx-ask" ? 100 : -1;
   }
 
   render(content: ChatResponseContent, node: ResponseNode): React.ReactNode {
     const send = (text: string) => void this.chat.sendRequest(node.sessionId, { text });
+    if (content.kind === "monx-ask") {
+      const card = content as unknown as MonxAskContent;
+      return <AskCardHost card={card} send={send} />;
+    }
     if (content.kind === "monx-package")
       return (
         <PackageCardHost card={content as unknown as MonxPackageContent} services={this.developerServices()}
@@ -138,6 +143,25 @@ function PlanCardHost({ card, services, sessionId, send }: {
         send(`Planı düzelt: ${text}`);
       }}
     />
+  );
+}
+
+function AskCardHost({ card, send }: { card: MonxAskContent; send: (text: string) => void }) {
+  const [state, setState] = useState(card.state);
+  return (
+    <AskCard title={card.title} intro={card.intro} fields={card.fields} state={state} result={card.result}
+      onSend={(values) => {
+        const text = askAnswerText(card.title, card.fields, values);
+        card.state = "answered";
+        card.result = card.fields.map((f) => `${f.label}: ${values[f.key].join(", ") || "—"}`).join(" · ");
+        setState("answered");
+        send(text);
+      }}
+      onCancel={() => {
+        card.state = "cancelled";
+        setState("cancelled");
+        send(`${card.title}: vazgeçtim.`);
+      }} />
   );
 }
 

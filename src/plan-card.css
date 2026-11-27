@@ -266,3 +266,18 @@
 .mxc-questions[open] summary::after { content: "\eab4"; }
 .mxc-questions summary:focus-visible { outline: 2px solid var(--mxc-focus); outline-offset: 2px; }
 .mxc-questions ul { margin: 6px 0 4px; padding-left: 20px; display: grid; gap: 3px; color: var(--theia-foreground); }
+/* question card (27 Nov 2026): choices as chips, a multiple choice as a short checklist */
+.mxc-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.mxc-choice {
+  padding: 4px 12px; border: 1px solid var(--mxc-line); border-radius: 999px; background: var(--mxc-field);
+  color: inherit; font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.mxc-choice.on { border-color: var(--mxc-focus); background: color-mix(in srgb, var(--mxc-blue) 14%, transparent); }
+.mxc-choice:focus-visible { outline: 2px solid var(--mxc-focus); outline-offset: 1px; }
+.mxc-multi { display: grid; gap: 6px; }
+.mxc-multi-list {
+  display: grid; gap: 2px; max-height: 200px; overflow-y: auto; padding: 4px;
+  border: 1px solid var(--mxc-line); border-radius: 10px; background: var(--mxc-field);
+}
+.mxc-multi-row { padding: 3px 6px; border-radius: 6px; font-family: var(--theia-code-font-family, monospace); }
+.mxc-multi-row.on { background: color-mix(in srgb, var(--mxc-blue) 10%, transparent); }

@@ -34,6 +34,22 @@ export class MonxPlanContent {
   }
 }
 
+/** The question card (27 Nov 2026): what monX needs from the user as a small form; the answer goes to the chat. */
+export class MonxAskContent {
+  readonly kind = "monx-ask";
+  state: "open" | "answered" | "cancelled" = "open";
+  result = "";
+  constructor(
+    readonly title: string,
+    readonly intro: string,
+    readonly fields: { key: string; label: string; kind: "text" | "select" | "multiselect"; required: boolean;
+      placeholder: string; options: string[] }[],
+  ) {}
+  asString(): string | undefined {
+    return undefined;
+  }
+}
+
 /** The package card (27 Nov 2026, VexHub's flow): the first step of a creation; the choice goes back as "Paket: X". */
 export class MonxPackageContent {
   readonly kind = "monx-package";
