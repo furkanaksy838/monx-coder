@@ -559,14 +559,17 @@ button.tree-row:hover {
   font-size: var(--sapFontSmallSize);
   white-space: nowrap;
 }
+/* the actions never get less than what never overflows (Sözdizimi, Aktive et, SAP'ye Kaydet, •••): before, this box
+   shrank to 0 and the toolbar ran out of it to the left, over the request chip (1600 px, 27 Nov 2026) */
 .object-actions {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 2px;
-  min-width: 0;
-  flex: 1 1 auto;
+  min-width: 400px;
+  flex: 1 1 400px;
   justify-content: flex-end;
+  overflow: hidden;
 }
 /* the UI5 toolbar measures the space it gets and moves what does not fit into its overflow menu */
 /* room for what never overflows (Sözdizimi, Aktive et, SAP'ye Kaydet and the ••• button): the request chip and the
