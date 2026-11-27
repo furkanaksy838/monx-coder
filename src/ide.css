@@ -525,6 +525,7 @@ button.tree-row:hover {
   color: var(--mx-fg-8d5200);
 }
 .object-bar {
+  container-type: inline-size;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -1929,4 +1930,38 @@ body.monx-resizing-rows {
 :root[data-monx-tone="dark"] .monaco-editor .decorationsOverviewRuler {
   /* no lanes are used (overviewRulerLanes: 0); only its edge was left, a full-height line next to the scrollbar */
   visibility: hidden;
+}
+
+/* The save state and the request chip on a narrow bar (27 Nov 2026 UI review, 1600 px with the chat open): a cut
+   "M." or "SAP'…" says nothing, so only the dot and the truck stay; the full text is in their tooltips. */
+.object-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.object-state-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.object-state-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 1150px) {
+  .object-transport-text {
+    display: none;
+  }
+  .object-transport {
+    min-width: 0;
+    padding: 1px 5px;
+  }
+}
+@container (max-width: 950px) {
+  .object-state-text {
+    display: none;
+  }
 }

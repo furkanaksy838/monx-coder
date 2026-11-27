@@ -1907,6 +1907,18 @@ export function MonxDeveloper({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty, workspace.id, workspace.serverRevision]);
   useEffect(() => setInfoBand(""), [workspace.id]);
+  /** The save state next to the object's name (on a narrow bar only its dot, the text in the tooltip). */
+  const stateText = dirty
+    ? "Kaydedilmedi"
+    : published
+      ? published
+      : sapMeta?.sourceAccess === "read-only"
+        ? "SAP'den okundu · salt okunur"
+        : localOnly
+          ? "Tarayıcıya kaydedildi"
+          : workspace.serverRevision
+            ? "Kaydedildi"
+            : "Yeni taslak";
   /** What the open tab is (VexHub screens): an SAP object edited in place, a working copy, a monX draft. */
   const modeLabel: { text: string; kind: string } | null = workcopyMeta
     ? { text: "Çalışma kopyası", kind: "workcopy" }
@@ -2874,18 +2886,10 @@ export function MonxDeveloper({
           {modeLabel && <span className={`object-mode ${modeLabel.kind}`}>{modeLabel.text}</span>}
           <span
             className={`object-state ${dirty ? "unsaved" : published || sapMeta?.sourceAccess === "read-only" || workspace.serverRevision || localOnly ? "saved" : "muted"}`}
+            title={stateText}
           >
-            {dirty
-              ? "Kaydedilmedi"
-              : published
-                ? published
-                : sapMeta?.sourceAccess === "read-only"
-                  ? "SAP'den okundu · salt okunur"
-                : localOnly
-                  ? "Tarayıcıya kaydedildi"
-                  : workspace.serverRevision
-                    ? "Kaydedildi"
-                    : "Yeni taslak"}
+            <span className="object-state-dot" aria-hidden="true" />
+            <span className="object-state-text">{stateText}</span>
           </span>
           {isProgram && trInfo?.uri === trUri && (
             <span
