@@ -3143,6 +3143,11 @@ export function MonxDeveloper({
                           ? { complete: (text: string, line: number, column: number) =>
                             services.codeCompletion!({ sourceUri: sapMeta.sourceUri!, source: text, line, column }, AbortSignal.timeout(20000)) }
                           : {}),
+                        // Alt+Shift+R: SAP finds the places in the saved source; the editor checks them against its text
+                        ...(source.language === "abap" && sapMeta?.sourceUri && services.renamePlaces
+                          ? { rename: (line: number, column: number, endColumn: number) =>
+                            services.renamePlaces!({ sourceUri: sapMeta.sourceUri!, line, column, endColumn }, AbortSignal.timeout(60000)) }
+                          : {}),
                         ...(source.language === "abap" && sapMeta?.sourceUri && services.elementInfo
                           ? { elementInfo: (text: string, line: number, column: number) =>
                             services.elementInfo!({ sourceUri: sapMeta.sourceUri!, source: text, line, column }, AbortSignal.timeout(20000)) }

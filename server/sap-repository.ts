@@ -396,6 +396,22 @@ export function parseNavigationTarget(xml: string) {
 }
 /** Repository objects in an ADT usage-reference answer; packages and table fields are folded away. */
 /** Rows of an ADT data preview result (column-wise XML) as objects keyed by column name. */
+/** Where a name stands, as SAP's rename evaluation lists it: per object, each place (1-based line, columns). */
+export interface RenamePlaces {
+  oldName: string;
+  objects: { uri: string; name: string; type: string; places: { line: number; start: number; end: number }[] }[];
+}
+export function renamePlaces(xml: string): RenamePlaces {
+  const objects = [...xml.matchAll(/<generic:affectedObject\b([^>]*)>([\s\S]*?)<\/generic:affectedObject>/g)].map((m) => ({
+    uri: m[1].match(/adtcore:uri="([^"]*)"/)?.[1] || "",
+    name: m[1].match(/adtcore:name="([^"]*)"/)?.[1] || "",
+    type: m[1].match(/adtcore:type="([^"]*)"/)?.[1] || "",
+    places: [...m[2].matchAll(/<generic:rangeFragment>#start=(\d+),(\d+);end=(\d+),(\d+)<\/generic:rangeFragment>/g)]
+      .filter((r) => r[1] === r[3])
+      .map((r) => ({ line: Number(r[1]), start: Number(r[2]) + 1, end: Number(r[4]) + 1 })),
+  }));
+  return { oldName: xml.match(/<rename:oldName>([^<]*)<\/rename:oldName>/)?.[1] || "", objects };
+}
 /** Eclipse's Data Preview of a table, view or CDS entity: the columns (with SAP's labels) and the first rows. */
 export interface DataPreview {
   name: string;
@@ -1552,6 +1568,32 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     }
   }
   /**
+   * Eclipse's rename (Alt+Shift+R), step "evaluate": SAP finds every place of the name at the position in the saved
+   * source (and refuses what it cannot rename, a field used on a screen); nothing is written. The editor applies the
+   * places of one object itself; a name used in other objects is only reported.
+   */
+  async function renameEvaluate(input: { sourceUri?: unknown; line?: unknown; column?: unknown; endColumn?: unknown },
+    signal: AbortSignal): Promise<RenamePlaces> {
+    const source = programSource(input.sourceUri);
+    const line = Number(input.line), column = Number(input.column), end = Number(input.endColumn);
+    if (![line, column, end].every((n) => Number.isInteger(n) && n > 0 && n < 1_000_000) || end <= column) throw new Error("Geçersiz konum.");
+    const at = `${source}#start=${line},${column - 1};end=${line},${end - 1}`;
+    const body = '<?xml version="1.0" encoding="ASCII"?><rename:renameRefactoring xmlns:adtcore="http://www.sap.com/adt/core" ' +
+      'xmlns:generic="http://www.sap.com/adt/refactoring/genericrefactoring" xmlns:rename="http://www.sap.com/adt/refactoring/renamerefactoring">' +
+      `<rename:oldName></rename:oldName><rename:newName></rename:newName><generic:genericRefactoring><generic:title>Rename</generic:title><generic:adtObjectUri>${xmlAttr(at)}</generic:adtObjectUri>` +
+      "<generic:affectedObjects/><generic:userContent/></generic:genericRefactoring></rename:renameRefactoring>";
+    const response = await adtPost("/sap/bc/adt/refactorings",
+      { step: "evaluate", rel: "http://www.sap.com/adt/relations/refactoring/rename", uri: at },
+      { "Content-Type": "application/*", Accept: "application/*" }, body, signal);
+    if (response.status !== 200) {
+      const why = adtMessage(response.text);
+      throw new Error(/References in Screens found/i.test(why)
+        ? "Bu ad bir ekranda (seçim ekranı ya da dynpro) kullanılıyor; SAP yeniden adlandırmaya izin vermiyor."
+        : why || `SAP yeniden adlandırmayı değerlendiremedi (HTTP ${response.status}).`);
+    }
+    return renamePlaces(response.text);
+  }
+  /**
    * Eclipse's Data Preview (F8 on a table): the first rows of a table, view or CDS entity, read by SAP's ADT with the
    * user's own authorization (S_TABU_*); only the validated name and a row count go to SAP, no SQL from the user.
    */
@@ -2012,6 +2054,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     atcCheck,
     unitRun,
     dataPreview,
+    renameEvaluate,
     versions,
     versionSource,
     codeCompletion,

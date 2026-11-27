@@ -435,6 +435,7 @@ class MonxContribution
     { id: "prettyPrint", label: "Pretty Print", keybinding: "shift+f1" },
     { id: "elementInfo", label: "Öğe bilgisi", keybinding: "f2", editorOnly: true },
     { id: "navigate", label: "Tanıma git", keybinding: "f3", editorOnly: true },
+    { id: "rename", label: "Yeniden adlandır", keybinding: "alt+shift+r", editorOnly: true },
   ];
   registerCommands(commands: CommandRegistry): void {
     super.registerCommands(commands);

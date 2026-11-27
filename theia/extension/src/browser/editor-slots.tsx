@@ -179,6 +179,42 @@ export function TheiaCodeSlot(props: EditorSlotProps & Host) {
             infoRequested = modelKey;
             void control.getAction("editor.action.showHover")?.run();
           } else if (name === "navigate") open(control.getPosition());
+          else if (name === "rename") void renameAtCursor();
+        };
+        /**
+         * Eclipse's rename (Alt+Shift+R) within this source: SAP lists the places of the name in the saved source; each is
+         * checked against the editor's text (unsaved edits may have moved them) and all are replaced as one undo step.
+         */
+        const renameAtCursor = async () => {
+          const position = control.getPosition();
+          const word = position && text.getWordAtPosition(position);
+          const rename = current.current.rename;
+          if (!word || !rename) return;
+          const notify = (message: string) => control.getContribution<any>("editor.contrib.messageController")?.showMessage?.(message, position);
+          let found;
+          try {
+            found = await rename(position!.lineNumber, word.startColumn, word.endColumn);
+          } catch (e) {
+            return notify(e instanceof Error ? e.message : String(e));
+          }
+          const oldName = found.oldName || word.word;
+          if (found.objects.length > 1)
+            return notify(`${oldName} birden çok nesnede kullanılıyor (${found.objects.map((o) => o.name).join(", ")}); şimdilik yalnız tek nesne içindeki ad değiştirilir.`);
+          const places = found.objects[0]?.places || [];
+          if (!places.length) return notify("SAP bu ad için yeniden adlandırılacak yer bulmadı.");
+          const stale = places.some((p) => p.line > text.getLineCount() ||
+            text.getValueInRange(new monaco.Range(p.line, p.start, p.line, p.end)).toLowerCase() !== oldName.toLowerCase());
+          if (stale) return notify("Kod SAP'deki kayıtlı halinden farklı; önce kaydedin, sonra yeniden adlandırın.");
+          const next = window.prompt(`${oldName} için yeni ad (${places.length} yerde değişir):`, oldName);
+          if (!next || next === oldName) return;
+          if (!/^[A-Za-z_][A-Za-z0-9_]{0,29}$/.test(next)) return notify("Geçersiz ad: harf ya da _ ile başlar, en fazla 30 karakter.");
+          control.pushUndoStop();
+          control.executeEdits("monx.rename", places.map((p) => ({
+            range: new monaco.Range(p.line, p.start, p.line, p.end),
+            text: oldName === oldName.toUpperCase() ? next.toUpperCase() : oldName === oldName.toLowerCase() ? next.toLowerCase() : next,
+          })));
+          control.pushUndoStop();
+          notify(`${oldName} → ${next}: ${places.length} yer değişti (kaydedilmedi).`);
         };
         window.addEventListener("monx-sap-key", onKey);
         cleanup.push(() => window.removeEventListener("monx-sap-key", onKey));

@@ -115,6 +115,11 @@ export interface SapNavigationTarget {
   line?: number;
   column?: number;
 }
+/** Where a name stands in SAP's saved sources (1-based line and columns), per object. */
+export interface RenamePlaces {
+  oldName: string;
+  objects: { uri: string; name: string; type: string; places: { line: number; start: number; end: number }[] }[];
+}
 /** Eclipse's Data Preview of a table, view or CDS entity. */
 export interface DataPreview {
   name: string;
@@ -222,6 +227,9 @@ export interface DeveloperServices {
   /** Eclipse's ATC run on an SAP object's saved version (system check variant); priority 1 error, 2 warning, 3 note. */
   atcCheck?: (uri: string, signal: AbortSignal) =>
     Promise<{ priority: number; checkTitle: string; messageTitle: string; uri: string; line?: number; column?: number }[]>;
+  /** Eclipse's rename, evaluated by SAP on the saved source: every place of the name, per object (nothing written). */
+  renamePlaces?: (input: { sourceUri: string; line: number; column: number; endColumn: number }, signal: AbortSignal) =>
+    Promise<RenamePlaces>;
   /** Eclipse's Data Preview: the first rows of a table, view or CDS entity, with SAP's column labels. */
   dataPreview?: (name: string, rows: number, signal: AbortSignal) => Promise<DataPreview>;
   /** Eclipse's version history of an SAP source (newest first) and one version's source. */
@@ -592,6 +600,8 @@ export interface EditorSlotProps {
   /** Double-click or Ctrl+click on a word: open the object it names (forward navigation). */
   /** Double-click / Ctrl+click on a name; `at` is where it stands (1-based line, start and end column). */
   onNavigate?: (word: string, line: string, at?: { line: number; start: number; end: number }) => void;
+  /** An SAP object's source: Alt+Shift+R renames the name at the cursor where SAP finds it (in the editor, unsaved). */
+  rename?: (line: number, column: number, endColumn: number) => Promise<RenamePlaces>;
   /** An SAP object's source: Ctrl+Space completes and F2 tells what a name is, asked of SAP (ADT). */
   complete?: (source: string, line: number, column: number) => Promise<{ text: string; kind: number; prefixLength: number }[]>;
   elementInfo?: (source: string, line: number, column: number) =>

@@ -114,3 +114,16 @@ describe("parseDataPreview", () => {
     });
   });
 });
+
+describe("renamePlaces", () => {
+  it("lists each place of the name per object, 1-based", async () => {
+    const { renamePlaces } = await import("./sap-repository.ts");
+    const xml = `<rename:renameRefactoring xmlns:rename="r"><rename:oldName>lv_total</rename:oldName><generic:genericRefactoring xmlns:generic="g"><generic:affectedObjects>`
+      + `<generic:affectedObject adtcore:uri="/sap/bc/adt/programs/programs/zp/source/main" adtcore:type="PROG/P" adtcore:name="ZP"><generic:textReplaceDeltas>`
+      + `<generic:textReplaceDelta><generic:rangeFragment>#start=8,9;end=8,17</generic:rangeFragment></generic:textReplaceDelta>`
+      + `<generic:textReplaceDelta><generic:rangeFragment>#start=9,4;end=9,12</generic:rangeFragment></generic:textReplaceDelta>`
+      + `</generic:textReplaceDeltas></generic:affectedObject></generic:affectedObjects></generic:genericRefactoring></rename:renameRefactoring>`;
+    expect(renamePlaces(xml)).toEqual({ oldName: "lv_total", objects: [{ uri: "/sap/bc/adt/programs/programs/zp/source/main", name: "ZP", type: "PROG/P",
+      places: [{ line: 8, start: 10, end: 18 }, { line: 9, start: 5, end: 13 }] }] });
+  });
+});
