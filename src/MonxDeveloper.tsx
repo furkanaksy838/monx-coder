@@ -41,6 +41,7 @@ import type {
   WorkspaceMode,
 } from "./contracts";
 import "./theme-tokens.css";
+import "./theme-bluesides.css";
 import "./styles.css";
 import "./ide.css";
 import {
@@ -3195,6 +3196,9 @@ export function MonxDeveloper({
                           tabSize: 4,
                           renderLineHighlight: "all",
                           overviewRulerLanes: 0,
+                          // no ruler edge line at the right of the code (27 Nov 2026: the lines tired the eyes)
+                          overviewRulerBorder: false,
+                          hideCursorInOverviewRuler: true,
                           showFoldingControls: "always",
                         }}
                         onMount={(editor, monaco) => {

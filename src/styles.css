@@ -849,7 +849,8 @@ textarea:focus-visible {
 }
 .bottom-panel {
   background: var(--mx-bg-ffffff);
-  border-top: 5px solid var(--mx-bd-eaecee);
+  /* one quiet line instead of a 5 px band (27 Nov 2026); the resize handle still shows on hover */
+  border-top: 1px solid color-mix(in srgb, var(--mx-bd-eaecee) 60%, transparent);
   height: 177px;
   min-height: 177px;
   display: flex;

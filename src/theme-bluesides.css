@@ -1,0 +1,165 @@
+/*
+ * "Mavi kenarlar" theme (27 Nov 2026, the user's idea): the activity bar, the side panel and the chat column are deep
+ * blue, the editor in the middle stays light. The light theme everywhere, and in those three columns the dark theme's
+ * tokens tinted blue (generated from theme-tokens.css by the session's theme_bluesides.py; edit there or here).
+ */
+:root[data-monx-theme="bluesides"] :is(.activity-bar, .side-panel, .monx-chat-panel, .chat-reopen) {
+  --mx-bd-0070f2: #3872b6;
+  --mx-bd-0a6ed1: #3e79b8;
+  --mx-bd-1d2d3e10: #6d8cae10;
+  --mx-bd-1d2d3e30: #6d8cae30;
+  --mx-bd-5d83ad: #547294;
+  --mx-bd-6f92b7: #506e90;
+  --mx-bd-7b91a8: #566e8a;
+  --mx-bd-7d93ab: #556e8a;
+  --mx-bd-899aaa: #566c86;
+  --mx-bd-899faf: #546c86;
+  --mx-bd-8fa7c5: #4b6686;
+  --mx-bd-a9bfd6: #456181;
+  --mx-bd-aa0808: #9b5367;
+  --mx-bd-b4c3d1: #48617b;
+  --mx-bd-b5d5bb: #47686e;
+  --mx-bd-b7c9db: #445e7c;
+  --mx-bd-b8cde3: #405d7e;
+  --mx-bd-bcc3ca: #4c6077;
+  --mx-bd-d9d9d9: #49596d;
+  --mx-bd-d9dfe4: #445870;
+  --mx-bd-d9e6f3: #385677;
+  --mx-bd-e5e5e5: #46566a;
+  --mx-bd-eaecee: #42546a;
+  --mx-bd-f0f1f2: #415268;
+  --mx-bg-0064d9: #1455a4;
+  --mx-bg-0070f2: #0e52a3;
+  --mx-bg-1b2b8f: #2b4f9b;
+  --mx-bg-1d2d3e: #446a98;
+  --mx-bg-1d2d3e55: #446a9855;
+  --mx-bg-256f3a: #357281;
+  --mx-bg-556b82: #335986;
+  --mx-bg-9ba8b4: #254871;
+  --mx-bg-9cb1c7: #1f4572;
+  --mx-bg-a9c6e3: #163f70;
+  --mx-bg-aa0808: #5f3f65;
+  --mx-bg-c9dbec: #163964;
+  --mx-bg-c9dcef: #143964;
+  --mx-bg-cfe0f1: #143862;
+  --mx-bg-d1efff: #0e3863;
+  --mx-bg-d4e2f0: #143761;
+  --mx-bg-d6e4f1: #143761;
+  --mx-bg-d9d9d9: #1b3a5f;
+  --mx-bg-d9e6f2: #133660;
+  --mx-bg-dce8f3: #13365f;
+  --mx-bg-dfebf5: #12355f;
+  --mx-bg-e0e4e8: #17375d;
+  --mx-bg-e5eff8: #11345d;
+  --mx-bg-e8f0f8: #11335d;
+  --mx-bg-e9730c: #5b5255;
+  --mx-bg-eaecee: #15345a;
+  --mx-bg-eaf0f5: #12345b;
+  --mx-bg-ebf8ff: #0d345e;
+  --mx-bg-edf1f5: #12335a;
+  --mx-bg-eef0f2: #143359;
+  --mx-bg-eef4fa: #10325b;
+  --mx-bg-eef4fb: #0f325c;
+  --mx-bg-eff1f2: #143359;
+  --mx-bg-f3f7fb: #10315a;
+  --mx-bg-f3f8fc: #0f315a;
+  --mx-bg-f4f8fb: #103159;
+  --mx-bg-f5f6f7: #123157;
+  --mx-bg-f5faf6: #103355;
+  --mx-bg-fdfefe: #0f3157;
+  --mx-bg-fff0f0: #192b50;
+  --mx-bg-fff3b8: #264053;
+  --mx-bg-fff4df: #1d3651;
+  --mx-bg-fff4f4: #182a4f;
+  --mx-bg-fff8d6: #1f3a51;
+  --mx-bg-ffffff: #112f54;
+  --mx-fg-000000: #ebebeb;
+  --mx-fg-0064d9: #5fa9ff;
+  --mx-fg-0070f2: #5ca7ff;
+  --mx-fg-0a6ed1: #65aff8;
+  --mx-fg-0b3f8a: #8db8f6;
+  --mx-fg-1d2d3e: #c1d1e2;
+  --mx-fg-243d56: #b3c9df;
+  --mx-fg-256f3a: #a3e0b5;
+  --mx-fg-2b7d2b: #9cdd9c;
+  --mx-fg-31516e: #a6c0d7;
+  --mx-fg-355b82: #9bb8d6;
+  --mx-fg-385c7e: #9db9d4;
+  --mx-fg-475e75: #a5b7c9;
+  --mx-fg-4ec3ff: #5cc8ff;
+  --mx-fg-556b82: #9fafc0;
+  --mx-fg-5a7795: #94a9be;
+  --mx-fg-5b7997: #92a8be;
+  --mx-fg-6b7f93: #97a5b3;
+  --mx-fg-6c4a00: #ffdf9b;
+  --mx-fg-7b91a8: #798fa7;
+  --mx-fg-8396a8: #7a8fa2;
+  --mx-fg-8a99a8: #7b8c9d;
+  --mx-fg-8d4f00: #ffcb89;
+  --mx-fg-8d5200: #ffcd89;
+  --mx-fg-9ba8b4: #748696;
+  --mx-fg-a20000: #ff7d7d;
+  --mx-fg-a65300: #ffbd7b;
+  --mx-fg-aa0808: #f97b7b;
+  --mx-fg-d32030: #ea717c;
+  --mx-fg-e9730c: #f7a864;
+  --mx-fg-ffffff: #f5f5f5;
+  /* UI5 fields and buttons inside the blue columns */
+  --sapTextColor: #eaf2ff;
+  --sapContent_LabelColor: #b7cbe6;
+  --sapContent_IconColor: #cfe0f7;
+  --sapField_Background: #112f54;
+  --sapField_TextColor: #eaf2ff;
+  --sapField_PlaceholderTextColor: #9fb7d6;
+  --sapField_BorderColor: #526f90;
+  --sapField_Hover_Background: #143358;
+  --sapList_Background: transparent;
+  --sapList_TextColor: #eaf2ff;
+  --sapButton_Background: transparent;
+  --sapButton_TextColor: #eaf2ff;
+  --sapButton_BorderColor: #526f90;
+  --sapButton_Lite_TextColor: #cfe0f7;
+  --sapGroup_ContentBackground: transparent;
+  --sapTitleColor: #ffffff;
+  --sapGroup_TitleTextColor: #ffffff;
+  color: #eaf2ff;
+}
+:root[data-monx-theme="bluesides"] :is(.side-panel, .monx-chat-panel) :is(h1, h2, h3, h4, .chat-header strong) {
+  color: #ffffff;
+}
+/* Theia's own chat (tree, input row, menus) reads the --theia-* colours */
+:root[data-monx-theme="bluesides"] .monx-chat-panel {
+  --theia-foreground: #eaf2ff;
+  --theia-descriptionForeground: #b7cbe6;
+  --theia-editor-background: #112f54;
+  --theia-editorWidget-background: #143358;
+  --theia-sideBar-background: #112f54;
+  --theia-panel-border: #42546a;
+  --theia-input-background: #143358;
+  --theia-input-foreground: #eaf2ff;
+  --theia-input-border: #526f90;
+  --theia-input-placeholderForeground: #9fb7d6;
+  --theia-list-hoverBackground: #1a3556;
+  --theia-list-activeSelectionBackground: #1a3556;
+  --theia-textLink-foreground: #8cc2ff;
+  --theia-focusBorder: #8cc2ff;
+  --theia-icon-foreground: #cfe0f7;
+  --theia-dropdown-background: #143358;
+  --theia-dropdown-foreground: #eaf2ff;
+  --theia-menu-background: #143358;
+  --theia-menu-foreground: #eaf2ff;
+  --theia-badge-background: #0070f2;
+  --theia-badge-foreground: #ffffff;
+}
+:root[data-monx-theme="bluesides"] .monx-chat-panel .theia-ChatInput {
+  /* the message box stays a light field: Monaco paints it with the editor's light colours */
+  --theia-input-background: #ffffff;
+  --theia-input-foreground: #1d2d3e;
+  --theia-input-placeholderForeground: #556b82;
+}
+:root[data-monx-theme="bluesides"] .monx-chat-panel .theia-ChatInput-Editor-Placeholder {
+  color: #556b82;
+}
+:root[data-monx-theme="bluesides"] .monx-chat-panel .theia-ChatInput-Editor-Box {
+  background: #ffffff;
+}
