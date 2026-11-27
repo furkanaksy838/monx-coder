@@ -281,3 +281,11 @@
 }
 .mxc-multi-row { padding: 3px 6px; border-radius: 6px; font-family: var(--theia-code-font-family, monospace); }
 .mxc-multi-row.on { background: color-mix(in srgb, var(--mxc-blue) 10%, transparent); }
+
+/* A narrow chat (27 Nov 2026: "Yeni nesne" and "Uygulandı" were drawn over each other): the title gives way and
+   ends with "…", the badge and the buttons keep their size and move to a second line when they do not fit */
+.mxc-head { flex-wrap: wrap; row-gap: 6px; }
+.mxc-title { overflow: hidden; flex: 1 1 140px; }
+.mxc-title-kind { flex: none; }
+.mxc-title-name { min-width: 0; }
+.mxc-head > :not(.mxc-title) { flex: none; }
