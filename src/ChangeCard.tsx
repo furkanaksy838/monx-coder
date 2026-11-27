@@ -127,12 +127,14 @@ function RequestField({ choice, local, what }: { choice: RequestChoice; local: b
     <>
       {choice.blocked.map((o) => (
         <div key={o.name} className="mxc-msg Negative">
-          {o.state === "C"
+          {choice.taken.includes(o)
+            ? `${o.name} SAP'de zaten var (paket ${o.package || "?"}${o.lock?.owner ? `, ${o.lock.owner}` : ""}). Başka bir ad seçin ya da var olanı değiştirin.`
+            : o.state === "C"
             ? `${o.name}, ${o.lock.owner} kullanıcısının ${o.lock.request} request'inde kilitli. Bu request'te görevin yok.`
             : `${o.name} şu an ${o.edited_by} tarafından düzenleniyor.`}
         </div>
       ))}
-      {choice.options && !choice.needsRequest && (
+      {choice.options && !choice.taken.length && !choice.needsRequest && (
         <div className="mxc-info">
           <span className="codicon codicon-lock" />
           {choice.local
@@ -140,7 +142,7 @@ function RequestField({ choice, local, what }: { choice: RequestChoice; local: b
             : `Nesne zaten ${choice.options.objects.find((o) => o.state === "B")?.lock.request || "kendi request'inde"} içinde kilitli; oraya yazılır.`}
         </div>
       )}
-      {choice.options && choice.needsRequest && (
+      {choice.options && !choice.taken.length && choice.needsRequest && (
         <div className="mxc-field">
           <span className="mxc-label">Request:</span>
           <select className="mxc-select" value={choice.request} aria-label="Request"
@@ -387,6 +389,15 @@ function OpenWorkcopy({ copy, live, services, state, applyResult, initialRequest
         {partial && !a.rolledBack && (
           <button className="mxc-btn reject" disabled={!!a.busy} onClick={() => void a.rollback()}>
             <span className="codicon codicon-discard" /> Geri al
+          </button>
+        )}
+        {a.choice.taken.length > 0 && (
+          <button className="mxc-ghost" onClick={() => {
+            onState("revise", "");
+            send(`${a.choice.taken.map((o) => `${o.name} (paket ${o.package || "?"})`).join(", ")} SAP'de zaten var. ` +
+              "Aynı nesneyi kullanılmayan başka bir adla yeniden hazırla.");
+          }}>
+            <span className="codicon codicon-sparkle" /> monX başka ad versin
           </button>
         )}
         {partial && total > 0 && (

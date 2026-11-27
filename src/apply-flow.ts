@@ -54,7 +54,11 @@ export function useRequestChoice({ objects, pkg, services, summary = "", initial
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  const blocked = (options?.objects || []).filter((o) => o.state === "C" || o.state === "F");
+  // 27 Nov 2026: a "new" object whose name SAP already has (ZDENEME in $TMP of another user) cannot be created;
+  // the step-by-step flow has no plan card to catch it, so the change card does
+  const asNew = new Set(objects.filter((o) => o.new).map((o) => o.name.toUpperCase()));
+  const taken = (options?.objects || []).filter((o) => o.exists && asNew.has(o.name.toUpperCase()));
+  const blocked = (options?.objects || []).filter((o) => o.state === "C" || o.state === "F" || taken.includes(o));
   // 27 Nov 2026: SAP answered "H" (local) for a new structure in package ZFURKAN, the card hid the request and the write
   // stopped ("bir request istiyor"). Local is the package's word: only a $ package skips the request.
   const lockedOnly = !!options && options.objects.every((o) => o.state === "B" || (o.state === "H" && local));
@@ -75,7 +79,7 @@ export function useRequestChoice({ objects, pkg, services, summary = "", initial
   }
   return {
     local, options, request, setRequest, newText, setNewText, loading, error, setError,
-    blocked, lockedOnly, needsRequest, requestReady, chosen, resolve,
+    blocked, taken, lockedOnly, needsRequest, requestReady, chosen, resolve,
   };
 }
 export type RequestChoice = ReturnType<typeof useRequestChoice>;
