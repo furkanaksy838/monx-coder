@@ -13,6 +13,7 @@ import {
 } from "./sap-enhancement.ts";
 import { createMinraClient, MinraError } from "./minra.ts";
 import { createAgentRoutes } from "./agent-routes.ts";
+import { startExecutor } from "./agent-executor.ts";
 import { takeBackThroughAdt, WRITABLE_SOURCE } from "./sap-repository.ts";
 import {
   currentUser,
@@ -237,6 +238,10 @@ export function createApi(env: ServerEnv, root: string) {
     home: (user) => resolve(usersDir, userFolder(user)),
     engine: (method, path, body, signal) => minra.engine(method, path, body, signal),
   });
+  // published code agents run by themselves: lease their runs on the brain's executor port (VPS-internal)
+  if (env.MONX_EXECUTOR_URL && !env.VITEST)
+    startExecutor({ url: String(env.MONX_EXECUTOR_URL).replace(/\/$/, ""), token: String(env.MONX_EXECUTOR_TOKEN || ""),
+      home: (user) => resolve(usersDir, userFolder(user)) });
   const locks = new Map<string, Promise<unknown>>();
   // Model menu: each SAP user's own model for their chats (catalog id). Only that user's requests carry it;
   // the portal's active model stays what it is for everyone else.
@@ -1418,7 +1423,7 @@ export function createApi(env: ServerEnv, root: string) {
           await writeFile(resolve(directory, `${version}.json`), snapshot, {
             flag: "wx",
           });
-          return { version, digest, handoff: handoffOf(ws) };
+          return { version, digest, handoff: handoffOf(ws), agent: ws.mode === "agent" ? ws : null };
         });
         if ("conflict" in result) {
           json(res, 409, result);
@@ -1435,7 +1440,18 @@ export function createApi(env: ServerEnv, root: string) {
             console.error(`[monx] handoff ready not sent: ${e?.message || e}`);
           }
         }
-        json(res, 200, { version: result.version, digest: result.digest, notified });
+        // a code agent: the brain keeps the published version and runs it on its trigger (schedule, mail)
+        let live: unknown = null;
+        let liveError: string | undefined;
+        if (result.agent) {
+          try {
+            live = await agents.publishLive(result.agent, String(input.releaseNote).trim());
+          } catch (e: any) {
+            liveError = String(e?.message || e).slice(0, 300);
+            console.error(`[monx] publish to the brain failed: ${liveError}`);
+          }
+        }
+        json(res, 200, { version: result.version, digest: result.digest, notified, live, liveError });
         return;
       }
       json(res, 404, {

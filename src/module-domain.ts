@@ -265,7 +265,7 @@ export function createModuleWorkspace(
 export interface AgentCodegen {
   files: { "agent.py": string };
   permissions: { sap_read: string[]; sap_actions: string[] };
-  trigger: { type: string; schedule?: string };
+  trigger: { type: string; schedule?: string; address?: string };
   todo: string[];
 }
 
@@ -281,7 +281,9 @@ export function applyCodegen(ws: Workspace, gen: AgentCodegen): Workspace {
       sap_actions: gen.permissions?.sap_actions || [],
     };
     // the template's own trigger (sent with the design) wins; the design's schedule only when it had none
-    if ((!data.trigger || data.trigger.type === "manual") && gen.trigger?.type === "cron") data.trigger = gen.trigger;
+    // a mail trigger (30 Nov 2026) too: the brain starts the published agent when a mail comes to that address
+    if ((!data.trigger || data.trigger.type === "manual") && (gen.trigger?.type === "cron" || gen.trigger?.type === "mail"))
+      data.trigger = gen.trigger;
     manifest.content = stringify(data);
   }
   const readme = ws.files.find((f) => f.path === "README.md");

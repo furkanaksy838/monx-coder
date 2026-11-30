@@ -86,6 +86,14 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
     const n = (previous[0]?.n || 0) + 1;
     const signal = () => AbortSignal.timeout(240000);
     const call = async (op: string, args: any) => {
+      if (op === "trigger") {
+        // Test: a mail-triggered agent gets the newest mail to its address; otherwise how it was started
+        if (settings.trigger?.type !== "mail") return { type: "manual" };
+        const out = await opts.engine("POST", "/v1/code-agent/trigger", { trigger: settings.trigger }, signal());
+        if (out.status === 404) throw new Error(`${settings.trigger.address || "Tetikleyici"} adresine henüz mail gelmedi; bir deneme maili gönderin.`);
+        if (out.status >= 300) throw new Error(out.body?.message || out.body?.code || `HTTP ${out.status}`);
+        return out.body;
+      }
       const path = op === "sap.read" ? "/v1/code-agent/sap-read" : op === "ai.ask" ? "/v1/code-agent/ai"
         : op === "notify" ? "/v1/code-agent/notify" : op === "report" ? "/v1/code-agent/report"
         : `/v1/sap-actions/${encodeURIComponent(String(args?.id || ""))}/prepare`;
@@ -116,6 +124,7 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
     }
     const t = settings.trigger;
     const trigger = t.type === "schedule" || t.schedule ? `Zamanlanmış ${t.schedule || ""}`.trim()
+      : t.type === "mail" ? `E-posta ${t.address || ""}`.trim()
       : t.type === "event" ? `Olay ${t.event || ""}`.trim() : "Elle";
     // the agent's definition (monx.agent.yaml) for Ajan Takip > Tanım ve onay kuralları; a failure never fails the run
     // handoffId (26 Nov 2026): one request = one agent; the request shows this code agent as where it runs
@@ -158,6 +167,19 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
     await rm(secretsFile(user, id), { force: true });
   }
 
+  /** A published version to the brain (30 Nov 2026): it then runs by itself on its trigger (schedule, mail). */
+  async function publishLive(ws: Workspace, releaseNote: string) {
+    const settings = agentSettings(ws);
+    const out = await opts.engine("POST", "/v1/code-agent/publish", {
+      agentId: ws.id, agentName: ws.name, releaseNote,
+      files: Object.fromEntries(ws.files.map((f) => [f.path, f.content])),
+      settings: { trigger: settings.trigger, sapRead: settings.sapRead, sapActions: settings.sapActions,
+        approvers: settings.approvers, description: settings.description },
+    }, AbortSignal.timeout(30000));
+    if (out.status >= 300) throw new Error(out.body?.message || out.body?.code || `HTTP ${out.status}`);
+    return out.body;
+  }
+
   return {
     execute,
     runs,
@@ -173,6 +195,7 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
           : r.status === "timeout" ? `Test #${r.n}: süre doldu` : `Test #${r.n} başarısız: ${(r.error || "").split("\n").slice(-1)[0]}`,
       } };
     },
+    publishLive,
     /** Publishing needs a passed test of exactly these files (instead of a written waiver). */
     async passedTest(user: string, ws: Workspace, runId: string) {
       const r = (await runs(user, ws.id)).find((x) => String(x.n) === String(runId)) as (RunRecord & { digest?: string }) | undefined;

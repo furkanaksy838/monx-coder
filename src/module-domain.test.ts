@@ -204,3 +204,17 @@ describe("flowSummary (26 Nov 2026)", () => {
     ] })).toBe("Her iş günü 08:30 → VBAK'tan oku");
   });
 });
+
+describe("mail trigger from the canvas", () => {
+  it("applyCodegen writes the mail trigger into monx.agent.yaml", async () => {
+    const { applyCodegen, createModuleWorkspace } = await import("./module-domain.ts");
+    const { parse } = await import("yaml");
+    const ws = createModuleWorkspace("agent", { name: "Sipariş ajanı", description: "d", owner: "FA-0021",
+      trigger: "manual", schedule: "" } as any);
+    applyCodegen(ws, { files: { "agent.py": "def main():\n    return 1\n" }, permissions: { sap_read: ["KNA1"], sap_actions: [] },
+      trigger: { type: "mail", address: "+siparis" }, todo: [] });
+    const yaml = parse(ws.files.find((f) => f.path === "monx.agent.yaml")!.content);
+    expect(yaml.trigger).toEqual({ type: "mail", address: "+siparis" });
+    expect(yaml.permissions.sap_read).toEqual(["KNA1"]);
+  });
+});
