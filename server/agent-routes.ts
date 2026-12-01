@@ -100,7 +100,8 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
       // monx.notify: the brain puts it in the Fiori bell (and Teams); a test run goes to the developer only
       const body = op === "agent.call" ? { params: args?.params || {} }
         : op === "notify" || op === "report"
-          ? { ...args, agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`, test: mode === "test" }
+          ? { ...args, agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`, test: mode === "test",
+              ...(op === "notify" ? { approvers: settings.approvers } : {}) }
         : args;
       const out = await opts.engine("POST", path, body, signal());
       if (out.status >= 300) throw new Error(out.body?.message || out.body?.error || out.body?.code || `HTTP ${out.status}`);
