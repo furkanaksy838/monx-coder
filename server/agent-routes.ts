@@ -53,6 +53,10 @@ export function runDiagnostics(record: Pick<RunRecord, "status" | "error" | "car
   return out;
 }
 
+/** A test's İnsan onayı card is checked this often, for at most this long. */
+const WATCH_EVERY_MS = 10_000;
+const WATCH_MS = 24 * 3600_000;
+
 export function createAgentRoutes(opts: { home: (user: string) => string; engine: Engine }) {
   const runsDir = (user: string, id: string) => resolve(opts.home(user), "agent-runs", id);
   const secretsFile = (user: string, id: string) => resolve(opts.home(user), "agent-secrets", `${id}.json`);
@@ -78,20 +82,33 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
   }
 
   /** Runs a workspace once: every SDK request goes to the brain through SAP in this user's session. */
-  async function execute(user: string, ws: Workspace, mode: "test" | "run") {
+  async function execute(user: string, ws: Workspace, mode: "test" | "run", resume?: Record<string, unknown>) {
     const settings = agentSettings(ws);
     const all = await secrets(user, ws.id);
     const given = Object.fromEntries(settings.secrets.filter((s) => s in all).map((s) => [s, all[s]]));
     const previous = await runs(user, ws.id);
     const n = (previous[0]?.n || 0) + 1;
     const signal = () => AbortSignal.timeout(240000);
+    let waiting: { ref: string; node: string; approvers: string[] } | undefined;
     const call = async (op: string, args: any) => {
       if (op === "trigger") {
+        // İnsan onayından sonra: the decision and the state the run kept (monx.approve)
+        if (resume) return resume;
         // Test: a mail-triggered agent gets the newest mail to its address; otherwise how it was started
         if (settings.trigger?.type !== "mail") return { type: "manual" };
         const out = await opts.engine("POST", "/v1/code-agent/trigger", { trigger: settings.trigger }, signal());
         if (out.status === 404) throw new Error(`${settings.trigger.address || "Tetikleyici"} adresine henüz mail gelmedi; bir deneme maili gönderin.`);
         if (out.status >= 300) throw new Error(out.body?.message || out.body?.code || `HTTP ${out.status}`);
+        return out.body;
+      }
+      if (op === "approval") {
+        // İnsan onayı (monx.approve): the card goes to the Onay Kutusu; a test goes on when it is decided (watch)
+        const out = await opts.engine("POST", "/v1/code-agent/approval-wait", {
+          ...args, agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`, test: mode === "test",
+          approvers: args?.approvers?.length ? args.approvers : settings.approvers,
+        }, signal());
+        if (out.status >= 300) throw new Error(out.body?.message || out.body?.error || out.body?.code || `HTTP ${out.status}`);
+        waiting = { ref: String(out.body?.ref || ""), node: String(args?.node || ""), approvers: out.body?.approvers || [] };
         return out.body;
       }
       const path = op === "sap.read" ? "/v1/code-agent/sap-read" : op === "ai.ask" ? "/v1/code-agent/ai"
@@ -149,11 +166,45 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
         recordsPosted = { error: e?.message || String(e) };
       }
     }
-    const record: RunRecord & { digest: string; recordsPosted?: typeof recordsPosted } = { n, mode,
-      revision: ws.serverRevision || "", startedAt, startedBy: user, ...done, recordsPosted, digest: filesDigest(ws) };
+    const record: RunRecord & { digest: string; recordsPosted?: typeof recordsPosted; waiting?: typeof waiting;
+      resumedFrom?: unknown } = { n, mode, revision: ws.serverRevision || "", startedAt, startedBy: user, ...done,
+      recordsPosted, digest: filesDigest(ws), ...(waiting ? { waiting } : {}),
+      ...(resume ? { resumedFrom: { node: resume.node, decision: resume.decision, by: resume.by } } : {}) };
     await mkdir(runsDir(user, ws.id), { recursive: true });
     await writeFile(resolve(runsDir(user, ws.id), `${n}.json`), JSON.stringify(record));
+    if (waiting?.ref && mode === "test" && record.status === "passed") watch(user, ws, waiting);
     return record;
+  }
+
+  /** A test that opened an İnsan onayı card: when it is decided (Onay Kutusu), the test goes on from that block with
+   * the state it kept, as a new test run. Kept in memory: a restart of Coder ends the watch (Test again). */
+  const watching = new Map<string, ReturnType<typeof setInterval>>();
+  function watch(user: string, ws: Workspace, w: { ref: string; node: string }) {
+    const key = `${user}:${w.ref}`;
+    if (watching.has(key)) return;
+    const until = Date.now() + WATCH_MS;
+    let busy = false;
+    const timer = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        if (Date.now() > until) return stop();
+        const out = await opts.engine("GET", `/v1/code-agent/approvals/${encodeURIComponent(w.ref)}`, undefined,
+          AbortSignal.timeout(30000));
+        const st = out.body?.status;
+        if (out.status === 404) return stop();
+        if (out.status >= 300 || !["approved", "rejected", "expired"].includes(st)) return;
+        stop();
+        await execute(user, ws, "test", { type: "approval", node: out.body?.resume?.node || w.node, decision: st,
+          by: out.body?.decidedBy || "", comment: out.body?.comment || null, state: out.body?.resume?.state || {} });
+      } catch {
+        // the SAP session may have ended or the brain restarted: try again on the next tick
+      } finally {
+        busy = false;
+      }
+    }, WATCH_EVERY_MS);
+    const stop = () => { clearInterval(timer); watching.delete(key); };
+    watching.set(key, timer);
   }
 
   /** Kod ajanını sil: off the brain first (Ajan Takip and its request; only the owner may), then its runs and secrets
@@ -188,11 +239,13 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
     /** The editor's Test et: the workspace as it is in the editor. */
     async test(user: string, ws: Workspace) {
       const r = await execute(user, ws, "test");
+      const wait = (r as any).waiting;
       return { record: r, result: {
         runId: String(r.n), passed: r.status === "passed" ? 1 : 0, failed: r.status === "passed" ? 0 : 1,
         skipped: 0, diagnostics: runDiagnostics(r),
         summary: r.status === "passed"
           ? `Test #${r.n} geçti (${(r.durationMs / 1000).toFixed(1)} sn)${r.cards.length ? ` · ${r.cards.length} onay bekleyen SAP içi ajan` : ""}`
+            + (wait ? ` · İnsan onayı bekliyor (Onay Kutusu: ${(wait.approvers || []).join(", ")}); kararınızdan sonra test o bloktan sürer` : "")
           : r.status === "timeout" ? `Test #${r.n}: süre doldu` : `Test #${r.n} başarısız: ${(r.error || "").split("\n").slice(-1)[0]}`,
       } };
     },

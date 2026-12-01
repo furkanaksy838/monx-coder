@@ -63,6 +63,15 @@ describe("code agent runner", () => {
     expect(() => guard(s, "ai.ask", {}, { tokens: 1000, calls: 0 })).toThrow(/bütçe/);
   });
 
+  it("opens one İnsan onayı per run (monx.approve; the decision starts the agent again)", () => {
+    const s = agentSettings(ws(""));
+    const spent = { tokens: 0, calls: 0 };
+    expect(() => guard(s, "approval", { node: "" }, spent)).toThrow(/node/);
+    const fresh = { tokens: 0, calls: 0 };
+    expect(() => guard(s, "approval", { node: "gate" }, fresh)).not.toThrow();
+    expect(() => guard(s, "approval", { node: "gate" }, fresh)).toThrow(/bir İnsan onayı/);
+  });
+
   it("reads the approvers of the Onay Kutusu and says where a card went", () => {
     const w = ws("");
     w.files[1].content = stringify({ name: "deneme", description: "Bildirimlerden sipariş", approvers: ["fa-0021", "MCELEN"], permissions: {} });
