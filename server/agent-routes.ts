@@ -105,7 +105,7 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
         // İnsan onayı (monx.approve): the card goes to the Onay Kutusu; a test goes on when it is decided (watch)
         const out = await opts.engine("POST", "/v1/code-agent/approval-wait", {
           ...args, agentId: ws.id, agentName: ws.name, runRef: `${ws.id}:${n}`, test: mode === "test",
-          approvers: args?.approvers?.length ? args.approvers : settings.approvers,
+          approvers: args?.approvers?.length ? args.approvers : args?.role ? [] : settings.approvers,
         }, signal());
         if (out.status >= 300) throw new Error(out.body?.message || out.body?.error || out.body?.code || `HTTP ${out.status}`);
         waiting = { ref: String(out.body?.ref || ""), node: String(args?.node || ""), approvers: out.body?.approvers || [] };
@@ -193,10 +193,14 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
           AbortSignal.timeout(30000));
         const st = out.body?.status;
         if (out.status === 404) return stop();
-        if (out.status >= 300 || !["approved", "rejected", "expired"].includes(st)) return;
+        if (out.status >= 300 || !["approved", "rejected", "expired", "failed"].includes(st)) return;
+        // an SAP card: wait until SAP answered, then go on with its outputs (done) or its error (failed)
+        if (out.body?.sap && st === "approved" && !out.body?.done) return;
         stop();
-        await execute(user, ws, "test", { type: "approval", node: out.body?.resume?.node || w.node, decision: st,
-          by: out.body?.decidedBy || "", comment: out.body?.comment || null, state: out.body?.resume?.state || {} });
+        const decision = out.body?.sap ? (st === "approved" ? "done" : st) : st;
+        await execute(user, ws, "test", { type: "approval", node: out.body?.resume?.node || w.node, decision,
+          by: out.body?.decidedBy || "", comment: out.body?.comment || out.body?.error?.message || null,
+          state: out.body?.resume?.state || {}, outputs: out.body?.outputs || {} });
       } catch {
         // the SAP session may have ended or the brain restarted: try again on the next tick
       } finally {

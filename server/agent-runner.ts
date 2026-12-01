@@ -251,17 +251,22 @@ def trigger():
     return _rpc("trigger")
 
 
-def approve(node, title, message="", approvers=None, hours=24, state=None):
-    """İnsan onayı: Onay Kutusu'na kart açar (onaycılar: verilen SAP kullanıcıları, yoksa yaml approvers, yoksa siz)
+def approve(node, title, message="", approvers=None, hours=24, state=None, role=None, card=None):
+    """İnsan onayı: Onay Kutusu'na kart açar (onaycılar: verilen SAP kullanıcıları ve/veya role="PFCG_ROLU" taşıyan
+    herkes; ikisi de yoksa yaml approvers, o da yoksa siz; ilk karar geçerli)
     ve koşu "onay bekliyor" diye biter. Karar gelince ajan yeniden başlar; monx.trigger() {"type": "approval",
     "node": node, "decision", "by", "comment", "state": state} döner, ajan o bloktan devam eder. state: o ana kadarki
     sonuçlar (JSON, en fazla 200 KB). Süre (hours) dolarsa decision "expired" olur. Test et'te kart [TEST] diye size
-    düşer; kararınızdan sonra Coder testi o bloktan sürdürür."""
+    düşer; kararınızdan sonra Coder testi o bloktan sürdürür.
+    card: monx.agents.call'ın "approval" cevabı (SAP işlemi kartı): onaylanınca işlem SAP'de onaycının kullanıcısıyla
+    çalışır, ajan SAP'nin cevabıyla devam eder (decision "done" ve trigger()["outputs"], ya da "failed")."""
     if isinstance(approvers, str):
         approvers = [approvers]
     return _rpc("approval", node=str(node), title=str(title or ""), message=str(message or ""),
                 approvers=[str(a).upper() for a in approvers or [] if str(a).strip()], hours=int(hours or 24),
-                state=state or {})
+                state=state or {}, role=str(role or "").upper(),
+                **({"proposalToken": card.get("proposalToken"), "card": card.get("card") or {}}
+                   if isinstance(card, dict) and card.get("proposalToken") else {}))
 
 
 def log(*parts):
@@ -398,6 +403,9 @@ export async function runAgent(ws: Workspace, opts: {
                 out = await opts.call(msg.op, msg.args);
                 if (msg.op === "ai.ask") spent.tokens += Number(out?.tokens) || 0;
                 if (msg.op === "agent.call" && out?.status === "approval") cards.push(out);
+                // an SAP card the agent waits for (monx.approve(card=...)) is in the Onay Kutusu already
+                if (msg.op === "approval" && msg.args?.proposalToken)
+                  cards.splice(0, cards.length, ...cards.filter((c: any) => c?.proposalToken !== msg.args.proposalToken));
               }
               calls.push({ op: msg.op, ok: true, ms: Date.now() - t });
               reply(msg.id, { ok: true, result: out });
