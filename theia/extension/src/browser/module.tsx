@@ -221,8 +221,28 @@ function Workbench({
     const controller = new AbortController();
     void fetch("/api/monx/status", { signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok)
-          throw new Error("Theia MONX backend bağlantısı kurulamadı.");
+        if (!response.ok) {
+          // SSO session gone: go back through the SAP launch instead of
+          // leaving a bare error on screen (guarded against a redirect loop).
+          const body = await response.json().catch(() => ({}));
+          if (response.status === 401 && typeof body.launch === "string") {
+            let recent = false;
+            try {
+              const last = Number(sessionStorage.getItem("monx.relaunch") || 0);
+              recent = Date.now() - last < 60_000;
+              sessionStorage.setItem("monx.relaunch", String(Date.now()));
+            } catch { /* storage unavailable: still relaunch once */ }
+            if (!recent) {
+              window.location.assign(body.launch);
+              return;
+            }
+          }
+          throw new Error(
+            typeof body.error === "string"
+              ? body.error
+              : "MONX servislerine ulaşılamadı. Sayfayı yenileyin.",
+          );
+        }
         const status = await response.json();
         const all = createHttpServices("/api/monx");
         if (!controller.signal.aborted)
