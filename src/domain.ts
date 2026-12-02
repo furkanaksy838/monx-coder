@@ -390,12 +390,16 @@ export function validateLocal(workspace: Workspace): Diagnostic[] {
             )
           )
             add("error", "Geçerli system_roles listesi zorunlu.", file.path);
+          // mail (30 Nov 2026: e-postayla başlayan ajan, adres zorunlu) and schedule (cron's name in the brain)
           if (
             !value.trigger ||
-            !["manual", "cron", "event"].includes(value.trigger.type) ||
-            (value.trigger.type === "cron" &&
+            !["manual", "cron", "schedule", "event", "mail"].includes(value.trigger.type) ||
+            (["cron", "schedule"].includes(value.trigger.type) &&
               (typeof value.trigger.schedule !== "string" ||
-                !value.trigger.schedule.trim()))
+                !value.trigger.schedule.trim())) ||
+            (value.trigger.type === "mail" &&
+              (typeof value.trigger.address !== "string" ||
+                !value.trigger.address.trim()))
           )
             add("error", "Geçerli tetikleyici tanımı zorunlu.", file.path);
           if (

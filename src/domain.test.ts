@@ -134,6 +134,19 @@ describe("truthful local validation", () => {
     ).toBe(true);
     expect(results.some((d) => d.message.includes("backend"))).toBe(true);
   });
+  it("accepts a mail trigger with its address (2 Dec 2026: publishing a mail agent failed with HTTP 400)", () => {
+    const yaml = (trigger: string) => ["name: siparis", "owner: FA-0021", "system_roles: [dev]", trigger,
+      "budget: {tokens_per_run: 1000, timeout_s: 60}", "permissions: {sap_read: [KNA1], sap_actions: []}"].join("\n");
+    const triggerError = (t: string) => {
+      const ws = createWorkspace("Ajan", "agent");
+      ws.files.find((f) => f.path === "monx.agent.yaml")!.content = yaml(t);
+      return validateLocal(ws).some((d) => d.message === "Geçerli tetikleyici tanımı zorunlu.");
+    };
+    expect(triggerError("trigger: {type: mail, address: '+siparis'}")).toBe(false);
+    expect(triggerError("trigger: {type: mail}")).toBe(true);
+    expect(triggerError("trigger: {type: schedule, schedule: '0 8 * * 1-5'}")).toBe(false);
+    expect(triggerError("trigger: {type: webhook}")).toBe(true);
+  });
   it("reports invalid JSON from an editable file", () => {
     const ws = createWorkspace("Uygulama", "fiori");
     ws.files[0].content = "{invalid";
