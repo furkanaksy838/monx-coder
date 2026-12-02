@@ -203,13 +203,16 @@ def record(key, status, message="", label=None, type="", plant="", info=None, no
          plant=str(plant or ""), info=info or {}, note=note)
 
 
-def notify(subject, body="", channel="teams", user=None, role=None, files=None, emails=None, approve=False):
+def notify(subject, body="", channel="teams", user=None, role=None, files=None, emails=None, approve=False,
+           reply_to=None):
     """Bildirim gönderir: alıcının Fiori ziline düşer; channel="teams" ve monX'te Teams bağlantısı varsa Teams'e de gider.
     Alıcı: user="KULLANICI" ya da role="PFCG_ROLU"; ikisi de yoksa ajan sahibi. Test koşusunda yalnız size [TEST] diye gelir.
     E-posta: emails=["ad@firma.com", ...] (channel kendiliğinden "email"); yalnız izinli alan adlarına gider, rapor
     dosyası ek olarak gider. Test koşusunda gerçek alıcılara gitmez.
     approve=True (yalnız e-posta): mail hemen gitmez; Onay Kutusu'na kart düşer (Kime, Konu, İçerik), onaycı
     (yaml approvers, yoksa siz) "Onayla" deyince gönderilir. Dönen sözlükte approval.runId olur.
+    reply_to (yalnız e-posta): cevaplanan mail (monx.trigger()["mail"]); mail müşterinin yazışmasında görünür,
+    müşterinin cevabı ajanın adresine gelir ve ajan yazışmanın tamamıyla yeniden başlar.
     files: monx.report'un döndürdükleri; Teams kartında "indir" düğmesi, zilde bağlantı, e-postada ek olur."""
     to = {"kind": "user", "user": str(user)} if user else {"kind": "role", "role": str(role)} if role else {"kind": "owner"}
     if isinstance(emails, str):
@@ -220,7 +223,8 @@ def notify(subject, body="", channel="teams", user=None, role=None, files=None, 
         files = [files]
     linked = [{"fileId": f["fileId"]} for f in files or [] if isinstance(f, dict) and f.get("fileId")]
     return _rpc("notify", subject=str(subject), body=str(body or ""), channel=str(channel or "teams"), to=to,
-                files=linked, emails=[str(e) for e in emails or []], approve=bool(approve and emails))
+                files=linked, emails=[str(e) for e in emails or []], approve=bool(approve and emails),
+                replyTo={k: reply_to.get(k) for k in ("messageId", "replyTo", "address")} if isinstance(reply_to, dict) else {})
 
 
 def _column(c):
