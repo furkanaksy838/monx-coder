@@ -179,6 +179,7 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
   /** A test that opened an İnsan onayı card: when it is decided (Onay Kutusu), the test goes on from that block with
    * the state it kept, as a new test run. Kept in memory: a restart of Coder ends the watch (Test again). */
   const watching = new Map<string, ReturnType<typeof setInterval>>();
+  const testing = new Set<string>();
   function watch(user: string, ws: Workspace, w: { ref: string; node: string }) {
     const key = `${user}:${w.ref}`;
     if (watching.has(key)) return;
@@ -242,7 +243,22 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
     remove,
     /** The editor's Test et: the workspace as it is in the editor. */
     async test(user: string, ws: Workspace) {
-      const r = await execute(user, ws, "test");
+      // one test of an agent at a time (2 Dec 2026: a double Test et made two runs, two cards, two sales orders)
+      const key = `${user}:${ws.id}`;
+      if (testing.has(key)) throw new Error("Bu ajanın bir testi zaten çalışıyor; bitmesini bekleyin.");
+      testing.add(key);
+      let r: Awaited<ReturnType<typeof execute>>;
+      try {
+        // a new test ends the earlier ones: their open cards close and their watches stop, so an old card can no
+        // longer carry an old test on (and open an SAP document)
+        for (const [k, timer] of watching)
+          if (k.startsWith(`${key}:`)) { clearInterval(timer); watching.delete(k); }
+        await opts.engine("POST", "/v1/code-agent/approvals/close-tests", { agentId: ws.id },
+          AbortSignal.timeout(20000)).catch(() => undefined);
+        r = await execute(user, ws, "test");
+      } finally {
+        testing.delete(key);
+      }
       const wait = (r as any).waiting;
       return { record: r, result: {
         runId: String(r.n), passed: r.status === "passed" ? 1 : 0, failed: r.status === "passed" ? 0 : 1,
