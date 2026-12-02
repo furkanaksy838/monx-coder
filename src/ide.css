@@ -1413,6 +1413,18 @@ body.monx-resizing-rows {
 .agent-diff .add { color: var(--mx-fg-256f3a); }
 .agent-diff .del { color: var(--mx-fg-aa0808); text-decoration: line-through; }
 .run-chip { cursor: pointer; border: 0; font: inherit; }
+/* Ajan işlemleri > Version'lar (2 Dec 2026): versions, the SAP objects of the live one, the SAP operations */
+.agent-versions { display: flex; flex-direction: column; gap: 6px; }
+.agent-versions h5 { margin: 8px 0 0; font-size: var(--sapFontSmallSize); color: var(--mx-fg-556b82); }
+.agent-version { border: 1px solid var(--mx-bd-e5e5e5); border-radius: var(--sapButton_BorderCornerRadius); padding: 6px 10px; }
+.agent-version.current { border-left: 3px solid var(--mx-fg-0064d9); }
+.agent-version header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.agent-version p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.agent-sap-objects, .agent-sap-ops { border-collapse: collapse; width: 100%; font-size: var(--sapFontSmallSize); }
+.agent-sap-objects th, .agent-sap-objects td, .agent-sap-ops th, .agent-sap-ops td { text-align: left; vertical-align: top;
+  padding: 3px 6px; border-bottom: 1px solid var(--mx-bd-e5e5e5); overflow-wrap: anywhere; }
+.agent-sap-objects th { width: 110px; color: var(--mx-fg-556b82); font-weight: normal; }
+.agent-sap-ops tr.failed td, .agent-sap-ops tr.rejected td { color: var(--mx-fg-aa0808); }
 .run-chip.failed, .run-chip.timeout { color: var(--mx-fg-aa0808); }
 .run-chip.passed { color: var(--mx-fg-256f3a); }
 

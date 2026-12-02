@@ -371,11 +371,11 @@ function TemplateList({
               {t.request && <p className="card-text">İstek: {t.request}</p>}
               {t.description && <p className="card-text">{t.description}</p>}
               <span className="card-chips">
-                {t.version && t.version > 1 ? <span className="chip">sürüm {t.version}</span> : null}
+                {t.version && t.version > 1 ? <span className="chip">version {t.version}</span> : null}
                 <span className="chip">{templateTrigger(t)}</span>
                 <span className="chip">{TEMPLATE_STATUS[t.stage || t.status] || t.stage || t.status}</span>
                 {(t.life?.systems || []).map((b) => (
-                  <span key={b.system} className="chip">{b.system} · sürüm {b.version}</span>
+                  <span key={b.system} className="chip">{b.system} · version {b.version}</span>
                 ))}
                 <span className="chip">{t.sentBy}</span>
               </span>
@@ -395,7 +395,7 @@ function TemplateList({
               )}
               {t.publishedVersion && (
                 <small className="card-meta">
-                  Yayınlandı · sürüm {t.publishedVersion}
+                  Yayınlandı · version {t.publishedVersion}
                   {t.publishedAt ? ` · ${t.publishedAt.slice(0, 16).replace("T", " ")}` : ""}
                 </small>
               )}
@@ -408,9 +408,9 @@ function TemplateList({
                   // a new version of an agent the developer already writes: its code agent gets the change as a
                   // proposal (Değişiklikler), the developer's own code is never overwritten without review
                   <button disabled={!!busy} onClick={() => void update(t, earlier(t)!)}
-                    title={`${earlier(t)!.name} kod ajanına bu sürümün değişikliklerini öneri olarak getirir`}>
+                    title={`${earlier(t)!.name} kod ajanına bu version'ın değişikliklerini öneri olarak getirir`}>
                     <Icon name="synchronize" />
-                    Kod ajanını güncelle{t.version && t.version > 1 ? ` (sürüm ${t.version})` : ""}
+                    Kod ajanını güncelle{t.version && t.version > 1 ? ` (version ${t.version})` : ""}
                   </button>
                 ) : (
                   <button disabled={!!busy} onClick={() => void adopt(t)}>
@@ -420,7 +420,7 @@ function TemplateList({
                 )}
                 {services.publishAgentTemplate && t.status === "accepted" && !t.publishedVersion && (
                   <button disabled={!!busy} onClick={() => void publish(t)}
-                    title="Danışmanın onayladığı sürümü yayınlar; danışman Fiori'deki zilinden görür">
+                    title="Danışmanın onayladığı version'ı yayınlar; danışman Fiori'deki zilinden görür">
                     <Icon name="upload-to-cloud" />
                     Yayınla
                   </button>
@@ -592,9 +592,10 @@ export function AgentPanel({
                       <Icon name="document-text" />
                       Doküman
                     </button>
-                    <button onClick={() => setVersionsOf(ws)}>
+                    <button onClick={() => (services.agentApi ? setOps({ ws, tab: "versions" }) : setVersionsOf(ws))}
+                      title="Yayımlanan version'lar: ne değişti, SAP'de neyi kullanıyor, SAP işlem kaydı">
                       <Icon name="history" />
-                      Sürümler
+                      Version'lar
                     </button>
                     <button onClick={() => onExport(ws)}>
                       <Icon name="download" />
@@ -652,7 +653,7 @@ function VersionsDialog({
   useEffect(() => {
     ref.current?.showModal();
     if (!services.versions) {
-      setError("Sürüm servisi bağlı değil.");
+      setError("Version servisi bağlı değil.");
       return;
     }
     void services
@@ -663,7 +664,7 @@ function VersionsDialog({
   return (
     <dialog className="monx-dialog" ref={ref} onClose={onClose} onCancel={onClose}>
       <div className="dialog-title">
-        <h2>{workspace.name} · Sürümler</h2>
+        <h2>{workspace.name} · Version'lar</h2>
         <Button design="Transparent" icon="decline" accessibleName="Kapat" onClick={onClose} />
       </div>
       <div className="dialog-body">
@@ -674,7 +675,7 @@ function VersionsDialog({
             <table className="module-table">
               <thead>
                 <tr>
-                  <th>Sürüm</th>
+                  <th>Version</th>
                   <th>Not</th>
                   <th>SHA-256</th>
                 </tr>
@@ -691,8 +692,8 @@ function VersionsDialog({
             </table>
           ) : (
             <p className="muted">
-              Henüz sürüm yok. Ajanı açıp kaydettikten sonra Sürüm oluştur ile ilk
-              sürümü yayınlayabilirsiniz.
+              Henüz version yok. Ajanı açıp kaydettikten sonra Version oluştur ile ilk
+              version'ı yayınlayabilirsiniz.
             </p>
           ))}
       </div>

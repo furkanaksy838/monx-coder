@@ -197,6 +197,9 @@ export interface PublishedVersion {
   digest: string;
   /** the agent came from a business user's template and they were told it is ready (Fiori bell) */
   notified?: boolean;
+  /** a code agent: the version the brain keeps and runs (Version 1, 2 ...), or why the brain did not take it */
+  liveVersion?: number;
+  liveError?: string;
 }
 
 /** Implement in Theia backend / MONX API. No provider credentials belong in these DTOs. */

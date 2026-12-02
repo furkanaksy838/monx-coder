@@ -176,7 +176,7 @@ describe("updateFromTemplate", () => {
     const code = p.changes.find((c) => c.path === "agent.py")!;
     expect(code.before).toContain("benim kodum");            // shown as a diff, nothing overwritten yet
     expect(code.after).toContain("yeni");
-    expect(p.changes.find((c) => c.path === "README.md")!.after).toContain("## Sürüm 2");
+    expect(p.changes.find((c) => c.path === "README.md")!.after).toContain("## Version 2");
     expect(p.workspace?.id).toBe(ws.id);
     expect(ws.files.find((f) => f.path === "agent.py")!.content).toContain("benim kodum");
   });

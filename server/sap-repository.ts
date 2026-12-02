@@ -1553,7 +1553,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     try {
       const response = await call("GET", base, {}, { Accept: "application/atom+xml;type=feed" });
       if (response.status === 404) return [];
-      if (response.status !== 200) throw new Error(adtMessage(response.text) || `Sürüm geçmişi okunamadı (HTTP ${response.status}).`);
+      if (response.status !== 200) throw new Error(adtMessage(response.text) || `Version geçmişi okunamadı (HTTP ${response.status}).`);
       return versionList(response.text).filter((v) => v.contentUri.startsWith(`${base}/`));
     } finally {
       close();
@@ -1564,11 +1564,11 @@ export function createSapRepository(env: Record<string, string | undefined>) {
     const base = versionsBase(input.sourceUri);
     const content = String(input.contentUri || "");
     if (!content.startsWith(`${base}/`) || !/^[\w/%.-]+\/content$/.test(content) || content.includes(".."))
-      throw new Error("Geçersiz sürüm adresi.");
+      throw new Error("Geçersiz version adresi.");
     const { call, close } = adtSession(signal);
     try {
       const response = await call("GET", content, {}, { Accept: "text/plain" });
-      if (response.status !== 200) throw new Error(adtMessage(response.text) || `Sürüm okunamadı (HTTP ${response.status}).`);
+      if (response.status !== 200) throw new Error(adtMessage(response.text) || `Version okunamadı (HTTP ${response.status}).`);
       return response.text.replace(/\r\n/g, "\n");
     } finally {
       close();

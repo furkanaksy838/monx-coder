@@ -775,7 +775,7 @@ export function MonxDeveloper({
     const cur = wsRef.current;
     const meta = workcopyMeta;
     if (!meta) return setView("code");
-    log("Diff: SAP'deki sürüm okunuyor…");
+    log("Diff: SAP'deki version okunuyor…");
     const items = await Promise.all(
       meta.objects.map(async (o) => {
         const language = o.path.endsWith(".json") ? ("json" as const) : ("abap" as const);
@@ -789,7 +789,7 @@ export function MonxDeveloper({
               original = opened.files.find((f) => f.path !== "sap-object.json" && f.language === language)?.content || "";
             }
           } catch (e) {
-            log(`${o.name}: SAP'deki sürüm okunamadı (${errorText(e)}).`, "error");
+            log(`${o.name}: SAP'deki version okunamadı (${errorText(e)}).`, "error");
           }
         }
         return { path: o.path, name: o.name, original, modified, language };
@@ -1999,7 +1999,7 @@ export function MonxDeveloper({
   function loadVersion(view: NonNullable<typeof versionView>, contentUri: string) {
     setVersionView({ ...view, pick: contentUri, original: null });
     void run(
-      "Sürüm okunuyor",
+      "Version okunuyor",
       (signal) => services.versionSource!(view.sourceUri, contentUri, signal),
       (text) => setVersionView((cur) => (cur && cur.pick === contentUri ? { ...cur, original: text } : cur)),
     );
@@ -2010,11 +2010,11 @@ export function MonxDeveloper({
     const wsId = wsRef.current.id;
     const path = source.path;
     void run(
-      "Sürüm geçmişi",
+      "Version geçmişi",
       (signal) => services.sourceVersions!(sourceUri, signal),
       (list) => {
         if (!list.length) {
-          setInfoBand("Sürüm geçmişi: SAP'de kayıtlı sürüm yok.");
+          setInfoBand("Version geçmişi: SAP'de kayıtlı version yok.");
           return;
         }
         const view = { wsId, path, sourceUri, list, pick: list[0].contentUri, original: null };
@@ -2027,11 +2027,11 @@ export function MonxDeveloper({
     const v = versionView;
     if (!v || v.original === null || v.wsId !== wsRef.current.id) return;
     const entry = v.list.find((x) => x.contentUri === v.pick);
-    if (!window.confirm("Bu sürüm editöre alınsın mı? Editördeki kod değişir; SAP'ye ancak Kaydet ile yazılır.")) return;
+    if (!window.confirm("Bu version editöre alınsın mı? Editördeki kod değişir; SAP'ye ancak Kaydet ile yazılır.")) return;
     updateFile(v.original);
     setVersionView(null);
     setView("code");
-    setInfoBand(`Sürüm ${entry?.id || ""} (${entry?.author || ""}) editöre alındı (kaydedilmedi).`);
+    setInfoBand(`Version ${entry?.id || ""} (${entry?.author || ""}) editöre alındı (kaydedilmedi).`);
   }
   /** Eclipse's Data Preview (F8): a table, view or CDS entity open from SAP; the dialog shows its first rows. */
   const [previewName, setPreviewName] = useState("");
@@ -2503,7 +2503,7 @@ export function MonxDeveloper({
         if (!services.publish || !workspace.serverRevision || dirty)
           throw new Error("Önce çalışma kopyasını MONX servisine kaydedin.");
         if (releaseNote.trim().length < 15)
-          throw new Error("Sürüm notu en az 15 karakter olmalı.");
+          throw new Error("Version notu en az 15 karakter olmalı.");
         if ((!testResult || testResult.failed > 0) && waiver.trim().length < 15)
           throw new Error(
             "Başarılı güncel test veya en az 15 karakterlik muafiyet gerekçesi gerekli.",
@@ -2529,9 +2529,12 @@ export function MonxDeveloper({
             setDialog(null);
             if (version.current === startVersion) setPublished(result.version);
             log(
-              `${result.version} sürümü kaydedildi · ${result.digest}`,
+              result.liveVersion ? `Version ${result.liveVersion} yayımlandı · ${result.digest.slice(0, 12)}`
+                : `${result.version} version kaydedildi · ${result.digest}`,
               "success",
             );
+            if (result.liveError)
+              log(`monX beyni bu version'ı almadı: ${result.liveError}`, "error");
             if (result.notified)
               log("Şablonu gönderen iş kullanıcısına ajanın hazır olduğu bildirildi.", "success");
           },
@@ -2968,7 +2971,7 @@ export function MonxDeveloper({
                     design="Transparent"
                     icon="quality-issue"
                     text="ATC"
-                    tooltip="ABAP Test Cockpit (Ctrl+Shift+F2): SAP'deki kayıtlı sürüm, sistemin denetim varyantıyla"
+                    tooltip="ABAP Test Cockpit (Ctrl+Shift+F2): SAP'deki kayıtlı version, sistemin denetim varyantıyla"
                     onClick={runAtc}
                     disabled={!!busy}
                   />
@@ -2986,9 +2989,9 @@ export function MonxDeveloper({
                   <ToolbarButton
                     design="Transparent"
                     icon="history"
-                    text="Sürümler"
+                    text="Version'lar"
                     overflowPriority="AlwaysOverflow"
-                    tooltip="Sürüm geçmişi: SAP'deki sürümleri (kim, ne zaman, hangi request) editördeki kodla karşılaştır"
+                    tooltip="Version geçmişi: SAP'deki version'ları (kim, ne zaman, hangi request) editördeki kodla karşılaştır"
                     onClick={openVersions}
                     disabled={!!busy}
                   />
@@ -2999,7 +3002,7 @@ export function MonxDeveloper({
                     design="Transparent"
                     icon="lab"
                     text="ABAP Unit"
-                    tooltip="ABAP Unit testlerini çalıştır (Ctrl+Shift+F10): SAP'deki kayıtlı sürüm"
+                    tooltip="ABAP Unit testlerini çalıştır (Ctrl+Shift+F10): SAP'deki kayıtlı version"
                     onClick={runUnit}
                     disabled={!!busy}
                   />
@@ -3073,7 +3076,7 @@ export function MonxDeveloper({
                 {workspace.mode === "agent" ? (
                   <ToolbarButton
                     design="Emphasized"
-                    text={backendKind === "local" ? "Sürüm oluştur" : "Yayınla"}
+                    text={backendKind === "local" ? "Version oluştur" : "Yayınla"}
                     overflowPriority="NeverOverflow"
                     onClick={() => openDialog("publish")}
                     disabled={!services.publish || !workspace.serverRevision || dirty || !!busy}
@@ -3370,7 +3373,7 @@ export function MonxDeveloper({
                       <>
                         <div className="diff-controls">
                           <label>
-                            Sürüm{" "}
+                            Version{" "}
                             <select value={v.pick} onChange={(e) => loadVersion(v, e.target.value)}>
                               {v.list.map((x) => (
                                 <option key={x.contentUri} value={x.contentUri}>
@@ -3379,21 +3382,21 @@ export function MonxDeveloper({
                               ))}
                             </select>
                           </label>
-                          <span>{v.list.length} sürüm</span>
+                          <span>{v.list.length} version</span>
                           <Button design="Transparent" disabled={v.original === null || !!busy} onClick={takeVersion}>
-                            Bu sürümü editöre al
+                            Bu version'ı editöre al
                           </Button>
                           <Button design="Transparent" onClick={() => { setVersionView(null); setView("code"); }}>
                             Koda dön
                           </Button>
                         </div>
                         <div className="diff-caption">
-                          <span>{`SAP sürüm ${entry?.id || ""} · ${entry ? when(entry.date) : ""}`}</span>
+                          <span>{`SAP version ${entry?.id || ""} · ${entry ? when(entry.date) : ""}`}</span>
                           <span>Editördeki kod · salt okunur</span>
                         </div>
                         <div className="monaco-container">
                           {v.original === null ? (
-                            <div className="object-busy" role="status"><span className="spinner" />Sürüm okunuyor…</div>
+                            <div className="object-busy" role="status"><span className="spinner" />Version okunuyor…</div>
                           ) : renderDiffEditor ? (
                             renderDiffEditor({
                               path: `version-${v.pick}`,
@@ -3432,7 +3435,7 @@ export function MonxDeveloper({
                               ))}
                             </select>
                           </label>
-                          <span>{item.original ? "SAP'deki aktif sürüm ↔ çalışma kopyası" : "Yeni nesne: SAP'de yok"}</span>
+                          <span>{item.original ? "SAP'deki aktif version ↔ çalışma kopyası" : "Yeni nesne: SAP'de yok"}</span>
                           <Button design="Transparent" onClick={() => { setWcDiff(null); setView("code"); }}>
                             Koda dön
                           </Button>
@@ -3897,8 +3900,8 @@ export function MonxDeveloper({
                     file: "Dosya oluştur",
                     publish:
                       backendKind === "local"
-                        ? "Yerel sürüm oluştur"
-                        : "Sürüm yayınla",
+                        ? "Yerel version oluştur"
+                        : "Version yayınla",
                     help: "MONX Developer",
                     discard: "Kaydedilmemiş değişiklikler",
                     sapApprove:
@@ -4094,7 +4097,7 @@ export function MonxDeveloper({
                   <strong>{workspace.name}</strong>
                 </p>
                 <label>
-                  Sürüm notu *
+                  Version notu *
                   <textarea
                     value={releaseNote}
                     onChange={(e) => setReleaseNote(e.target.value)}
@@ -4116,7 +4119,7 @@ export function MonxDeveloper({
                   </label>
                 )}
                 <p className="muted">
-                  Sürüm, izin farkı ve gerekli yönetici onayları sunucuda
+                  Version, izin farkı ve gerekli yönetici onayları sunucuda
                   doğrulanır.
                 </p>
               </>
@@ -4190,7 +4193,7 @@ export function MonxDeveloper({
                     {services.test ? "Test bağlı" : "Test bağlı değil"} ·{" "}
                     {services.publish
                       ? backendKind === "local"
-                        ? "Yerel kaynak sürümü"
+                        ? "Yerel kaynak version'ı"
                         : "Yayın bağlı"
                       : "Yayın bağlı değil"}
                   </dd>

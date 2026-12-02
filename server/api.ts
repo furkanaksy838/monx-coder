@@ -87,6 +87,8 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["DELETE", /^\/sap-actions\/[a-z0-9][a-z0-9-]{1,39}$/],
   ["POST", /^\/sap-actions\/[a-z0-9][a-z0-9-]{1,39}\/prepare$/],
   ["POST", /^\/actions\/approve$/],
+  // a published code agent's history (2 Dec 2026): its versions, the SAP objects it uses, its SAP operations
+  ["GET", /^\/code-agent\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/versions(\/[1-9][0-9]{0,5})?$/],
   ["POST", new RegExp(`^/agent-runs/${RUN_ID}/action-decline$`)],
 ];
 export function parseMetadata(text: string) {
@@ -1217,7 +1219,7 @@ export function createApi(env: ServerEnv, root: string) {
             ? { versions: await repository.versions(input, AbortSignal.timeout(60000)) }
             : { source: await repository.versionSource(input, AbortSignal.timeout(60000)) });
         } catch (e: any) {
-          json(res, 502, { error: e?.message || "Sürüm geçmişi okunamadı." });
+          json(res, 502, { error: e?.message || "Version geçmişi okunamadı." });
         }
         return;
       }
@@ -1395,7 +1397,7 @@ export function createApi(env: ServerEnv, root: string) {
             typeof input.releaseNote !== "string" ||
             input.releaseNote.trim().length < 15
           )
-            throw new Error("En az 15 karakterlik sürüm notu gerekli.");
+            throw new Error("En az 15 karakterlik version notu gerekli.");
           if (validateLocal(ws).some((d) => d.severity === "error"))
             throw new Error("Doğrulama hatalarını düzeltin.");
           // a passed test of exactly these files, or (no test) a written waiver
@@ -1409,7 +1411,7 @@ export function createApi(env: ServerEnv, root: string) {
             throw new Error(
               ws.mode === "agent"
                 ? "Önce kaydedip Test et; bu kodla geçen bir test gerekli."
-                : "İzole test servisi bağlı değil. Yerel sürüm için yazılı muafiyet gerekli.",
+                : "İzole test servisi bağlı değil. Yerel version için yazılı muafiyet gerekli.",
             );
           const directory = resolve(store.versionDir, ws.id);
           await mkdir(directory, { recursive: true });

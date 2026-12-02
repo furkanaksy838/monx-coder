@@ -349,7 +349,7 @@ function OpenWorkcopy({ copy, live, services, state, applyResult, initialRequest
             <input type="checkbox" checked={a.activate || a.hasFunction} disabled={a.hasFunction}
               onChange={(e) => a.setActivate(e.target.checked)} />
             Aktive et
-            {!a.activate && !a.hasFunction && <span className="mxc-muted">etkin olmayan sürüm yazılır</span>}
+            {!a.activate && !a.hasFunction && <span className="mxc-muted">etkin olmayan version yazılır</span>}
           </label>
         </>
       )}
@@ -415,7 +415,7 @@ function OpenWorkcopy({ copy, live, services, state, applyResult, initialRequest
           <span className="codicon codicon-edit" /> Revize <span className={`codicon codicon-chevron-${reviseOpen ? "up" : "down"}`} />
         </button>
         {copy.objects.some((o) => o.existing) && (
-          <button className="mxc-ghost" onClick={onDiff} title="SAP'deki sürümle karşılaştır">
+          <button className="mxc-ghost" onClick={onDiff} title="SAP'deki version ile karşılaştır">
             <span className="codicon codicon-diff" /> Karşılaştır
           </button>
         )}

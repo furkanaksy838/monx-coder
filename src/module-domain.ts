@@ -322,7 +322,7 @@ export function updateFromTemplate(ws: Workspace, t: AgentTemplate, gen: AgentCo
     const lines = (t.changes && t.changes.length ? t.changes : ["Tasarım yeniden gönderildi."]).map((c) => `- ${c}`);
     const note = t.note ? `\nNot (${t.sentBy}): ${t.note}\n` : "";
     readme.content = readme.content.replace(/\n*$/, "") +
-      `\n\n## Sürüm ${t.version || "?"} (${t.sentAt.slice(0, 10)}, ${t.sentBy})\n${lines.join("\n")}\n${t.request ? `\nİstek: ${t.request}\n` : ""}${note}`;
+      `\n\n## Version ${t.version || "?"} (${t.sentAt.slice(0, 10)}, ${t.sentBy})\n${lines.join("\n")}\n${t.request ? `\nİstek: ${t.request}\n` : ""}${note}`;
   }
   const changes = next.files
     .map((f) => {
@@ -333,7 +333,7 @@ export function updateFromTemplate(ws: Workspace, t: AgentTemplate, gen: AgentCo
     .filter((c): c is NonNullable<typeof c> => !!c) as CodeProposal["changes"];
   return {
     id: `template-${t.id}`,
-    summary: `${t.title}: sürüm ${t.version || "?"} değişiklikleri (${t.sentBy}). agent.py yeni tasarımdan üretildi; kendi kodunuzla birleştirip kabul edin.`,
+    summary: `${t.title}: version ${t.version || "?"} değişiklikleri (${t.sentBy}). agent.py yeni tasarımdan üretildi; kendi kodunuzla birleştirip kabul edin.`,
     changes,
     workspace: ws,
   };

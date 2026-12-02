@@ -106,7 +106,7 @@ function createRawHttpServices(basePath: string): DeveloperServices {
     sourceVersions: async (sourceUri, signal) => (await sapPost("/sap/versions", { sourceUri }, signal)).versions || [],
     versionSource: async (sourceUri, contentUri, signal) => {
       const result = await sapPost("/sap/version", { sourceUri, contentUri }, signal);
-      if (typeof result.source !== "string") throw new Error("Sürüm okunamadı.");
+      if (typeof result.source !== "string") throw new Error("Version okunamadı.");
       return result.source;
     },
     renamePlaces: async (input, signal) => {
@@ -463,7 +463,7 @@ function createRawHttpServices(basePath: string): DeveloperServices {
         { credentials: "same-origin" },
       );
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Sürümler alınamadı.");
+      if (!response.ok) throw new Error(result.error || "Version'lar alınamadı.");
       return result;
     },
     saveWorkspace: async (workspace, { expectedRevision, signal }) => {
@@ -510,6 +510,8 @@ function createRawHttpServices(basePath: string): DeveloperServices {
         version?: unknown;
         digest?: unknown;
         notified?: unknown;
+        live?: { version?: unknown } | null;
+        liveError?: unknown;
       };
       if (
         !result ||
@@ -518,8 +520,10 @@ function createRawHttpServices(basePath: string): DeveloperServices {
         typeof result.digest !== "string" ||
         !/^[a-f0-9]{64}$/i.test(result.digest)
       )
-        throw new Error("Sunucu geçerli sürüm ve SHA-256 özeti döndürmedi.");
-      return { version: result.version, digest: result.digest, notified: result.notified === true };
+        throw new Error("Sunucu geçerli version ve SHA-256 özeti döndürmedi.");
+      return { version: result.version, digest: result.digest, notified: result.notified === true,
+        ...(typeof result.live?.version === "number" ? { liveVersion: result.live.version } : {}),
+        ...(typeof result.liveError === "string" && result.liveError ? { liveError: result.liveError } : {}) };
     },
   };
 }

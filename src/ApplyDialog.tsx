@@ -101,7 +101,7 @@ export function ApplyDialog({
           <MessageStrip design="Positive" hideCloseButton>
             {result!.objects?.length} nesne {result!.request ? `${result!.request} / ${result!.objects?.[0]?.task || "görev"} altına alındı ve ` : ""}
             {result!.activated === false
-              ? "etkin olmayan sürüm olarak yazıldı (Aktive et ile ya da SE80'deki etkin olmayan nesneler listesinden aktive edin)."
+              ? "etkin olmayan version olarak yazıldı (Aktive et ile ya da SE80'deki etkin olmayan nesneler listesinden aktive edin)."
               : "aktive edildi."}{" "}
             Denetim kimliği: {result!.correlationId || result!.apply_id}
           </MessageStrip>
@@ -211,7 +211,7 @@ export function ApplyDialog({
                   ? " (fonksiyon modülleri her zaman aktive edilir)"
                   : activate
                     ? " (nesneler yazılır ve aktive edilir)"
-                    : " (nesneler etkin olmayan sürüm olarak yazılır; çalışan sürüm değişmez)"}
+                    : " (nesneler etkin olmayan version olarak yazılır; çalışan version değişmez)"}
               </small>
             </label>
             <Text className="transport-dialog-hint">

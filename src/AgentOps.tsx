@@ -5,7 +5,36 @@ import type { DeveloperServices, Workspace } from "./contracts";
 
 type Api = NonNullable<DeveloperServices["agentApi"]>;
 type Engine = DeveloperServices["engine"];
-export type OpsTab = "runs" | "secrets" | "diff";
+export type OpsTab = "runs" | "versions" | "secrets" | "diff";
+
+const OP_STATUS: Record<string, string> = { open: "onay bekliyor", approved: "SAP'de yapıldı", rejected: "reddedildi",
+  failed: "SAP yapmadı", expired: "süresi doldu", cancelled: "kapatıldı" };
+const KIND: Record<string, string> = { action: "SAP içi ajan", class: "Sınıf", program: "Program", include: "Include",
+  function: "Fonksiyon", table: "Tablo", structure: "Yapı", cds: "CDS", package: "Paket", transport: "Request", other: "Nesne" };
+
+/** One line of what a version changed: "agent.py +3 −1 · SAP işlemi: + satis-siparisi · tablo: + MARA". */
+export function changeText(ch: any): string {
+  if (!ch || !Object.keys(ch).length) return "Değişiklik bilgisi yok (version geçmişi başlamadan önce yayımlandı).";
+  if (ch.first) return "İlk version.";
+  const out: string[] = [];
+  for (const f of ch.files?.changed || []) out.push(`${f.path} +${f.added} −${f.removed}`);
+  for (const f of ch.files?.added || []) out.push(`${f} (yeni)`);
+  for (const f of ch.files?.removed || []) out.push(`${f} (silindi)`);
+  const list = (label: string, c: any) => c && out.push(`${label}: ${[...(c.added || []).map((x: string) => `+ ${x}`),
+    ...(c.removed || []).map((x: string) => `− ${x}`)].join(", ")}`);
+  list("SAP işlemi", ch.sapActions);
+  list("SAP tablosu", ch.sapRead);
+  list("onaycı", ch.approvers);
+  if (ch.trigger) out.push(`tetikleyici: ${ch.trigger.before?.type} → ${ch.trigger.after?.type}`);
+  return out.join(" · ") || "Kod aynı; yalnız yeniden yayımlandı.";
+}
+
+/** "YCL_MONX_ACTION_SD=>CREATE_ORDER (satis-siparisi)" for an SAP object of a version. */
+export function sapObjectText(o: any): string {
+  const name = o.name ? `${o.name}${o.method ? `=>${o.method}` : ""}` : "";
+  if (o.kind === "action") return `${o.title || o.actionId}${name ? ` · ${name}` : " · sınıf bilinmiyor (Coder'da bir kez Test edin)"}`;
+  return `${name}${o.use === "read" ? " (okur)" : ""}${o.transport ? ` · ${o.transport}` : ""}${o.package ? ` · ${o.package}` : ""}`;
+}
 
 const STATUS: Record<string, string> = { passed: "geçti", failed: "başarısız", timeout: "süre doldu" };
 
@@ -43,6 +72,7 @@ export function AgentOpsDialog({ api, engine, workspace, tab: first, onClose }: 
   const [secrets, setSecrets] = useState<{ name: string; set: boolean }[] | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [diff, setDiff] = useState<any>(null);
+  const [history, setHistory] = useState<any>(null);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [approved, setApproved] = useState<Record<string, any>>({});
@@ -53,6 +83,12 @@ export function AgentOpsDialog({ api, engine, workspace, tab: first, onClose }: 
       if (which === "runs") setRuns((await api("GET", `/agents/${id}/runs`)).runs);
       if (which === "secrets") setSecrets((await api("GET", `/agents/${id}/secrets`)).secrets);
       if (which === "diff") setDiff(await api("GET", `/agents/${id}/diff`));
+      if (which === "versions") {
+        if (!engine) throw new Error("monX beyni bağlı değil.");
+        const out = await engine("GET", `/code-agent/${encodeURIComponent(id)}/versions`);
+        setHistory(out.status === 404 ? { versions: [], sapObjects: [], sapOperations: [] } : out.status < 300 ? out.body
+          : (() => { throw new Error(out.body?.message || out.body?.code || `HTTP ${out.status}`); })());
+      }
     } catch (e: any) {
       setMsg(e.message);
     }
@@ -108,9 +144,9 @@ export function AgentOpsDialog({ api, engine, workspace, tab: first, onClose }: 
           </span>
         </header>
         <nav className="agent-ops-tabs">
-          {(["runs", "secrets", "diff"] as OpsTab[]).map((t) => (
+          {(["runs", "versions", "secrets", "diff"] as OpsTab[]).map((t) => (
             <button key={t} className={tab === t ? "selected" : ""} onClick={() => setTab(t)}>
-              {t === "runs" ? "Koşular" : t === "secrets" ? "Secrets" : "Fark"}</button>
+              {t === "runs" ? "Koşular" : t === "versions" ? "Version'lar" : t === "secrets" ? "Secrets" : "Fark"}</button>
           ))}
         </nav>
         {msg && <p className="form-error" role="alert">{msg}</p>}
@@ -152,6 +188,45 @@ export function AgentOpsDialog({ api, engine, workspace, tab: first, onClose }: 
               )}
             </article>
           )))}
+          {tab === "versions" && (history === null ? <p>Yükleniyor…</p> : !history.versions?.length ? (
+            <p className="ad-meta">Bu ajan henüz yayımlanmadı. <b>Version yayınla</b> ile yayımlanan her version burada
+              ne değiştiği ve SAP'de neyi kullandığıyla görünür.</p>
+          ) : (
+            <div className="agent-versions">
+              <h5>Version'lar</h5>
+              {history.versions.map((v: any) => (
+                <article key={v.version} className={`agent-version${v.version === history.currentVersion ? " current" : ""}`}>
+                  <header>
+                    <strong>Version {v.version}</strong>
+                    {v.version === history.currentVersion && <span className="chip">yayında{history.state === "paused" ? " · duraklatıldı" : ""}</span>}
+                    <span className="ad-meta">{new Date(v.publishedAt).toLocaleString("tr-TR")} · {v.publishedBy}
+                      {v.runs ? ` · ${v.runs.total} koşu${v.runs.failed ? ` (${v.runs.failed} başarısız)` : ""}` : ""}</span>
+                  </header>
+                  {v.note && <p>{v.note}</p>}
+                  <p className="ad-meta">{changeText(v.changes)}</p>
+                </article>
+              ))}
+              <h5>SAP'de kullandıkları (yayındaki version)</h5>
+              {history.sapObjects?.length ? (
+                <table className="agent-sap-objects"><tbody>{history.sapObjects.map((o: any, i: number) => (
+                  <tr key={i}><th>{KIND[o.kind] || o.kind}</th><td>{sapObjectText(o)}</td></tr>))}</tbody></table>
+              ) : <p className="ad-meta">SAP nesnesi yok.</p>}
+              <h5>SAP işlem kaydı</h5>
+              {history.sapOperations?.length ? (
+                <table className="agent-sap-ops">
+                  <thead><tr><th>Zaman</th><th>İşlem</th><th>Version</th><th>Durum</th><th>Sonuç</th></tr></thead>
+                  <tbody>{history.sapOperations.map((o: any) => (
+                    <tr key={o.id} className={o.status}>
+                      <td>{o.at ? new Date(o.at).toLocaleString("tr-TR") : ""}</td>
+                      <td>{o.title || o.actionId}{o.params?.length ? ` (${o.params.map((p: any) => `${p.label || p.name}: ${p.value}`).join(", ")})` : ""}</td>
+                      <td>{o.test ? "test" : o.version ? `v${o.version}` : "-"}</td>
+                      <td>{OP_STATUS[o.status] || o.status}{o.decidedBy ? ` · ${o.decidedBy}` : ""}</td>
+                      <td>{[o.message, ...Object.entries(o.outputs || {}).map(([k, val]) => `${k} ${val}`)].filter(Boolean).join(" · ")}</td>
+                    </tr>))}</tbody>
+                </table>
+              ) : <p className="ad-meta">Henüz SAP işlemi yok.</p>}
+            </div>
+          ))}
           {tab === "secrets" && (secrets === null ? <p>Yükleniyor…</p> : secrets.length === 0 ? (
             <p className="ad-meta">monx.agent.yaml içinde <code>secrets:</code> listesi boş. Örnek: <code>secrets: [SMTP_PASSWORD]</code></p>
           ) : (
@@ -168,9 +243,9 @@ export function AgentOpsDialog({ api, engine, workspace, tab: first, onClose }: 
             </>
           ))}
           {tab === "diff" && (!diff ? <p>Yükleniyor…</p> : !diff.version ? (
-            <p className="ad-meta">Henüz yayımlanmış sürüm yok; fark yayından sonra görünür.</p>
+            <p className="ad-meta">Henüz yayımlanmış version yok; fark yayından sonra görünür.</p>
           ) : diff.files.length === 0 ? (
-            <p className="ad-ok">Kaydedilen kod yayımlanan sürümle ({diff.version}) aynı.</p>
+            <p className="ad-ok">Kaydedilen kod yayımlanan version ile ({diff.version}) aynı.</p>
           ) : diff.files.map((f: any) => (
             <div key={f.path} className="agent-diff">
               <h5>{f.path}{f.before === null ? " (yeni)" : f.after === null ? " (silindi)" : ""}</h5>
