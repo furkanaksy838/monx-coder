@@ -3,23 +3,24 @@
  * theme-tokens.css colours everything; here only what a palette cannot say: a solid Horizon-blue activity bar with
  * white icons, and a faint blue wash on the side panel and the chat column while the editor stays white.
  */
+/* the bell's panel opens inside the bar: its buttons (the notifications) keep the panel's dark text (3 Dec 2026) */
 :root[data-monx-theme="sapblue"] .activity-bar {
   background: #1a3fae;
   border-right-color: #1a3fae;
 }
-:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item) {
+:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item):not(.bell-panel *) {
   color: rgba(255, 255, 255, 0.82);
 }
-:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item) :is(ui5-icon, .codicon) {
+:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item):not(.bell-panel *) :is(ui5-icon, .codicon) {
   color: rgba(255, 255, 255, 0.82);
 }
-:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item):hover,
+:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item):not(.bell-panel *):hover,
 :root[data-monx-theme="sapblue"] .activity-bar .activity-item.active {
   background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
 }
 :root[data-monx-theme="sapblue"] .activity-bar .activity-item.active :is(ui5-icon, .codicon),
-:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item):hover :is(ui5-icon, .codicon) {
+:root[data-monx-theme="sapblue"] .activity-bar :is(button, .activity-item):not(.bell-panel *):hover :is(ui5-icon, .codicon) {
   color: #ffffff;
 }
 :root[data-monx-theme="sapblue"] .activity-bar .activity-item.active::before {
