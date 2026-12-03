@@ -1328,7 +1328,7 @@ body.monx-resizing-rows {
 .ad-check em { color: var(--mx-fg-556b82); font-style: normal; font-size: var(--sapFontSmallSize); }
 .ad-columns { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 180px; overflow: auto; }
 .ad-columns > span, .ad-filters > span { width: 100%; font-size: var(--sapFontSmallSize); color: var(--mx-fg-556b82); }
-.ad-filters { display: flex; flex-direction: column; gap: 4px; }
+.ad-filters { display: flex; flex-direction: column; gap: 6px; }
 .ad-filter { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ad-table-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ad-table-pick small { width: 100%; color: var(--mx-fg-556b82); }
@@ -1414,12 +1414,21 @@ body.monx-resizing-rows {
 .agent-diff .del { color: var(--mx-fg-aa0808); text-decoration: line-through; }
 .run-chip { cursor: pointer; border: 0; font: inherit; }
 /* Ajan işlemleri > Version'lar (2 Dec 2026): versions, the SAP objects of the live one, the SAP operations */
-.agent-versions { display: flex; flex-direction: column; gap: 6px; }
-.agent-versions h5 { margin: 8px 0 0; font-size: var(--sapFontSmallSize); color: var(--mx-fg-556b82); }
-.agent-version { border: 1px solid var(--mx-bd-e5e5e5); border-radius: var(--sapButton_BorderCornerRadius); padding: 6px 10px; }
-.agent-version.current { border-left: 3px solid var(--mx-fg-0064d9); }
-.agent-version header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.agent-version p { margin: 4px 0 0; overflow-wrap: anywhere; }
+/* Version'lar: Fiori spacing (1rem between sections, 0.75rem card padding, title + subtitle hierarchy) */
+.agent-versions { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 8px; }
+.agent-versions h5 { margin: 18px 0 2px; font-size: var(--sapFontHeader6Size, 14px); font-weight: 700;
+  color: var(--sapGroup_TitleTextColor, #1d2d3e); padding-bottom: 6px;
+  border-bottom: 1px solid var(--sapGroup_TitleBorderColor, #d9d9d9); }
+.agent-versions h5:first-child { margin-top: 4px; }
+.agent-version { border: 1px solid var(--sapList_BorderColor, #e5e5e5); border-radius: var(--sapElement_BorderCornerRadius, 8px);
+  padding: 12px 16px; background: var(--sapList_Background, #fff); display: flex; flex-direction: column; gap: 6px; }
+.agent-version.current { border-left: 4px solid var(--sapBrandColor, #0064d9); }
+.agent-version header { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+.agent-version header strong { font-size: var(--sapFontLargeSize, 16px); }
+.agent-version p { margin: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.agent-version p.ad-meta { color: var(--sapContent_LabelColor, #556b82); font-size: var(--sapFontSmallSize); }
+.agent-versions > .ad-meta { margin: 0; padding: 10px 0; color: var(--sapContent_LabelColor, #556b82); }
+.agent-sap-objects th, .agent-sap-objects td { padding: 8px 10px !important; }
 .agent-sap-objects { border-collapse: collapse; width: 100%; font-size: var(--sapFontSmallSize); }
 .agent-sap-objects th, .agent-sap-objects td { text-align: left; vertical-align: top;
   padding: 3px 6px; border-bottom: 1px solid var(--mx-bd-e5e5e5); overflow-wrap: anywhere; }
@@ -1428,8 +1437,8 @@ body.monx-resizing-rows {
    status text, never on the whole row) */
 .agent-sap-ops { list-style: none; margin: 0; padding: 0; border: 1px solid var(--sapList_BorderColor, #e5e5e5);
   border-radius: var(--sapElement_BorderCornerRadius, 8px); background: var(--sapList_Background, #fff); }
-.agent-sap-op { padding: 10px 14px; border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5);
-  display: flex; flex-direction: column; gap: 4px; }
+.agent-sap-op { padding: 12px 16px; border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5);
+  display: flex; flex-direction: column; gap: 6px; }
 .agent-sap-op:last-child { border-bottom: 0; }
 .agent-sap-op-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .agent-sap-op-title { font-size: var(--sapFontSize, 14px); color: var(--sapList_TextColor, #1d2d3e); font-weight: 600; }
