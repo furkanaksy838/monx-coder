@@ -119,13 +119,15 @@ export function NotificationBell({ services, onOpen }: {
                     {expanded === n.id ? new Date(n.createdAt).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })
                       : ago(n.createdAt)}</span>
                 </button>
-                {expanded === n.id && n.link && onOpen && (
+                {expanded === n.id && n.link && (n.link.type === "approval" ? (
+                  <p className="bell-hint">Onay kartı Fiori'deki Onay Kutusu'nda; karar orada verilir.</p>
+                ) : onOpen && ["handoff", "code_run"].includes(n.link.type) ? (
                   <div className="bell-actions">
                     <button className="bell-open" onClick={() => go(n)}>
-                      {n.link.type === "approval" ? "Onay kartını aç" : n.link.type === "handoff" ? "Talebi aç" : "Ajanı aç"}
+                      {n.link.type === "handoff" ? "Talebi göster" : "Ajanın koşularını aç"}
                     </button>
                   </div>
-                )}
+                ) : null)}
               </li>
             ))}
           </ul>

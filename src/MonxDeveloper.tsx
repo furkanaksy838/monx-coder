@@ -46,6 +46,7 @@ import "./styles.css";
 import "./ide.css";
 import {
   AgentPanel,
+  type PanelFocus,
   CapabilityPanel,
   CreateModuleDialog,
   FileTree,
@@ -165,6 +166,8 @@ export function MonxDeveloper({
       (!!initialWorkspace && !initialWorkspace.serverRevision),
   );
   const [activeMode, setActiveMode] = useState<WorkspaceMode>(workspace.mode);
+  // a notification's "göster": which request or agent the Otonom ajanlar panel shows (3 Dec 2026)
+  const [agentFocus, setAgentFocus] = useState<PanelFocus | null>(null);
   /** Open editors: every opened object keeps its edits, file and unsaved state while another is shown. */
   const [tabs, setTabs] = useState<{ ws: Workspace; dirty: boolean; path: string }[]>(() => [
     { ws: workspace, dirty, path },
@@ -2630,10 +2633,13 @@ export function MonxDeveloper({
         <NotificationBell
           services={services}
           onOpen={(link) => {
-            // a request or an agent's message: Otonom ajanlar (its Şablonlar tab lists the requests)
-            if (link && ["handoff", "code_run", "run", "approval"].includes(link.type)) {
+            // a request: Otonom ajanlar > Şablonlar with that request marked; an agent's message: that agent's runs
+            if (link && ["handoff", "code_run", "run"].includes(link.type)) {
               setActiveMode("agent");
               setSideOpen(true);
+              setAgentFocus(link.type === "handoff"
+                ? { kind: "handoff", id: link.id || "", n: Date.now() }
+                : { kind: "agent", id: String(link.agentId || "").replace(/^code:/, ""), n: Date.now() });
             }
           }}
         />
@@ -2763,6 +2769,7 @@ export function MonxDeveloper({
           )}
           {activeMode === "agent" && (
             <AgentPanel
+              focus={agentFocus}
               workspaces={catalog}
               currentId={workspace.id}
               services={services}

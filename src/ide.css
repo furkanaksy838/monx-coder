@@ -1830,6 +1830,9 @@ body.monx-resizing-rows {
 .bell-time { font-size: 11px; opacity: 0.6; }
 .bell-list li.expanded { background: var(--sapList_SelectionBackgroundColor, #ebf8ff); }
 .bell-list li.expanded .bell-body { display: block; -webkit-line-clamp: unset; overflow: visible; overflow-wrap: anywhere; }
+.bell-hint { margin: 0; padding: 0 12px 10px; font-size: var(--sapFontSmallSize, 12px); color: var(--sapContent_LabelColor, #556b82); }
+.panel-card.focused { outline: 2px solid var(--sapContent_FocusColor, #0064d9); outline-offset: -2px;
+  background: var(--sapList_SelectionBackgroundColor, #ebf8ff); }
 .bell-actions { padding: 0 12px 10px; display: flex; justify-content: flex-end; }
 .bell-open { border: 1px solid var(--sapButton_BorderColor, #bcc3ca); border-radius: var(--sapButton_BorderCornerRadius, 8px);
   background: var(--sapButton_Background, #fff); color: var(--sapButton_TextColor, #0064d9); padding: 4px 12px; cursor: pointer;

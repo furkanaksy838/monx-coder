@@ -220,12 +220,17 @@ function templateTrigger(t: AgentTemplate) {
 
 /** Designs a consultant sent from the Fiori agent screen ("Geliştiriciye gönder"), newest first. */
 function TemplateList({
+  focusId,
+  focusN,
   services,
   workspaces,
   onOpen,
   onAdopt,
   onProposeUpdate,
 }: {
+  /** A notification's request: scrolled to and marked. */
+  focusId?: string;
+  focusN?: number;
   services: DeveloperServices;
   workspaces: Workspace[];
   onOpen: OpenWorkspace;
@@ -237,6 +242,11 @@ function TemplateList({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    if (!focusId || !items) return;
+    const el = document.querySelector(`[data-template-id="${CSS.escape(focusId)}"]`);
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [focusId, focusN, items]);
   // "Danışmana geri gönder" (25 Nov 2026): the request goes back to the business user with the developer's note
   const [returning, setReturning] = useState("");
   const [returnNote, setReturnNote] = useState("");
@@ -364,7 +374,7 @@ function TemplateList({
         rows.map((t) => {
           const mine = opened(t.id);
           return (
-            <article key={t.id} className="panel-card">
+            <article key={t.id} data-template-id={t.id} className={`panel-card${t.id === focusId ? " focused" : ""}`}>
               <div className="card-title-row">
                 <strong>{t.title}</strong>
               </div>
@@ -477,7 +487,11 @@ function agentMeta(ws: Workspace) {
 }
 
 /** Python agents the developer builds; templates arrive from the monX AI designer. */
+/** What a notification asks the Otonom ajanlar panel to show: a request (Şablonlar) or an agent (its runs). */
+export type PanelFocus = { kind: "handoff" | "agent"; id: string; n: number };
+
 export function AgentPanel({
+  focus,
   workspaces,
   currentId,
   services,
@@ -488,6 +502,7 @@ export function AgentPanel({
   onProposeUpdate,
   onDeleted,
 }: {
+  focus?: PanelFocus | null;
   workspaces: Workspace[];
   currentId: string;
   services: DeveloperServices;
@@ -505,6 +520,21 @@ export function AgentPanel({
   const [versionsOf, setVersionsOf] = useState<Workspace | null>(null);
   const [ops, setOps] = useState<{ ws: Workspace; tab: OpsTab } | null>(null);
   const [lastRuns, setLastRuns] = useState<Record<string, { n: number; mode: string; status: string }>>({});
+  const [focusNote, setFocusNote] = useState("");
+  useEffect(() => {
+    if (!focus) return;
+    setSearch("");
+    setFocusNote("");
+    if (focus.kind === "handoff") {
+      setTab("templates");
+      return;
+    }
+    setTab("agents");
+    const ws = workspaces.find((w) => w.id === focus.id);
+    if (ws && ws.serverRevision) setOps({ ws, tab: "runs" });
+    else setFocusNote("Bu ajan sizin ajan listenizde değil (başka bir geliştiricinin olabilir).");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.n]);
   useEffect(() => {
     if (!services.agentApi || tab !== "agents") return;
     services.agentApi("GET", "/agents/runs-summary").then(setLastRuns).catch(() => undefined);
@@ -552,6 +582,7 @@ export function AgentPanel({
               {deleteError}
             </p>
           )}
+          {focusNote && <p className="card-meta" role="status">{focusNote}</p>}
           {rows.length ? (
             rows.map((ws) => {
               const meta = agentMeta(ws);
@@ -620,7 +651,7 @@ export function AgentPanel({
           )}
         </>
       ) : (
-        <TemplateList services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt}
+        <TemplateList focusId={focus?.kind === "handoff" ? focus.id : ""} focusN={focus?.n || 0} services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt}
           onProposeUpdate={onProposeUpdate} />
       )}
       {ops && services.agentApi && (
