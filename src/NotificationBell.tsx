@@ -26,6 +26,7 @@ export function NotificationBell({ services, onOpen }: {
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   const load = async () => {
@@ -64,10 +65,13 @@ export function NotificationBell({ services, onOpen }: {
       setItems((current) => current.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)));
       setUnread((u) => Math.max(0, u - 1));
     }
-    if (n.link) {
-      setOpen(false);
-      onOpen?.(n.link);
-    }
+    // 3 Dec 2026: a click opens the notification in place (its whole text); "Aç" goes to the screen it points to
+    setExpanded((id) => (id === n.id ? null : n.id));
+  };
+  const go = (n: MonxNotification) => {
+    if (!n.link) return;
+    setOpen(false);
+    onOpen?.(n.link);
   };
 
   return (
@@ -106,12 +110,22 @@ export function NotificationBell({ services, onOpen }: {
           {!error && items.length === 0 && <p className="muted bell-empty">Bildirim yok.</p>}
           <ul className="bell-list">
             {items.map((n) => (
-              <li key={n.id}>
-                <button className={`bell-item ${n.readAt ? "" : "unread"}`} onClick={() => void read(n)}>
+              <li key={n.id} className={expanded === n.id ? "expanded" : ""}>
+                <button className={`bell-item ${n.readAt ? "" : "unread"}`} aria-expanded={expanded === n.id}
+                  onClick={() => void read(n)}>
                   <span className="bell-title">{n.title}</span>
                   {n.body && <span className="bell-body">{n.body}</span>}
-                  <span className="bell-time">{ago(n.createdAt)}</span>
+                  <span className="bell-time" title={new Date(n.createdAt).toLocaleString("tr-TR")}>
+                    {expanded === n.id ? new Date(n.createdAt).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })
+                      : ago(n.createdAt)}</span>
                 </button>
+                {expanded === n.id && n.link && onOpen && (
+                  <div className="bell-actions">
+                    <button className="bell-open" onClick={() => go(n)}>
+                      {n.link.type === "approval" ? "Onay kartını aç" : n.link.type === "handoff" ? "Talebi aç" : "Ajanı aç"}
+                    </button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

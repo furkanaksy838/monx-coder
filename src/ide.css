@@ -1828,6 +1828,13 @@ body.monx-resizing-rows {
 .bell-body { font-size: 12px; opacity: 0.85; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3;
   -webkit-box-orient: vertical; overflow: hidden; }
 .bell-time { font-size: 11px; opacity: 0.6; }
+.bell-list li.expanded { background: var(--sapList_SelectionBackgroundColor, #ebf8ff); }
+.bell-list li.expanded .bell-body { display: block; -webkit-line-clamp: unset; overflow: visible; overflow-wrap: anywhere; }
+.bell-actions { padding: 0 12px 10px; display: flex; justify-content: flex-end; }
+.bell-open { border: 1px solid var(--sapButton_BorderColor, #bcc3ca); border-radius: var(--sapButton_BorderCornerRadius, 8px);
+  background: var(--sapButton_Background, #fff); color: var(--sapButton_TextColor, #0064d9); padding: 4px 12px; cursor: pointer;
+  font: inherit; font-size: var(--sapFontSmallSize, 12px); }
+.bell-open:hover { background: var(--sapButton_Hover_Background, #eaecee); }
 
 /* editor title: what the open tab is (26 Nov 2026, VexHub screens) */
 .object-mode { font-size: 11px; line-height: 18px; padding: 0 8px; border-radius: 9px; white-space: nowrap;
