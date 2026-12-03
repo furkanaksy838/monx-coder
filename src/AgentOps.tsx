@@ -12,6 +12,85 @@ const OP_STATUS: Record<string, string> = { open: "onay bekliyor", approved: "SA
 const KIND: Record<string, string> = { action: "SAP içi ajan", class: "Sınıf", program: "Program", include: "Include",
   function: "Fonksiyon", table: "Tablo", structure: "Yapı", cds: "CDS", package: "Paket", transport: "Request", other: "Nesne" };
 
+/** Fiori Object Status: semantic state + icon per SAP operation status (colour never alone: text + icon). */
+const OP_STATE: Record<string, { state: string; icon: string }> = {
+  approved: { state: "positive", icon: "sys-enter-2" }, open: { state: "critical", icon: "pending" },
+  rejected: { state: "negative", icon: "decline" }, failed: { state: "negative", icon: "error" },
+  expired: { state: "neutral", icon: "history" }, cancelled: { state: "neutral", icon: "cancel" } };
+
+/** Common SAP field names in a row list, for reading ("Malzeme 211 · Miktar 200"). */
+const FIELD: Record<string, string> = { MATNR: "Malzeme", QUANTITY: "Miktar", KWMENG: "Miktar", UNIT: "Birim",
+  VRKME: "Birim", MEINS: "Birim", WERKS: "Üretim yeri", KUNNR: "Müşteri", VBELN: "Belge", POSNR: "Kalem" };
+
+/** "0000000088" -> "88"; SAP's zero-padded numbers read as numbers. */
+export function sapValue(v: unknown): string {
+  const s = v == null ? "" : String(v);
+  return /^0+\d+$/.test(s) ? s.replace(/^0+(?=\d)/, "") : s;
+}
+
+/** A parameter value for reading: a JSON list of rows becomes one short line per row ("211 · 200"). */
+export function paramLines(value: unknown): string[] {
+  const s = value == null ? "" : String(value);
+  if (/^\s*\[/.test(s)) {
+    try {
+      const rows = JSON.parse(s);
+      if (Array.isArray(rows)) {
+        return rows.map((r) => r && typeof r === "object"
+          ? Object.entries(r).filter(([, x]) => x !== "" && x != null).map(([k, x]) => `${FIELD[k.toUpperCase()] || k.toLowerCase()} ${sapValue(x)}`).join(" · ")
+          : sapValue(r));
+      }
+    } catch { /* not JSON: shown as it is */ }
+  }
+  return [sapValue(s)];
+}
+
+/** "[TEST] Satış siparişi taslağı onayı (Onaylanacak: …)" -> title + detail; the test mark becomes a tag. */
+export function splitTitle(title: string): { title: string; detail: string } {
+  const t = (title || "").replace(/^\[TEST\]\s*/, "");
+  const m = t.match(/^([^()]{3,80}?)\s*\(([\s\S]+)\)\s*$/);
+  return m ? { title: m[1], detail: m[2] } : { title: t, detail: "" };
+}
+
+const cap = (t: string) => t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1);
+
+export function SapOperation({ op }: { op: any }) {
+  const [more, setMore] = useState(false);
+  const { title, detail } = splitTitle(op.title || op.actionId || "");
+  const st = OP_STATE[op.status] || { state: "neutral", icon: "status-inactive" };
+  const outputs = Object.entries(op.outputs || {}).filter(([k, v]) => v !== "" && v != null && !/^EV_(OK|MESSAGE)$/i.test(k));
+  return (
+    <li className="agent-sap-op">
+      <div className="agent-sap-op-head">
+        <strong className="agent-sap-op-title">{title}</strong>
+        <span className={`object-status ${st.state}`}><Icon name={st.icon} />{cap(OP_STATUS[op.status] || op.status)}</span>
+      </div>
+      <div className="agent-sap-op-meta">
+        {op.at && <time dateTime={op.at}>{new Date(op.at).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })}</time>}
+        <span className={`tag${op.test ? " test" : ""}`}>{op.test ? "Test" : op.version ? `Version ${op.version}` : "-"}</span>
+        {op.decidedBy && <span>{op.status === "open" ? "Onaycı" : "Karar"}: {op.decidedBy}</span>}
+      </div>
+      {detail && (
+        <p className={`agent-sap-op-detail${more ? " open" : ""}`}>{detail}</p>
+      )}
+      {op.params?.length ? (
+        <dl className={`agent-sap-op-params${more ? " open" : ""}`}>
+          {op.params.map((p: any) => (
+            <div key={p.name}><dt>{p.label || p.name}</dt>
+              <dd>{paramLines(p.value).map((l, i) => <span key={i}>{l || "-"}</span>)}</dd></div>))}
+        </dl>
+      ) : null}
+      {(op.message || outputs.length) ? (
+        <p className={`agent-sap-op-result ${st.state}`}>
+          {op.message}{outputs.map(([k, v]) => <span key={k} className="tag">{k}: {sapValue(v)}</span>)}
+        </p>
+      ) : null}
+      {(detail.length > 160 || (op.params?.length || 0) > 2) && (
+        <button className="link-button" onClick={() => setMore(!more)}>{more ? "Daha az" : "Ayrıntılar"}</button>
+      )}
+    </li>
+  );
+}
+
 /** One line of what a version changed: "agent.py +3 −1 · SAP işlemi: + satis-siparisi · tablo: + MARA". */
 export function changeText(ch: any): string {
   if (!ch || !Object.keys(ch).length) return "Değişiklik bilgisi yok (version geçmişi başlamadan önce yayımlandı).";
@@ -213,17 +292,9 @@ export function AgentOpsDialog({ api, engine, workspace, tab: first, onClose }: 
               ) : <p className="ad-meta">SAP nesnesi yok.</p>}
               <h5>SAP işlem kaydı</h5>
               {history.sapOperations?.length ? (
-                <table className="agent-sap-ops">
-                  <thead><tr><th>Zaman</th><th>İşlem</th><th>Version</th><th>Durum</th><th>Sonuç</th></tr></thead>
-                  <tbody>{history.sapOperations.map((o: any) => (
-                    <tr key={o.id} className={o.status}>
-                      <td>{o.at ? new Date(o.at).toLocaleString("tr-TR") : ""}</td>
-                      <td>{o.title || o.actionId}{o.params?.length ? ` (${o.params.map((p: any) => `${p.label || p.name}: ${p.value}`).join(", ")})` : ""}</td>
-                      <td>{o.test ? "test" : o.version ? `v${o.version}` : "-"}</td>
-                      <td>{OP_STATUS[o.status] || o.status}{o.decidedBy ? ` · ${o.decidedBy}` : ""}</td>
-                      <td>{[o.message, ...Object.entries(o.outputs || {}).map(([k, val]) => `${k} ${val}`)].filter(Boolean).join(" · ")}</td>
-                    </tr>))}</tbody>
-                </table>
+                <ul className="agent-sap-ops" aria-label="SAP işlem kaydı">
+                  {history.sapOperations.map((o: any) => <SapOperation key={o.id} op={o} />)}
+                </ul>
               ) : <p className="ad-meta">Henüz SAP işlemi yok.</p>}
             </div>
           ))}

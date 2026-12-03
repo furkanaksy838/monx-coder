@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeText, lineDiff, sapObjectText } from "./AgentOps";
+import { changeText, lineDiff, sapObjectText, paramLines, sapValue, splitTitle } from "./AgentOps";
 
 describe("Ajan işlemleri > Version'lar", () => {
   it("says what a version changed in one line", () => {
@@ -25,5 +25,19 @@ describe("Ajan işlemleri > Version'lar", () => {
 
   it("keeps the line diff of the Fark tab", () => {
     expect(lineDiff("a\nb", "a\nc").map((l) => l.kind)).toEqual([" ", "-", "+"]);
+  });
+});
+
+describe("SAP işlem kaydı readability (Fiori object list)", () => {
+  it("drops SAP's leading zeros and turns JSON rows into short lines", () => {
+    expect(sapValue("0000000088")).toBe("88");
+    expect(sapValue("ST")).toBe("ST");
+    expect(paramLines('[{"UNIT":"","MATNR":"000000000000000211","QUANTITY":200}]')).toEqual(["Malzeme 211 · Miktar 200"]);
+    expect(paramLines("20261215")).toEqual(["20261215"]);
+  });
+  it("splits the test mark and the long approval text off the title", () => {
+    expect(splitTitle("[TEST] Satış siparişi taslağı onayı (Onaylanacak: Ford (FORDOTOSAN) siparişi)"))
+      .toEqual({ title: "Satış siparişi taslağı onayı", detail: "Onaylanacak: Ford (FORDOTOSAN) siparişi" });
+    expect(splitTitle("Satış siparişi aç")).toEqual({ title: "Satış siparişi aç", detail: "" });
   });
 });

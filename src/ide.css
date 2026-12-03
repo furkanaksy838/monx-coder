@@ -1420,11 +1420,47 @@ body.monx-resizing-rows {
 .agent-version.current { border-left: 3px solid var(--mx-fg-0064d9); }
 .agent-version header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .agent-version p { margin: 4px 0 0; overflow-wrap: anywhere; }
-.agent-sap-objects, .agent-sap-ops { border-collapse: collapse; width: 100%; font-size: var(--sapFontSmallSize); }
-.agent-sap-objects th, .agent-sap-objects td, .agent-sap-ops th, .agent-sap-ops td { text-align: left; vertical-align: top;
+.agent-sap-objects { border-collapse: collapse; width: 100%; font-size: var(--sapFontSmallSize); }
+.agent-sap-objects th, .agent-sap-objects td { text-align: left; vertical-align: top;
   padding: 3px 6px; border-bottom: 1px solid var(--mx-bd-e5e5e5); overflow-wrap: anywhere; }
 .agent-sap-objects th { width: 110px; color: var(--mx-fg-556b82); font-weight: normal; }
-.agent-sap-ops tr.failed td, .agent-sap-ops tr.rejected td { color: var(--mx-fg-aa0808); }
+/* SAP işlem kaydı: Fiori object list items (title + object status, attributes as label/value; status colour only on the
+   status text, never on the whole row) */
+.agent-sap-ops { list-style: none; margin: 0; padding: 0; border: 1px solid var(--sapList_BorderColor, #e5e5e5);
+  border-radius: var(--sapElement_BorderCornerRadius, 8px); background: var(--sapList_Background, #fff); }
+.agent-sap-op { padding: 10px 14px; border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5);
+  display: flex; flex-direction: column; gap: 4px; }
+.agent-sap-op:last-child { border-bottom: 0; }
+.agent-sap-op-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.agent-sap-op-title { font-size: var(--sapFontSize, 14px); color: var(--sapList_TextColor, #1d2d3e); font-weight: 600; }
+.object-status { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: var(--sapFontSmallSize);
+  font-weight: 600; }
+.object-status ui5-icon { width: 14px; height: 14px; color: currentColor; }
+.object-status.positive, .agent-sap-op-result.positive { color: var(--sapPositiveTextColor, #256f3a); }
+.object-status.negative, .agent-sap-op-result.negative { color: var(--sapNegativeTextColor, #aa0808); }
+.object-status.critical, .agent-sap-op-result.critical { color: var(--sapCriticalTextColor, #b44f00); }
+.object-status.neutral, .agent-sap-op-result.neutral { color: var(--sapNeutralTextColor, #556b82); }
+.agent-sap-op-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--sapFontSmallSize);
+  color: var(--sapContent_LabelColor, #556b82); }
+.agent-sap-op .tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: var(--sapFontSmallSize);
+  background: var(--sapNeutralBackground, #eff1f2); color: var(--sapNeutralTextColor, #556b82); margin-left: 6px; }
+.agent-sap-op-meta .tag { margin-left: 0; }
+.agent-sap-op .tag.test { background: var(--sapInformationBackgroundColor, #e1f4ff); color: var(--sapInformativeTextColor, #0064d9); }
+.agent-sap-op-detail { margin: 0; color: var(--sapContent_LabelColor, #556b82); overflow-wrap: anywhere; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.agent-sap-op-detail.open { display: block; }
+.agent-sap-op-params { margin: 2px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px;
+  font-size: var(--sapFontSmallSize); }
+.agent-sap-op-params > div { display: contents; }
+.agent-sap-op-params:not(.open) > div:nth-child(n+3) { display: none; }
+.agent-sap-op-params dt { color: var(--sapContent_LabelColor, #556b82); }
+.agent-sap-op-params dt::after { content: ":"; }
+.agent-sap-op-params dd { margin: 0; color: var(--sapTextColor, #1d2d3e); overflow-wrap: anywhere; display: flex;
+  flex-direction: column; }
+.agent-sap-op-result { margin: 2px 0 0; font-size: var(--sapFontSmallSize); font-weight: 600; }
+.agent-sap-op .link-button { align-self: flex-start; background: none; border: 0; padding: 0; cursor: pointer; font: inherit;
+  font-size: var(--sapFontSmallSize); color: var(--sapLinkColor, #0064d9); }
+.agent-sap-op .link-button:hover { text-decoration: underline; }
 .run-chip.failed, .run-chip.timeout { color: var(--mx-fg-aa0808); }
 .run-chip.passed { color: var(--mx-fg-256f3a); }
 
