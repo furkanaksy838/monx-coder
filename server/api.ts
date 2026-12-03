@@ -909,6 +909,15 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      // Fiori Asistan > "Coder'a aktar": the conversation waiting for this user (taken once by the chat panel)
+      if (route === "/minra/coder-open" && req.method === "POST") {
+        try {
+          json(res, 200, await minra.coderOpen(AbortSignal.timeout(20000)));
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       if (route === "/minra/me" && req.method === "GET") {
         try {
           json(res, 200, await minra.me(AbortSignal.timeout(30000)));

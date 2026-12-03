@@ -207,6 +207,8 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         throw new MinraError("Geçersiz sohbet kimliği.", 400);
       return call(`/v1/conversations/${id}`, signal);
     },
+    /** Fiori Asistan > "Coder'a aktar" (3 Dec 2026): the conversation the user sent from Fiori, taken once. */
+    coderOpen: (signal: AbortSignal) => call("/v1/chat/coder-open", signal, {}),
     /** Deletes one of the user's conversations (and its attachments) in the monX brain. */
     async deleteConversation(id: unknown, signal: AbortSignal) {
       if (typeof id !== "string" || !CONVERSATION.test(id))

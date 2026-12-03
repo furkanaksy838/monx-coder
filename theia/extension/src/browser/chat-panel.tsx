@@ -745,6 +745,32 @@ export function MonxChatPanel({
   }, []);
   const role = me?.system?.role;
   const others = (me?.admin_scope?.systems || []).filter((id) => id !== me?.system?.id);
+  // Fiori Asistan > "Coder'a aktar" (3 Dec 2026): the conversation the user sent from Fiori opens here and goes on
+  // (the same brain conversation, nothing copied). ?sohbet=<id> in the address does the same without Fiori.
+  useEffect(() => {
+    let cancelled = false;
+    const fromUrl = new URLSearchParams(window.location.search).get("sohbet");
+    const pending = fromUrl && /^[0-9a-f]{32}$/.test(fromUrl)
+      ? Promise.resolve({ conversationId: fromUrl })
+      : brain<{ conversationId: string | null }>("coder-open", { method: "POST", body: {} });
+    void pending
+      .then(async (r) => {
+        if (cancelled || !r?.conversationId) return;
+        await openConversation(r.conversationId, chat, context);
+        messages.info("Fiori'deki sohbet açıldı; buradan devam edebilirsiniz.");
+        if (fromUrl) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("sohbet");
+          window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        }
+      })
+      .catch((e) => {
+        if (!cancelled && fromUrl) messages.error(`Sohbet açılamadı: ${e instanceof Error ? e.message : e}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   // Paperclip = the computer's files, microphone = dictation; both live in Theia's chat input.
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => (body.current ? enhanceChatInput(body.current, widgets, context, messages, chat) : undefined), [widgets, context, messages, chat]);
