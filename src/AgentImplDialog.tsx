@@ -166,7 +166,7 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
       `Sonuçlar: ${outcomes}\nİzinli uygulama türleri: ${allowed.join(", ")}\n` +
       (pts ? `Geliştirici açık noktaları:\n${pts}\n` : "") +
       "Bu bloğun uygulamasını öner: önce katalogda uygun ortak kaynak ya da aksiyon var mı bak; tek tablo ve basit " +
-      "süzgeç yetiyorsa table_read; yetmiyorsa ajanın iş sınıfına (YCL_MONX_A<ajan no>_V<sürüm>; YIF_MONX_ACTION ve " +
+      "süzgeç yetiyorsa table_read; yetmiyorsa ajanın iş sınıfına (YCL_MONX_A<ajan no>_V<version>; YIF_MONX_ACTION ve " +
       "YIF_MONX_AGENT_OPS; şablon: monX-Beyin docs/agents/is-sinifi-sablonu.abap) bu blok için bir işlem ekle: DESCRIBE'da " +
       "id ve kind (read/write), VALIDATE, RUN bloğun her sonucunu (sonuç id'si) döner; SIMULATE kipinde hiçbir şey " +
       "yazmaz; COMMIT, RFC, e-posta yok (dispatcher commit eder); 7.40 sözdizimi. Sonuçta bu bloğa yazılacak impl'i " +
@@ -188,7 +188,7 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
         {error && <p className="form-error" role="alert">{error}</p>}
         {task && (
           <div className="agent-impl-sub">
-            İş sürümü {task.businessRev} · {task.handoff ? `talep ${task.handoff.status}` : "talep yok"} ·
+            İş katmanı Version {task.businessRev} · {task.handoff ? `talep ${task.handoff.status}` : "talep yok"} ·
             {" "}Hazır {counts.ready || 0} · Yok {counts.none || 0} · Güncel değil {counts.stale || 0}
             <span className="ad-actions">
               <Button disabled={!!busy} onClick={() => void dryRun()}>{busy === "dry" ? "Çalışıyor…" : "Dene"}</Button>
