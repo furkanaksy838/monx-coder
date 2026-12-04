@@ -752,10 +752,17 @@ export function MonxChatPanel({
     const fromUrl = new URLSearchParams(window.location.search).get("sohbet");
     const pending = fromUrl && /^[0-9a-f]{32}$/.test(fromUrl)
       ? Promise.resolve({ conversationId: fromUrl })
-      : brain<{ conversationId: string | null }>("coder-open", { method: "POST", body: {} });
+      : brain<{ conversationId: string | null; agentId?: string | null }>("coder-open", { method: "POST", body: {} });
     void pending
-      .then(async (r) => {
-        if (cancelled || !r?.conversationId) return;
+      .then(async (r: { conversationId: string | null; agentId?: string | null }) => {
+        if (cancelled) return;
+        if (r?.agentId) {
+          // Fiori's technical view > "Coder'da aç" (5 Dec 2026): Ajanı uygula opens on that agent (MonxDeveloper)
+          sessionStorage.setItem("monx.openAgent", r.agentId);
+          window.dispatchEvent(new CustomEvent("monx:open-agent", { detail: r.agentId }));
+          return;
+        }
+        if (!r?.conversationId) return;
         await openConversation(r.conversationId, chat, context);
         messages.info("Fiori'deki sohbet açıldı; buradan devam edebilirsiniz.");
         if (fromUrl) {

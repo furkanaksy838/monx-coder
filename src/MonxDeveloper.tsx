@@ -171,6 +171,22 @@ export function MonxDeveloper({
   const [agentFocus, setAgentFocus] = useState<PanelFocus | null>(null);
   // Devir 2 (4 Dec 2026): the agent whose technical layer is being written (ajan uygulama modu)
   const [implAgent, setImplAgent] = useState<string | null>(null);
+  // Fiori's technical view > "Coder'da aç" (5 Dec 2026): Ajanı uygula opens on that agent. The chat panel takes the
+  // brain's note at start (POST /v1/agents/{id}/coder, then SAP's launch page); ?ajan=<id> in the address does the same.
+  useEffect(() => {
+    if (!services.engine) return;
+    const open = (id: unknown) => {
+      if (typeof id === "string" && /^agt_[A-Za-z0-9_-]{1,60}$/.test(id)) setImplAgent(id);
+    };
+    open(new URLSearchParams(window.location.search).get("ajan") || sessionStorage.getItem("monx.openAgent"));
+    sessionStorage.removeItem("monx.openAgent");
+    const onOpen = (e: Event) => {
+      open((e as CustomEvent).detail);
+      sessionStorage.removeItem("monx.openAgent");
+    };
+    window.addEventListener("monx:open-agent", onOpen);
+    return () => window.removeEventListener("monx:open-agent", onOpen);
+  }, [services.engine]);
   /** Open editors: every opened object keeps its edits, file and unsaved state while another is shown. */
   const [tabs, setTabs] = useState<{ ws: Workspace; dirty: boolean; path: string }[]>(() => [
     { ws: workspace, dirty, path },
