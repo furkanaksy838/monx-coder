@@ -123,6 +123,10 @@ describe("SAP'deki ajanlar (the brain's agent engine)", () => {
     brain = { status: 200, body: { kind: "users", values: [{ key: "MCELEN", text: "Mert Çelen" }], truncated: false } };
     expect((await send("/minra/engine/agent-values/users/search/MC")).status).toBe(200);
     expect(asked.some((a) => a.path === "/sap/bc/ymonx/v1/agent-values/users/search/MC")).toBe(true);
+    // the assistant's three sample inputs (Devir 2), written from the business text
+    brain = { status: 200, body: { testInputs: [], saved: false } };
+    expect((await send(`/minra/engine/agents/${AGT}/test-inputs/suggest`, "POST")).status).toBe(200);
+    expect(asked.some((a) => a.path === `/sap/bc/ymonx/v1/agents/${AGT}/test-inputs/suggest`)).toBe(true);
     // an SAP action card of a Dene is approved on the path where the SAP gate passes the hash
     brain = { status: 200, body: { status: "succeeded" } };
     expect((await send("/minra/engine/actions/approve", "POST")).status).toBe(200);
@@ -138,6 +142,7 @@ describe("SAP'deki ajanlar (the brain's agent engine)", () => {
       ["/minra/engine/agents/../me", "GET"],
       ["/minra/engine/agent-values/tables/A%2FB/fields", "GET"],
       ["/minra/engine/agent-values/users/search/A%2FB", "GET"],
+      [`/minra/engine/agents/${AGT}/test-inputs/suggest`, "GET"],
     ] as const) {
       const r = await send(path, method);
       expect(r.status, path).toBe(404);

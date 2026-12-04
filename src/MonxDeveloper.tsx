@@ -2635,6 +2635,7 @@ export function MonxDeveloper({
         <div className="activity-spacer" />
         {implAgent && services.engine && (
           <AgentImplDialog agentId={implAgent} engine={services.engine} onClose={() => setImplAgent(null)}
+            unitRun={services.unitRun} atcCheck={services.atcCheck}
             onAsk={onAskAssistant ? (text) => { onAskAssistant(text); } : undefined} />
         )}
         <NotificationBell

@@ -11,6 +11,7 @@ import type { DeveloperServices } from "./contracts";
  */
 
 type Engine = NonNullable<DeveloperServices["engine"]>;
+type UnitAlertLike = { severity: string };
 
 const STATUS: Record<string, string> = { ready: "Hazır", none: "Yok", stale: "Güncel değil" };
 const KIND_LABEL: Record<string, string> = {
@@ -120,12 +121,15 @@ function UserPicker({ engine, users, onChange }: { engine: Engine; users: string
   );
 }
 
-export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
+export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcCheck }: {
   agentId: string;
   engine: Engine;
   onClose: () => void;
   /** The Coder assistant: a proposal for one block (or the business class) from its business text. */
   onAsk?: (text: string) => void;
+  /** Eclipse's ABAP Unit and ATC on the business class (the quality gate of Yayına hazır, Devir 2). */
+  unitRun?: DeveloperServices["unitRun"];
+  atcCheck?: DeveloperServices["atcCheck"];
 }) {
   const [task, setTask] = useState<any>(null);
   const [error, setError] = useState("");
@@ -220,6 +224,31 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
     }
   }
 
+  /** Devir 2: the assistant writes three sample inputs from the business text; shown here, saved by the developer. */
+  async function suggestInputs() {
+    setBusy("suggest");
+    setNote(null);
+    try {
+      const r = await engine("POST", `/agents/${agentId}/test-inputs/suggest`, {});
+      if (r.status >= 300) {
+        setNote({ ok: false, text: r.body?.message || r.body?.code || `HTTP ${r.status}` });
+        return;
+      }
+      setInputs(JSON.stringify(r.body.testInputs || [], null, 2));
+      setNote({ ok: true, text: "Asistan üç örnek girdi yazdı; gözden geçirip kaydedin." });
+    } finally {
+      setBusy("");
+    }
+  }
+  const asked = useRef(false);
+  useEffect(() => {
+    // the first time the tab opens on an agent without sample inputs, the assistant writes them
+    if (tab === "inputs" && task && !(task.testInputs || []).length && !asked.current && (inputs || "[]").trim() === "[]") {
+      asked.current = true;
+      void suggestInputs();
+    }
+  }, [tab, task]);
+
   async function dryRun(inputId?: string) {
     setBusy("dry");
     setRun(null);
@@ -237,6 +266,39 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
     }
   }
 
+  /** ABAP Unit + ATC on the business class; the brain keeps the result and names what is missing (every outcome has
+   * a test method <op>_<outcome>, ATC without errors and warnings). */
+  async function quality(cls: string) {
+    if (!unitRun || !atcCheck) return;
+    setBusy("quality");
+    setNote(null);
+    const uri = `/sap/bc/adt/oo/classes/${cls.toLowerCase()}`;
+    const signal = AbortSignal.timeout(300000);
+    try {
+      const unit = await unitRun(uri, signal);
+      const atc = await atcCheck(uri, signal);
+      const bad = (a: UnitAlertLike) => a.severity === "critical" || a.severity === "fatal";
+      const r = await engine("PUT", `/agents/${agentId}/impl/quality`, {
+        class: cls,
+        unit: { methods: unit.methods.map((m) => ({ name: m.method, passed: !m.alerts.some(bad) })) },
+        atc: { errors: atc.filter((f) => f.priority === 1).length, warnings: atc.filter((f) => f.priority === 2).length,
+          notes: atc.filter((f) => f.priority >= 3).length },
+      });
+      if (r.status >= 300) {
+        setNote({ ok: false, text: r.body?.message || r.body?.code || `HTTP ${r.status}` });
+        return;
+      }
+      const gaps: any[] = r.body.qualityGaps || [];
+      setNote(gaps.length ? { ok: false, text: `Eksik: ${gaps.map((g) => g.message).join(" · ")}` }
+        : { ok: true, text: `${cls}: ABAP Unit her sonucu kapsıyor, ATC temiz.` });
+      await load(sel);
+    } catch (e) {
+      setNote({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function shadow() {
     setBusy("shadow");
     try {
@@ -244,6 +306,7 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
       setNote(r.status < 300
         ? { ok: true, text: `Version ${r.body.version} gölgede. İş sahibi gölge sonuçlarını görüp yayımlar.` }
         : { ok: false, text: r.body?.code === "test_required" ? "Önce bu taslakta başarılı bir Dene gerekiyor."
+          : r.body?.code === "quality_required" ? `Önce kalite: ${(r.body.gaps || []).map((g: any) => g.message).join(" · ")}`
           : r.body?.message || r.body?.code || `HTTP ${r.status}` });
     } finally {
       setBusy("");
@@ -271,7 +334,8 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
       "id ve kind (read/write), VALIDATE, RUN bloğun her sonucunu (sonuç id'si) döner; SIMULATE kipinde hiçbir şey " +
       "yazmaz; COMMIT, RFC, e-posta yok (dispatcher commit eder); 7.40 sözdizimi. Sonuçta bu bloğa yazılacak impl'i " +
       "{kind, config} JSON olarak ver; class_method için config {class, method: işlem id'si, input: {ad: değer ya da " +
-      "{{steps.<blok>.<alan>}}}}.",
+      "{{steps.<blok>.<alan>}}}}. İş sınıfına yerel test sınıfı da yaz: bloğun her sonucu için <işlem>_<sonuç> adlı " +
+      "(en çok 30 karakter) bir test metodu; ATC'de hata ve uyarı kalmasın (Yayına hazır buna bağlı).",
     );
   }
 
@@ -292,8 +356,9 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
             {" "}Hazır {counts.ready || 0} · Yok {counts.none || 0} · Güncel değil {counts.stale || 0}
             <span className="ad-actions">
               <Button disabled={!!busy} onClick={() => void dryRun()}>{busy === "dry" ? "Çalışıyor…" : "Dene"}</Button>
-              <Button design="Emphasized" disabled={!!busy || (task.notReady || []).length > 0}
-                tooltip={(task.notReady || []).length ? "Bütün bloklar hazır olmalı" : "Gölge kipine al"}
+              <Button design="Emphasized" disabled={!!busy || (task.notReady || []).length > 0 || (task.qualityGaps || []).length > 0}
+                tooltip={(task.notReady || []).length ? "Bütün bloklar hazır olmalı"
+                  : (task.qualityGaps || []).length ? "İş sınıfında ABAP Unit ve ATC eksik" : "Gölge kipine al"}
                 onClick={() => void shadow()}>{busy === "shadow" ? "…" : "Yayına hazır"}</Button>
             </span>
           </div>
@@ -365,6 +430,26 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
                     {busy === "impl" ? "Kaydediliyor…" : "Uygulamayı kaydet"}</Button>
                   {onAsk && <Button disabled={!!busy} onClick={ask}>Asistana sor</Button>}
                 </div>
+                {block.impl?.kind === "class_method" && block.impl?.config?.class && (() => {
+                  const cls = String(block.impl.config.class).toUpperCase();
+                  const gaps = (task?.qualityGaps || []).filter((g: any) => g.class === cls
+                    && (g.problem !== "outcome_untested" || g.block === block.id));
+                  const first = (block.business.outcomes || [])[0]?.id || "sonuc";
+                  return (
+                    <div className="agent-impl-quality">
+                      <h5>Kalite: ABAP Unit ve ATC</h5>
+                      {gaps.length
+                        ? <ul className="agent-impl-points">{gaps.map((g: any, i: number) => <li key={i}>{g.message}</li>)}</ul>
+                        : <p className="ad-ok">Her sonucun testi var, ATC temiz.</p>}
+                      <p className="ad-meta">Her sonuç için işlem_sonuç adlı bir test metodu (ör.{" "}
+                        {`${String(block.impl.config.method || "islem")}_${first}`.slice(0, 30).toUpperCase()}); ATC'de hata ve uyarı yok.</p>
+                      {unitRun && atcCheck && (
+                        <Button disabled={!!busy} onClick={() => void quality(cls)}>
+                          {busy === "quality" ? "Çalışıyor…" : "ABAP Unit + ATC çalıştır"}</Button>
+                      )}
+                    </div>
+                  );
+                })()}
               </section>
             ) : <p className="ad-meta">Bir blok seçin.</p>}
           </div>
@@ -377,6 +462,8 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
             <div className="card-links">
               <Button design="Emphasized" disabled={!!busy} onClick={() => void saveInputs()}>
                 {busy === "inputs" ? "Kaydediliyor…" : "Örnek girdileri kaydet"}</Button>
+              <Button disabled={!!busy} onClick={() => void suggestInputs()}>
+                {busy === "suggest" ? "Asistan yazıyor…" : "Asistan üretsin"}</Button>
               {(task?.testInputs || []).map((x: any) => (
                 <Button key={x.id} disabled={!!busy} onClick={() => void dryRun(x.id)}>Dene: {x.name}</Button>
               ))}
