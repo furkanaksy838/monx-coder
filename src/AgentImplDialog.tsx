@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import type { DeveloperServices } from "./contracts";
 
@@ -36,6 +36,90 @@ const KIND_OF_INPUT: Record<string, string> = {
   positive: "Olumlu durum", missing_info: "Eksik bilgi", not_found: "Bulunamayan kayıt", other: "Diğer",
 };
 
+type UserValue = { key: string; text: string };
+const USERS_MAX = 10;
+const PREFIX_RE = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,11}$/;
+
+/** Where an implementation keeps its SAP users: approvers, the people asked, the notification's recipients. Devir 2,
+ * Mert's update (4 Dec 2026): these are SAP users picked with F4, never a role. null: the kind has none. */
+function usersOf(kind: string, cfg: any): string[] | null {
+  if (kind === "approval") return Array.isArray(cfg?.approvers) ? cfg.approvers : [];
+  if (kind === "request") return Array.isArray(cfg?.from) ? cfg.from : [];
+  if (kind === "notify") return cfg?.to?.kind === "users" && Array.isArray(cfg.to.users) ? cfg.to.users : [];
+  return null;
+}
+
+function withUsers(kind: string, cfg: any, users: string[]): any {
+  if (kind === "approval") return { ...cfg, approvers: users };
+  if (kind === "request") return { ...cfg, from: users };
+  return { ...cfg, to: { kind: "users", users } };
+}
+
+/** F4: SAP users by name or user name (the brain's value help, read in the developer's own SAP session). */
+function UserPicker({ engine, users, onChange }: { engine: Engine; users: string[]; onChange: (u: string[]) => void }) {
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<UserValue[]>([]);
+  const [err, setErr] = useState("");
+  const all = useRef<UserValue[] | null>(null);
+  useEffect(() => {
+    const text = q.trim();
+    if (!text) {
+      setFound([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(async () => {
+      if (!all.current) {
+        const r = await engine("GET", "/agent-values/users");
+        all.current = r.status < 300 ? r.body?.values || [] : [];
+        if (r.status >= 300) setErr(r.body?.message || r.body?.code || `HTTP ${r.status}`);
+      }
+      const low = text.toLocaleLowerCase("tr");
+      const hits = (all.current || []).filter((v) => v.key.toLocaleLowerCase("tr").includes(low)
+        || v.text.toLocaleLowerCase("tr").includes(low));
+      if (PREFIX_RE.test(text)) {                // the first list is 100 users: search the user names too
+        const r = await engine("GET", `/agent-values/users/search/${encodeURIComponent(text)}`);
+        for (const v of (r.status < 300 ? r.body?.values : []) || []) {
+          if (!hits.some((h) => h.key === v.key)) hits.push(v);
+        }
+      }
+      if (live) setFound(hits.slice(0, 8));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [q]);
+  return (
+    <div className="agent-impl-users">
+      <div className="agent-impl-tokens">
+        {users.length === 0 && <span className="ad-meta">Henüz kullanıcı seçilmedi.</span>}
+        {users.map((u) => (
+          <span key={u} className="tag">{u}
+            <button aria-label={`${u} çıkar`} onClick={() => onChange(users.filter((x) => x !== u))}>×</button>
+          </span>
+        ))}
+      </div>
+      <input value={q} onChange={(e) => setQ(e.target.value)} disabled={users.length >= USERS_MAX}
+        placeholder={users.length >= USERS_MAX ? `En çok ${USERS_MAX} kullanıcı` : "Ad ya da SAP kullanıcısı yazın (F4)"}
+        aria-label="SAP kullanıcısı ara" />
+      {err && <p className="form-error" role="alert">{err}</p>}
+      {found.length > 0 && (
+        <ul className="agent-impl-found" aria-label="Bulunan kullanıcılar">
+          {found.map((v) => (
+            <li key={v.key}>
+              <button onClick={() => {
+                if (!users.includes(v.key)) onChange([...users, v.key]);
+                setQ("");
+              }}>{v.key}{v.text ? ` · ${v.text}` : ""}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
   agentId: string;
   engine: Engine;
@@ -72,6 +156,16 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
   const changed = new Set<string>([...(task?.diff?.added || []), ...(task?.diff?.changed || [])]);
   const devPoints: any[] = (task?.developerPoints || []).filter((p: any) => p.block === sel);
   const allowed: string[] = block ? task?.implKinds?.[block.type] || [] : [];
+  const cfg = useMemo(() => {
+    try {
+      return JSON.parse(config || "{}");
+    } catch {
+      return null;
+    }
+  }, [config]);
+  const picked = cfg ? usersOf(kind, cfg) : null;
+  const mailStart = !!blocks.find((b) => b.type === "start")?.impl?.config?.trigger?.mail;
+  const setCfg = (next: any) => setConfig(JSON.stringify(next, null, 2));
 
   function pick(id: string, t = task) {
     setSel(id);
@@ -165,6 +259,12 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
       `İş metni: ${block.business.text || "(boş)"}\n` +
       `Sonuçlar: ${outcomes}\nİzinli uygulama türleri: ${allowed.join(", ")}\n` +
       (pts ? `Geliştirici açık noktaları:\n${pts}\n` : "") +
+      (task?.handoff?.note ? `Geliştiriciye not: ${task.handoff.note}\n` : "") +
+      (allowed.some((k) => ["approval", "request", "notify"].includes(k))
+        ? "Onaycılar ve alıcılar SAP kullanıcısıdır, rol kullanma: iş metnindeki kişi ya da ekip adına göre SAP'de " +
+          "kullanıcıları bul (USER_ADDR: BNAME, NAME_TEXTC) ve öner; geliştirici F4 ile onaylar. Süre metinde yoksa 24 " +
+          "saat. Bildirimde alıcı {kind: users, users: [...]}, {kind: owner} ya da e-postayla başlayan ajanda " +
+          "{kind: sender}; metinde tırnak içinde verilen ifade aynen kullanılır.\n" : "") +
       "Bu bloğun uygulamasını öner: önce katalogda uygun ortak kaynak ya da aksiyon var mı bak; tek tablo ve basit " +
       "süzgeç yetiyorsa table_read; yetmiyorsa ajanın iş sınıfına (YCL_MONX_A<ajan no>_V<version>; YIF_MONX_ACTION ve " +
       "YIF_MONX_AGENT_OPS; şablon: monX-Beyin docs/agents/is-sinifi-sablonu.abap) bu blok için bir işlem ekle: DESCRIBE'da " +
@@ -198,6 +298,7 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
             </span>
           </div>
         )}
+        {task?.handoff?.note && <p className="ad-meta agent-impl-note">Geliştiriciye not: {task.handoff.note}</p>}
         <nav className="agent-ops-tabs">
           <button className={tab === "blocks" ? "selected" : ""} onClick={() => setTab("blocks")}>Bloklar</button>
           <button className={tab === "inputs" ? "selected" : ""} onClick={() => setTab("inputs")}>Örnek girdiler</button>
@@ -242,6 +343,21 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
                     {allowed.map((k) => <option key={k} value={k}>{KIND_LABEL[k] || k}</option>)}
                   </select>
                 </label>
+                {kind === "notify" && cfg && (
+                  <div className="agent-impl-to" role="group" aria-label="Alıcı">
+                    <Button design={cfg.to?.kind === "users" ? "Emphasized" : "Default"}
+                      onClick={() => setCfg(withUsers("notify", cfg, usersOf("notify", cfg) || []))}>Kullanıcılar</Button>
+                    <Button design={cfg.to?.kind === "owner" ? "Emphasized" : "Default"}
+                      onClick={() => setCfg({ ...cfg, to: { kind: "owner" } })}>Ajan sahibi</Button>
+                    {mailStart && (
+                      <Button design={cfg.to?.kind === "sender" ? "Emphasized" : "Default"}
+                        onClick={() => setCfg({ ...cfg, to: { kind: "sender" } })}>Maili gönderen</Button>
+                    )}
+                  </div>
+                )}
+                {picked && (kind !== "notify" || cfg?.to?.kind === "users") && (
+                  <UserPicker engine={engine} users={picked} onChange={(u) => setCfg(withUsers(kind, cfg, u))} />
+                )}
                 <textarea className="agent-impl-config" spellCheck={false} value={config}
                   onChange={(e) => setConfig(e.target.value)} aria-label="Uygulama ayarı (JSON)" />
                 <div className="card-links">

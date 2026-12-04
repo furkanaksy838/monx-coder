@@ -119,6 +119,10 @@ describe("SAP'deki ajanlar (the brain's agent engine)", () => {
     expect(JSON.parse(r.text)).toMatchObject({ code: "table_not_tested", tables: ["EKPO (items)"] });
     brain = { status: 200, body: { table: "EKPO", fields: [] } };
     expect((await send("/minra/engine/agent-values/tables/EKPO/fields")).status).toBe(200);
+    // the F4 of approvers and recipients in "Ajanı uygula" (SAP users, no role)
+    brain = { status: 200, body: { kind: "users", values: [{ key: "MCELEN", text: "Mert Çelen" }], truncated: false } };
+    expect((await send("/minra/engine/agent-values/users/search/MC")).status).toBe(200);
+    expect(asked.some((a) => a.path === "/sap/bc/ymonx/v1/agent-values/users/search/MC")).toBe(true);
     // an SAP action card of a Dene is approved on the path where the SAP gate passes the hash
     brain = { status: 200, body: { status: "succeeded" } };
     expect((await send("/minra/engine/actions/approve", "POST")).status).toBe(200);
@@ -133,6 +137,7 @@ describe("SAP'deki ajanlar (the brain's agent engine)", () => {
       [`/minra/engine/agents/${AGT}/draft`, "POST"],
       ["/minra/engine/agents/../me", "GET"],
       ["/minra/engine/agent-values/tables/A%2FB/fields", "GET"],
+      ["/minra/engine/agent-values/users/search/A%2FB", "GET"],
     ] as const) {
       const r = await send(path, method);
       expect(r.status, path).toBe(404);

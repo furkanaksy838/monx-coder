@@ -85,6 +85,8 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["GET", /^\/agent-templates\/[a-z0-9_-]{1,80}$/],
   ["GET", /^\/agent-values\/tables\/[A-Za-z][A-Za-z0-9_]{1,29}\/fields$/],
   ["GET", /^\/agent-values\/[a-z-]{1,40}$/],
+  // the F4 of approvers and recipients in "Ajanı uygula" (Devir 2, Mert's update 4 Dec 2026: SAP users, no role)
+  ["GET", /^\/agent-values\/users\/search\/[A-Za-z0-9][A-Za-z0-9_.@-]{0,11}$/],
   // SAP actions for the SAP aksiyonu block, its card in Dene (approve: the SAP gate passes the hash on this path)
   ["GET", /^\/sap-actions$/],
   ["GET", /^\/sap-actions\/[a-z0-9][a-z0-9-]{1,39}$/],
