@@ -1,0 +1,273 @@
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@ui5/webcomponents-react/Button";
+import type { DeveloperServices } from "./contracts";
+
+/**
+ * MONX Coder "ajan uygulama" modu (Devir 2, 4 Dec 2026; monX-Beyin docs/agents/devir-2-furkan.md): the developer
+ * writes the technical layer of an agent the business user sent. Every block shows its business text (read-only),
+ * what the checker understood, the developer's open points and its implementation; the implementation is written
+ * block by block (PUT agents/{id}/impl/blocks/{blockId}). Test inputs, Dene and Yayına hazır are here too. The Coder
+ * assistant proposes implementations and writes the agent's business class when a block needs one (class_method).
+ */
+
+type Engine = NonNullable<DeveloperServices["engine"]>;
+
+const STATUS: Record<string, string> = { ready: "Hazır", none: "Yok", stale: "Güncel değil" };
+const KIND_LABEL: Record<string, string> = {
+  class_method: "İş sınıfı metodu", catalog_source: "Katalog kaynağı", table_read: "Tablo okuma",
+  catalog_action: "Katalog aksiyonu", ai_task: "Yapay zekâ adımı", condition: "Koşul", approval: "İnsan onayı",
+  request: "Bilgi isteği", notify: "Bildirim", report: "Rapor", trigger: "Tetik", none: "Uygulama yok",
+};
+/** A starting point per implementation kind (the technical editor's settings). */
+const CONFIG_HINT: Record<string, unknown> = {
+  table_read: { source: "sap:EKKO", fields: ["EBELN"], filters: [], maxRows: 100 },
+  catalog_source: { source: "", fields: [], filters: [], maxRows: 100 },
+  class_method: { class: "YCL_MONX_A000000_V1", method: "", input: {} },
+  catalog_action: { action: "", params: {} },
+  ai_task: { task: "summarize", input: "", fields: [], instruction: "", minConfidence: 0.8 },
+  condition: { condition: { left: "", op: "not_empty" } },
+  approval: { approvers: [], timeoutHours: 24, message: "" },
+  request: { from: [], timeoutHours: 24, form: [] },
+  notify: { channel: "email", to: { kind: "owner" }, subject: "", body: "" },
+  report: { source: "", format: "xlsx", title: "", columns: [] },
+  trigger: { trigger: { manual: true } },
+};
+const KIND_OF_INPUT: Record<string, string> = {
+  positive: "Olumlu durum", missing_info: "Eksik bilgi", not_found: "Bulunamayan kayıt", other: "Diğer",
+};
+
+export function AgentImplDialog({ agentId, engine, onClose, onAsk }: {
+  agentId: string;
+  engine: Engine;
+  onClose: () => void;
+  /** The Coder assistant: a proposal for one block (or the business class) from its business text. */
+  onAsk?: (text: string) => void;
+}) {
+  const [task, setTask] = useState<any>(null);
+  const [error, setError] = useState("");
+  const [sel, setSel] = useState<string>("");
+  const [tab, setTab] = useState<"blocks" | "inputs">("blocks");
+  const [kind, setKind] = useState("");
+  const [config, setConfig] = useState("");
+  const [inputs, setInputs] = useState("");
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [run, setRun] = useState<any>(null);
+
+  async function load(keep?: string) {
+    const r = await engine("GET", `/agents/${agentId}/handoff`);
+    if (r.status >= 300) {
+      setError(r.body?.message || r.body?.code || `HTTP ${r.status}`);
+      return;
+    }
+    setTask(r.body);
+    setInputs(JSON.stringify(r.body.testInputs || [], null, 2));
+    const first = keep || r.body.notReady?.[0]?.block || r.body.document?.blocks?.[0]?.id || "";
+    pick(first, r.body);
+  }
+  useEffect(() => { void load(); }, [agentId]);
+
+  const blocks: any[] = task?.document?.blocks || [];
+  const block = useMemo(() => blocks.find((b) => b.id === sel), [blocks, sel]);
+  const changed = new Set<string>([...(task?.diff?.added || []), ...(task?.diff?.changed || [])]);
+  const devPoints: any[] = (task?.developerPoints || []).filter((p: any) => p.block === sel);
+  const allowed: string[] = block ? task?.implKinds?.[block.type] || [] : [];
+
+  function pick(id: string, t = task) {
+    setSel(id);
+    setNote(null);
+    const b = (t?.document?.blocks || []).find((x: any) => x.id === id);
+    if (!b) return;
+    const k = b.impl?.kind && b.impl.kind !== "none" ? b.impl.kind : (t?.implKinds?.[b.type] || [])[0] || "none";
+    setKind(k);
+    const cfg = b.impl?.kind && b.impl.kind !== "none" ? b.impl.config : CONFIG_HINT[k] || {};
+    setConfig(JSON.stringify(cfg, null, 2));
+  }
+
+  async function saveImpl() {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(config || "{}");
+    } catch {
+      setNote({ ok: false, text: "Uygulama ayarı geçerli bir JSON değil." });
+      return;
+    }
+    setBusy("impl");
+    try {
+      const r = await engine("PUT", `/agents/${agentId}/impl/blocks/${sel}`, { kind, config: parsed });
+      if (r.status >= 300) {
+        setNote({ ok: false, text: r.body?.message || r.body?.code || `HTTP ${r.status}` });
+        return;
+      }
+      const issues = (r.body.issues || []).map((i: any) => i.message).join(" · ");
+      setNote({ ok: !issues, text: issues ? `Kaydedildi; kontrol: ${issues}` : "Kaydedildi; blok hazır." });
+      await load(sel);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveInputs() {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(inputs || "[]");
+    } catch {
+      setNote({ ok: false, text: "Örnek girdiler geçerli bir JSON listesi değil." });
+      return;
+    }
+    setBusy("inputs");
+    try {
+      const r = await engine("PUT", `/agents/${agentId}/test-inputs`, { testInputs: parsed });
+      setNote(r.status < 300 ? { ok: true, text: "Örnek girdiler kaydedildi." }
+        : { ok: false, text: r.body?.message || r.body?.code || `HTTP ${r.status}` });
+      if (r.status < 300) await load(sel);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function dryRun(inputId?: string) {
+    setBusy("dry");
+    setRun(null);
+    try {
+      const r = await engine("POST", `/agents/${agentId}/dry-run`, inputId ? { inputId } : {});
+      if (r.status >= 300) {
+        const waiting = (r.body?.blocks || []).map((b: any) => `${b.name} (${STATUS[b.implStatus] || b.implStatus})`).join(", ");
+        setNote({ ok: false, text: waiting ? `Önce bu blokları uygulayın: ${waiting}` : r.body?.message || r.body?.code || `HTTP ${r.status}` });
+        return;
+      }
+      setRun(r.body);
+      setNote({ ok: true, text: `Dene başladı (${r.body.status}).` });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function shadow() {
+    setBusy("shadow");
+    try {
+      const r = await engine("POST", `/agents/${agentId}/shadow`, {});
+      setNote(r.status < 300
+        ? { ok: true, text: `Version ${r.body.version} gölgede. İş sahibi gölge sonuçlarını görüp yayımlar.` }
+        : { ok: false, text: r.body?.code === "test_required" ? "Önce bu taslakta başarılı bir Dene gerekiyor."
+          : r.body?.message || r.body?.code || `HTTP ${r.status}` });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function ask() {
+    if (!onAsk || !block) return;
+    const outcomes = (block.business.outcomes || []).map((o: any) => `${o.label} (${o.id})`).join(", ") || "sonraki adım";
+    const pts = devPoints.map((p) => `- ${p.text}`).join("\n");
+    onAsk(
+      `Ajan "${task?.name}" (${agentId}), blok "${block.business.name}" (${block.id}, tür ${block.type}).\n` +
+      `İş metni: ${block.business.text || "(boş)"}\n` +
+      `Sonuçlar: ${outcomes}\nİzinli uygulama türleri: ${allowed.join(", ")}\n` +
+      (pts ? `Geliştirici açık noktaları:\n${pts}\n` : "") +
+      "Bu bloğun uygulamasını öner: önce katalogda uygun ortak kaynak ya da aksiyon var mı bak; tek tablo ve basit " +
+      "süzgeç yetiyorsa table_read; yetmiyorsa ajanın iş sınıfına (YCL_MONX_A<ajan no>_V<sürüm>; YIF_MONX_ACTION ve " +
+      "YIF_MONX_AGENT_OPS; şablon: monX-Beyin docs/agents/is-sinifi-sablonu.abap) bu blok için bir işlem ekle: DESCRIBE'da " +
+      "id ve kind (read/write), VALIDATE, RUN bloğun her sonucunu (sonuç id'si) döner; SIMULATE kipinde hiçbir şey " +
+      "yazmaz; COMMIT, RFC, e-posta yok (dispatcher commit eder); 7.40 sözdizimi. Sonuçta bu bloğa yazılacak impl'i " +
+      "{kind, config} JSON olarak ver; class_method için config {class, method: işlem id'si, input: {ad: değer ya da " +
+      "{{steps.<blok>.<alan>}}}}.",
+    );
+  }
+
+  const counts = task?.document?.implSummary || {};
+  return (
+    <div className="action-card-overlay agent-ops-overlay" role="dialog" aria-modal="true" aria-label="Ajan uygulama">
+      <div className="agent-ops agent-impl">
+        <header className="agent-ops-head">
+          <strong>Ajan uygulama · {task?.name || agentId}</strong>
+          <span className="ad-actions">
+            <Button design="Transparent" icon="decline" accessibleName="Kapat" onClick={onClose} />
+          </span>
+        </header>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {task && (
+          <div className="agent-impl-sub">
+            İş sürümü {task.businessRev} · {task.handoff ? `talep ${task.handoff.status}` : "talep yok"} ·
+            {" "}Hazır {counts.ready || 0} · Yok {counts.none || 0} · Güncel değil {counts.stale || 0}
+            <span className="ad-actions">
+              <Button disabled={!!busy} onClick={() => void dryRun()}>{busy === "dry" ? "Çalışıyor…" : "Dene"}</Button>
+              <Button design="Emphasized" disabled={!!busy || (task.notReady || []).length > 0}
+                tooltip={(task.notReady || []).length ? "Bütün bloklar hazır olmalı" : "Gölge kipine al"}
+                onClick={() => void shadow()}>{busy === "shadow" ? "…" : "Yayına hazır"}</Button>
+            </span>
+          </div>
+        )}
+        <nav className="agent-ops-tabs">
+          <button className={tab === "blocks" ? "selected" : ""} onClick={() => setTab("blocks")}>Bloklar</button>
+          <button className={tab === "inputs" ? "selected" : ""} onClick={() => setTab("inputs")}>Örnek girdiler</button>
+        </nav>
+        {note && <p className={note.ok ? "ad-ok" : "form-error"} role="status">{note.text}</p>}
+        {run && (
+          <p className="ad-meta">Dene koşusu {run.id}: {run.status}{run.reason ? ` · ${run.reason}` : ""}
+            {run.inputId ? ` · girdi ${run.inputId}` : ""}</p>
+        )}
+        {tab === "blocks" ? (
+          <div className="agent-impl-body">
+            <ul className="agent-impl-list" aria-label="Bloklar">
+              {blocks.map((b) => (
+                <li key={b.id}>
+                  <button className={`agent-impl-item ${b.id === sel ? "selected" : ""}`} onClick={() => pick(b.id)}>
+                    <span className="agent-impl-name">{b.business.name || b.id}</span>
+                    <span className={`object-status ${b.implStatus === "ready" ? "positive" : b.implStatus === "stale" ? "critical" : "neutral"}`}>
+                      {STATUS[b.implStatus] || b.implStatus}</span>
+                    {changed.has(b.id) && <span className="tag">değişti</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {block ? (
+              <section className="agent-impl-detail">
+                <h5>İş tarafı (salt okunur)</h5>
+                <p className="agent-impl-text">{block.business.text || "—"}</p>
+                {block.business.understood && <p className="ad-meta">Asistanın anladığı: {block.business.understood}</p>}
+                <p className="ad-meta">Sonuçlar: {(block.business.outcomes || []).map((o: any) => o.label).join(" · ") || "sonraki adım"}</p>
+                {devPoints.length > 0 && (
+                  <>
+                    <h5>Geliştirici açık noktaları</h5>
+                    <ul className="agent-impl-points">{devPoints.map((p) => <li key={p.id}>{p.text}</li>)}</ul>
+                  </>
+                )}
+                <h5>Uygulama</h5>
+                <label className="agent-impl-kind">Tür
+                  <select value={kind} onChange={(e) => {
+                    setKind(e.target.value);
+                    if (block.impl?.kind !== e.target.value) setConfig(JSON.stringify(CONFIG_HINT[e.target.value] || {}, null, 2));
+                  }}>
+                    {allowed.map((k) => <option key={k} value={k}>{KIND_LABEL[k] || k}</option>)}
+                  </select>
+                </label>
+                <textarea className="agent-impl-config" spellCheck={false} value={config}
+                  onChange={(e) => setConfig(e.target.value)} aria-label="Uygulama ayarı (JSON)" />
+                <div className="card-links">
+                  <Button design="Emphasized" disabled={!!busy || kind === "none"} onClick={() => void saveImpl()}>
+                    {busy === "impl" ? "Kaydediliyor…" : "Uygulamayı kaydet"}</Button>
+                  {onAsk && <Button disabled={!!busy} onClick={ask}>Asistana sor</Button>}
+                </div>
+              </section>
+            ) : <p className="ad-meta">Bir blok seçin.</p>}
+          </div>
+        ) : (
+          <section className="agent-impl-detail">
+            <p className="ad-meta">Her girdi: id, name, kind ({Object.entries(KIND_OF_INPUT).map(([k, v]) => `${k}: ${v}`).join(", ")}),
+              trigger (mail tetikli ajanda from, subject, body), params, expect.</p>
+            <textarea className="agent-impl-config tall" spellCheck={false} value={inputs}
+              onChange={(e) => setInputs(e.target.value)} aria-label="Örnek girdiler (JSON)" />
+            <div className="card-links">
+              <Button design="Emphasized" disabled={!!busy} onClick={() => void saveInputs()}>
+                {busy === "inputs" ? "Kaydediliyor…" : "Örnek girdileri kaydet"}</Button>
+              {(task?.testInputs || []).map((x: any) => (
+                <Button key={x.id} disabled={!!busy} onClick={() => void dryRun(x.id)}>Dene: {x.name}</Button>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

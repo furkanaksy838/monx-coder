@@ -2049,3 +2049,25 @@ body.monx-resizing-rows {
     display: none;
   }
 }
+
+/* ajan uygulama modu (Devir 2, 4 Dec 2026) */
+.agent-impl { width: min(1100px, 96vw); }
+.agent-impl-sub { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 14px;
+  font-size: var(--sapFontSmallSize); color: var(--sapContent_LabelColor, #556b82); }
+.agent-impl-body { display: grid; grid-template-columns: 280px 1fr; gap: 14px; min-height: 0; overflow: auto; padding: 10px 14px; }
+.agent-impl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.agent-impl-item { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px;
+  border: 1px solid var(--sapList_BorderColor, #e5e5e5); border-radius: 8px; background: var(--sapList_Background, #fff);
+  cursor: pointer; font: inherit; color: inherit; }
+.agent-impl-item.selected { border-color: var(--sapBrandColor, #0064d9); background: var(--sapList_SelectionBackgroundColor, #ebf8ff); }
+.agent-impl-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-impl-item .tag { font-size: var(--sapFontSmallSize); padding: 0 6px; border-radius: 4px;
+  background: var(--sapInformationBackgroundColor, #e1f4ff); color: var(--sapInformativeTextColor, #0064d9); }
+.agent-impl-detail { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; }
+.agent-impl-detail h5 { margin: 8px 0 0; }
+.agent-impl-text { margin: 0; white-space: pre-wrap; line-height: 1.45; }
+.agent-impl-points { margin: 0; padding-left: 18px; }
+.agent-impl-kind { display: flex; align-items: center; gap: 8px; }
+.agent-impl-config { width: 100%; min-height: 220px; font-family: var(--sapFontMonospaceFamily, monospace); font-size: 12px;
+  border: 1px solid var(--sapField_BorderColor, #bcc3ca); border-radius: 6px; padding: 8px; box-sizing: border-box; }
+.agent-impl-config.tall { min-height: 360px; }

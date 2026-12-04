@@ -12,6 +12,7 @@ import { NewProgramDialog } from "./NewProgramDialog";
 import { ApplyDialog } from "./ApplyDialog";
 import { DataPreviewDialog } from "./DataPreviewDialog";
 import { NotificationBell } from "./NotificationBell";
+import { AgentImplDialog } from "./AgentImplDialog";
 import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
 import { orderRequests, rememberRequest, requestLabel } from "./requests";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
@@ -168,6 +169,8 @@ export function MonxDeveloper({
   const [activeMode, setActiveMode] = useState<WorkspaceMode>(workspace.mode);
   // a notification's "göster": which request or agent the Otonom ajanlar panel shows (3 Dec 2026)
   const [agentFocus, setAgentFocus] = useState<PanelFocus | null>(null);
+  // Devir 2 (4 Dec 2026): the agent whose technical layer is being written (ajan uygulama modu)
+  const [implAgent, setImplAgent] = useState<string | null>(null);
   /** Open editors: every opened object keeps its edits, file and unsaved state while another is shown. */
   const [tabs, setTabs] = useState<{ ws: Workspace; dirty: boolean; path: string }[]>(() => [
     { ws: workspace, dirty, path },
@@ -2630,6 +2633,10 @@ export function MonxDeveloper({
           </button>
         ))}
         <div className="activity-spacer" />
+        {implAgent && services.engine && (
+          <AgentImplDialog agentId={implAgent} engine={services.engine} onClose={() => setImplAgent(null)}
+            onAsk={onAskAssistant ? (text) => { onAskAssistant(text); } : undefined} />
+        )}
         <NotificationBell
           services={services}
           onOpen={(link) => {
@@ -2770,6 +2777,7 @@ export function MonxDeveloper({
           {activeMode === "agent" && (
             <AgentPanel
               focus={agentFocus}
+              onImplement={services.engine ? setImplAgent : undefined}
               workspaces={catalog}
               currentId={workspace.id}
               services={services}

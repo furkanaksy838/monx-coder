@@ -222,6 +222,7 @@ function templateTrigger(t: AgentTemplate) {
 function TemplateList({
   focusId,
   focusN,
+  onImplement,
   services,
   workspaces,
   onOpen,
@@ -231,6 +232,8 @@ function TemplateList({
   /** A notification's request: scrolled to and marked. */
   focusId?: string;
   focusN?: number;
+  /** monx.agent/2 (Devir 2): the request opens the agent's ajan uygulama view instead of a code agent. */
+  onImplement?: (agentId: string) => void;
   services: DeveloperServices;
   workspaces: Workspace[];
   onOpen: OpenWorkspace;
@@ -412,6 +415,15 @@ function TemplateList({
               {t.status === "returned" && t.returnedNote && (
                 <small className="card-meta">Danışmana geri gönderildi: {t.returnedNote}</small>
               )}
+              {t.specFormat === "monx.agent/2" && onImplement && (
+                <div className="card-links">
+                  <button disabled={!!busy} onClick={() => onImplement(t.sourceId)}
+                    title="İş tarafının yazdığı blokların teknik uygulamasını yazın (Devir 2)">
+                    <Icon name="wrench" />
+                    Ajanı uygula
+                  </button>
+                </div>
+              )}
               <div className="card-links">
                 {/* someone else's template: the brain answers 409 already_taken and the message is shown */}
                 {!mine && earlier(t) ? (
@@ -492,6 +504,7 @@ export type PanelFocus = { kind: "handoff" | "agent"; id: string; n: number };
 
 export function AgentPanel({
   focus,
+  onImplement,
   workspaces,
   currentId,
   services,
@@ -503,6 +516,7 @@ export function AgentPanel({
   onDeleted,
 }: {
   focus?: PanelFocus | null;
+  onImplement?: (agentId: string) => void;
   workspaces: Workspace[];
   currentId: string;
   services: DeveloperServices;
@@ -651,7 +665,8 @@ export function AgentPanel({
           )}
         </>
       ) : (
-        <TemplateList focusId={focus?.kind === "handoff" ? focus.id : ""} focusN={focus?.n || 0} services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt}
+        <TemplateList focusId={focus?.kind === "handoff" ? focus.id : ""} focusN={focus?.n || 0}
+          onImplement={onImplement} services={services} workspaces={workspaces} onOpen={onOpen} onAdopt={onAdopt}
           onProposeUpdate={onProposeUpdate} />
       )}
       {ops && services.agentApi && (
