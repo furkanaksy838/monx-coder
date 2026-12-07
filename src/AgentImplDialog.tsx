@@ -34,6 +34,21 @@ const CONFIG_HINT: Record<string, unknown> = {
   trigger: { trigger: { manual: true } },
 };
 
+/** Devir 3: the read decision order (replaces Devir 2's) with the admin's table_read allowlist as the brain has it. */
+function readOrder(tables: Record<string, { fields?: string[]; org?: { field: string; object: string }[] }>): string {
+  const names = Object.keys(tables);
+  const list = names.length
+    ? names.map((t) => `${t} (alanlar: ${(tables[t].fields || []).join(", ") || "-"}; yetki: ` +
+        `${(tables[t].org || []).map((m) => `${m.field}→${m.object}`).join(", ") || "-"})`).join("; ")
+    : "boş";
+  return "Okuma için karar sırası: 1) katalogda tam uyumlu, onaylı ortak kaynak varsa catalog_source. " +
+    "2) S/4HANA'da hedef sürümde desteklenen, DCL'i olumlu ve olumsuz kullanıcıyla sınanmış yayımlanmış bir CDS " +
+    "görünümü ya da API varsa önce kataloga alınmasını öner, sonra catalog_source. 3) table_read yalnız yöneticinin " +
+    "izin listesindeki tablo ve alanlarda ve organizasyon yetkisi eşlemesi olan tabloda; tablo erişim yetkisi tek " +
+    `başına yetmez. İzin listesi: ${list}. Liste dışında kayıt 422 table_read_not_allowed döner. 4) Aksi halde ` +
+    "class_method: ajanın iş sınıfında, yetki kontrolünü (AUTHORITY-CHECK) metodun içinde yapan bir metot.\n";
+}
+
 type UserValue = { key: string; text: string };
 const USERS_MAX = 10;
 const PREFIX_RE = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,11}$/;
@@ -339,8 +354,13 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
           "kullanıcıları bul (USER_ADDR: BNAME, NAME_TEXTC) ve öner; geliştirici F4 ile onaylar. Süre metinde yoksa 24 " +
           "saat. Bildirimde alıcı {kind: users, users: [...]}, {kind: owner} ya da e-postayla başlayan ajanda " +
           "{kind: sender}; metinde tırnak içinde verilen ifade aynen kullanılır.\n" : "") +
-      "Bu bloğun uygulamasını öner: önce katalogda uygun ortak kaynak ya da aksiyon var mı bak; tek tablo ve basit " +
-      "süzgeç yetiyorsa table_read; yetmiyorsa ajanın iş sınıfına (YCL_MONX_A<ajan no>_V<version>; YIF_MONX_ACTION ve " +
+      (block.type === "sap_read" ? readOrder(task?.tableReads || {}) : "") +
+      (block.implStatus === "stale" && block.impl?.kind === "class_method"
+        ? "Sınıf version kuralı: iş metnindeki değişiklik teknik davranışı değiştirmiyorsa ABAP yazma ve yeni sınıf " +
+          "version'ı açma; mevcut impl'i aynen kaydet (builtForHash güncellenir). Yeni sınıf version'ı " +
+          "(YCL_MONX_A<ajan no>_V<n+1>) yalnız sınıfın kodu değişecekse açılır.\n" : "") +
+      "Bu bloğun uygulamasını öner: önce katalogda uygun ortak kaynak ya da aksiyon var mı bak; okuma bloğunda " +
+      "yukarıdaki karar sırasına uy; aksi halde ajanın iş sınıfına (YCL_MONX_A<ajan no>_V<version>; YIF_MONX_ACTION ve " +
       "YIF_MONX_AGENT_OPS; şablon: monX-Beyin docs/agents/is-sinifi-sablonu.abap) bu blok için bir işlem ekle: DESCRIBE'da " +
       "id ve kind (read/write), VALIDATE, RUN bloğun her sonucunu (sonuç id'si) döner; SIMULATE kipinde hiçbir şey " +
       "yazmaz; COMMIT, RFC, e-posta yok (dispatcher commit eder); 7.40 sözdizimi. Sonuçta bu bloğa yazılacak impl'i " +
