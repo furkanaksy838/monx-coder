@@ -33,9 +33,6 @@ const CONFIG_HINT: Record<string, unknown> = {
   report: { source: "", format: "xlsx", title: "", columns: [] },
   trigger: { trigger: { manual: true } },
 };
-const KIND_OF_INPUT: Record<string, string> = {
-  positive: "Olumlu durum", missing_info: "Eksik bilgi", not_found: "Bulunamayan kayıt", other: "Diğer",
-};
 
 type UserValue = { key: string; text: string };
 const USERS_MAX = 10;
@@ -138,6 +135,7 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
   const [kind, setKind] = useState("");
   const [config, setConfig] = useState("");
   const [inputs, setInputs] = useState("");
+  const [saved, setSaved] = useState<any[]>([]);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [run, setRun] = useState<any>(null);
@@ -149,7 +147,10 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
       return;
     }
     setTask(r.body);
-    setInputs(JSON.stringify(r.body.testInputs || [], null, 2));
+    // Devir 3: the test set (scenarios) replaces the sample inputs
+    const t = await engine("GET", `/agents/${agentId}/tests`);
+    setSaved(t.status < 300 ? (t.body.tests || []) : []);
+    setInputs(JSON.stringify(t.status < 300 ? (t.body.tests || []) : [], null, 2));
     const first = keep || r.body.notReady?.[0]?.block || r.body.document?.blocks?.[0]?.id || "";
     pick(first, r.body);
   }
@@ -205,37 +206,47 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
     }
   }
 
+  /** Devir 3: each scenario is saved on its own (PUT when it exists, POST when new); the brain checks it. */
   async function saveInputs() {
-    let parsed: unknown;
+    let parsed: any[];
     try {
       parsed = JSON.parse(inputs || "[]");
+      if (!Array.isArray(parsed)) throw new Error();
     } catch {
-      setNote({ ok: false, text: "Örnek girdiler geçerli bir JSON listesi değil." });
+      setNote({ ok: false, text: "Senaryolar geçerli bir JSON listesi değil." });
       return;
     }
     setBusy("inputs");
     try {
-      const r = await engine("PUT", `/agents/${agentId}/test-inputs`, { testInputs: parsed });
-      setNote(r.status < 300 ? { ok: true, text: "Örnek girdiler kaydedildi." }
-        : { ok: false, text: r.body?.message || r.body?.code || `HTTP ${r.status}` });
-      if (r.status < 300) await load(sel);
+      const have = new Set(saved.map((t) => t.id));
+      for (const sc of parsed) {
+        const r = have.has(sc?.id)
+          ? await engine("PUT", `/agents/${agentId}/tests/${sc.id}`, sc)
+          : await engine("POST", `/agents/${agentId}/tests`, sc);
+        if (r.status >= 300) {
+          setNote({ ok: false, text: `${sc?.name || sc?.id || "senaryo"}: ${r.body?.message || r.body?.code || `HTTP ${r.status}`}` });
+          return;
+        }
+      }
+      setNote({ ok: true, text: "Senaryolar kaydedildi." });
+      await load(sel);
     } finally {
       setBusy("");
     }
   }
 
-  /** Devir 2: the assistant writes three sample inputs from the business text; shown here, saved by the developer. */
+  /** Devir 3: the brain writes scenarios from the flow (outcomes, approvals, repeat windows); saved by the developer. */
   async function suggestInputs() {
     setBusy("suggest");
     setNote(null);
     try {
-      const r = await engine("POST", `/agents/${agentId}/test-inputs/suggest`, {});
+      const r = await engine("POST", `/agents/${agentId}/tests/suggest`, {});
       if (r.status >= 300) {
         setNote({ ok: false, text: r.body?.message || r.body?.code || `HTTP ${r.status}` });
         return;
       }
-      setInputs(JSON.stringify(r.body.testInputs || [], null, 2));
-      setNote({ ok: true, text: "Asistan üç örnek girdi yazdı; gözden geçirip kaydedin." });
+      setInputs(JSON.stringify(r.body.tests || [], null, 2));
+      setNote({ ok: true, text: `Asistan ${(r.body.tests || []).length} senaryo yazdı; gözden geçirip kaydedin.` });
     } finally {
       setBusy("");
     }
@@ -243,7 +254,7 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
   const asked = useRef(false);
   useEffect(() => {
     // the first time the tab opens on an agent without sample inputs, the assistant writes them
-    if (tab === "inputs" && task && !(task.testInputs || []).length && !asked.current && (inputs || "[]").trim() === "[]") {
+    if (tab === "inputs" && task && !saved.length && !asked.current && (inputs || "[]").trim() === "[]") {
       asked.current = true;
       void suggestInputs();
     }
@@ -366,7 +377,7 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
         {task?.handoff?.note && <p className="ad-meta agent-impl-note">Geliştiriciye not: {task.handoff.note}</p>}
         <nav className="agent-ops-tabs">
           <button className={tab === "blocks" ? "selected" : ""} onClick={() => setTab("blocks")}>Bloklar</button>
-          <button className={tab === "inputs" ? "selected" : ""} onClick={() => setTab("inputs")}>Örnek girdiler</button>
+          <button className={tab === "inputs" ? "selected" : ""} onClick={() => setTab("inputs")}>Senaryolar</button>
         </nav>
         {note && <p className={note.ok ? "ad-ok" : "form-error"} role="status">{note.text}</p>}
         {run && (
@@ -455,13 +466,13 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
           </div>
         ) : (
           <section className="agent-impl-detail">
-            <p className="ad-meta">Her girdi: id, name, kind ({Object.entries(KIND_OF_INPUT).map(([k, v]) => `${k}: ${v}`).join(", ")}),
-              trigger (mail tetikli ajanda from, subject, body), params, expect.</p>
+            <p className="ad-meta">Her senaryo: name, origin, trigger, now, state, fixtures, expectedPath, expect, rule.
+              Okumalar fixtures ile sabitlenir; sabitlenmeyen okuma DEV'den okunur.</p>
             <textarea className="agent-impl-config tall" spellCheck={false} value={inputs}
-              onChange={(e) => setInputs(e.target.value)} aria-label="Örnek girdiler (JSON)" />
+              onChange={(e) => setInputs(e.target.value)} aria-label="Senaryolar (JSON)" />
             <div className="card-links">
               <Button design="Emphasized" disabled={!!busy} onClick={() => void saveInputs()}>
-                {busy === "inputs" ? "Kaydediliyor…" : "Örnek girdileri kaydet"}</Button>
+                {busy === "inputs" ? "Kaydediliyor…" : "Senaryoları kaydet"}</Button>
               <Button disabled={!!busy} onClick={() => void suggestInputs()}>
                 {busy === "suggest" ? "Asistan yazıyor…" : "Asistan üretsin"}</Button>
               {(task?.testInputs || []).map((x: any) => (

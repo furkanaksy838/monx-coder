@@ -74,6 +74,10 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["GET", new RegExp(`^/agents/${AGENT_ID}/(handoff|test-inputs)$`)],
   ["PUT", new RegExp(`^/agents/${AGENT_ID}/test-inputs$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/test-inputs/suggest$`)],
+  // Devir 3 (7 Dec 2026): the test set; scenarios written by the brain, saved one by one
+  ["GET", new RegExp(`^/agents/${AGENT_ID}/tests$`)],
+  ["POST", new RegExp(`^/agents/${AGENT_ID}/tests(/suggest)?$`)],
+  ["PUT", new RegExp(`^/agents/${AGENT_ID}/tests/[A-Za-z0-9_-]{1,64}$`)],
   ["PUT", new RegExp(`^/agents/${AGENT_ID}/impl/blocks/[A-Za-z0-9_-]{1,64}$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/(dry-run|shadow|check)$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/check/blocks/[A-Za-z0-9_-]{1,64}$`)],
