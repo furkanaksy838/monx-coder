@@ -293,6 +293,7 @@ export function enhanceChatInput(
       `conic-gradient(${color} ${fill.used}%, var(--theia-widget-border, rgba(128,128,128,.35)) ${fill.used}%)`;
     ring.title = compacting ? "Özetleniyor…" : [
       `Otomatik özetlemeye %${100 - fill.used} kaldı.`,
+      fill.budget ? `Sohbet geçmişi: ~${(fill.tokens / 1000).toFixed(1)}K / ${Math.round(fill.budget / 1000)}K token` : "",
       fill.canCompact ? "Şimdi özetlemek için tıklayın." : "",
       fill.summarized ? "Önceki konuşma özet olarak gönderiliyor." : "",
     ].filter(Boolean).join(String.fromCharCode(10));

@@ -59,10 +59,10 @@ describe("summary ring", () => {
     const c = new MonxCodeContext();
     const seen: string[] = [];
     c.onFill((s) => seen.push(s));
-    c.setFill("s1", { used: 64, left: 8, summarized: true, canCompact: true });
+    c.setFill("s1", { used: 64, tokens: 5120, budget: 8000, summarized: true, canCompact: true });
     c.setFill("s2", undefined);                                  // an older brain: no ring
     expect(seen).toEqual(["s1"]);
-    expect(c.fills.get("s1")).toEqual({ used: 64, left: 8, summarized: true, canCompact: true });
-    expect(chatFill({ used: 140 })).toEqual({ used: 100, left: 0, summarized: false, canCompact: false });
+    expect(c.fills.get("s1")).toEqual({ used: 64, tokens: 5120, budget: 8000, summarized: true, canCompact: true });
+    expect(chatFill({ used: 140 })).toEqual({ used: 100, tokens: 0, budget: 0, summarized: false, canCompact: false });
   });
 });

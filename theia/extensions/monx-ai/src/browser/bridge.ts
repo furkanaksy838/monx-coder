@@ -89,14 +89,14 @@ export class MonxProgressContent {
 }
 
 /** How full a conversation's next question is, as Claude's "x% of context remaining until auto-compact": the brain
- * sends the model the last messages and a summary of the earlier ones; at 100% the window slides and is summarized. */
-export interface ChatFill { used: number; left: number; summarized: boolean; canCompact: boolean }
+ * sends the model the messages after the conversation's summary; at 100% (a token budget) they are summarized too. */
+export interface ChatFill { used: number; tokens: number; budget: number; summarized: boolean; canCompact: boolean }
 
 export function chatFill(value: unknown): ChatFill | undefined {
   const v = (value && typeof value === "object" ? value : null) as Record<string, unknown> | null;
   if (!v || typeof v.used !== "number" || !Number.isFinite(v.used)) return undefined;
-  return { used: Math.max(0, Math.min(100, Math.round(v.used))), left: Math.max(0, Number(v.left) || 0),
-    summarized: v.summarized === true, canCompact: v.canCompact === true };
+  return { used: Math.max(0, Math.min(100, Math.round(v.used))), tokens: Math.max(0, Number(v.tokens) || 0),
+    budget: Math.max(0, Number(v.budget) || 0), summarized: v.summarized === true, canCompact: v.canCompact === true };
 }
 
 @injectable()
