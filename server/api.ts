@@ -69,18 +69,15 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["GET", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
   ["PUT", new RegExp(`^/agents/${AGENT_ID}/draft$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/(test-runs|publish)$`)],
-  // monx.agent/2 (Devir 2, 4 Dec 2026): the MONX Coder task of an agent (ajan uygulama modu), its technical layer,
-  // test inputs, Dene, Yayına hazır, and the checks
-  ["GET", new RegExp(`^/agents/${AGENT_ID}/(handoff|test-inputs)$`)],
-  ["PUT", new RegExp(`^/agents/${AGENT_ID}/test-inputs$`)],
-  ["POST", new RegExp(`^/agents/${AGENT_ID}/test-inputs/suggest$`)],
+  // monx.agent/2 (Devir 2, 4 Dec 2026): the MONX Coder task of an agent (ajan uygulama modu), its technical layer and
+  // Yayına hazır. Devir 3 (8 Dec 2026): test-inputs, dry-run, check and check/blocks are gone; Dene is the designer's
+  ["GET", new RegExp(`^/agents/${AGENT_ID}/handoff$`)],
   // Devir 3 (7 Dec 2026): the test set; scenarios written by the brain, saved one by one
   ["GET", new RegExp(`^/agents/${AGENT_ID}/tests$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/tests(/suggest)?$`)],
   ["PUT", new RegExp(`^/agents/${AGENT_ID}/tests/[A-Za-z0-9_-]{1,64}$`)],
   ["PUT", new RegExp(`^/agents/${AGENT_ID}/impl/blocks/[A-Za-z0-9_-]{1,64}$`)],
-  ["POST", new RegExp(`^/agents/${AGENT_ID}/(dry-run|shadow|check)$`)],
-  ["POST", new RegExp(`^/agents/${AGENT_ID}/check/blocks/[A-Za-z0-9_-]{1,64}$`)],
+  ["POST", new RegExp(`^/agents/${AGENT_ID}/shadow$`)],
   ["GET", new RegExp(`^/agents/${AGENT_ID}/runs$`)],
   ["GET", new RegExp(`^/agent-runs/${RUN_ID}$`)],
   ["POST", new RegExp(`^/agent-runs/${RUN_ID}/cancel$`)],

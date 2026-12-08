@@ -153,7 +153,6 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
   const [saved, setSaved] = useState<any[]>([]);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const [run, setRun] = useState<any>(null);
 
   async function load(keep?: string) {
     const r = await engine("GET", `/agents/${agentId}/handoff`);
@@ -275,23 +274,6 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
     }
   }, [tab, task]);
 
-  async function dryRun(inputId?: string) {
-    setBusy("dry");
-    setRun(null);
-    try {
-      const r = await engine("POST", `/agents/${agentId}/dry-run`, inputId ? { inputId } : {});
-      if (r.status >= 300) {
-        const waiting = (r.body?.blocks || []).map((b: any) => `${b.name} (${STATUS[b.implStatus] || b.implStatus})`).join(", ");
-        setNote({ ok: false, text: waiting ? `Önce bu blokları uygulayın: ${waiting}` : r.body?.message || r.body?.code || `HTTP ${r.status}` });
-        return;
-      }
-      setRun(r.body);
-      setNote({ ok: true, text: `Dene başladı (${r.body.status}).` });
-    } finally {
-      setBusy("");
-    }
-  }
-
   /** ABAP Unit + ATC on the business class; the brain keeps the result and names what is missing (every outcome has
    * a test method <op>_<outcome>, ATC without errors and warnings). */
   async function quality(cls: string) {
@@ -386,7 +368,6 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
             İş katmanı Version {task.businessRev} · {task.handoff ? `talep ${task.handoff.status}` : "talep yok"} ·
             {" "}Hazır {counts.ready || 0} · Yok {counts.none || 0} · Güncel değil {counts.stale || 0}
             <span className="ad-actions">
-              <Button disabled={!!busy} onClick={() => void dryRun()}>{busy === "dry" ? "Çalışıyor…" : "Dene"}</Button>
               <Button design="Emphasized" disabled={!!busy || (task.notReady || []).length > 0 || (task.qualityGaps || []).length > 0}
                 tooltip={(task.notReady || []).length ? "Bütün bloklar hazır olmalı"
                   : (task.qualityGaps || []).length ? "İş sınıfında ABAP Unit ve ATC eksik" : "Gölge kipine al"}
@@ -400,10 +381,6 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
           <button className={tab === "inputs" ? "selected" : ""} onClick={() => setTab("inputs")}>Senaryolar</button>
         </nav>
         {note && <p className={note.ok ? "ad-ok" : "form-error"} role="status">{note.text}</p>}
-        {run && (
-          <p className="ad-meta">Dene koşusu {run.id}: {run.status}{run.reason ? ` · ${run.reason}` : ""}
-            {run.inputId ? ` · girdi ${run.inputId}` : ""}</p>
-        )}
         {tab === "blocks" ? (
           <div className="agent-impl-body">
             <ul className="agent-impl-list" aria-label="Bloklar">
@@ -495,9 +472,6 @@ export function AgentImplDialog({ agentId, engine, onClose, onAsk, unitRun, atcC
                 {busy === "inputs" ? "Kaydediliyor…" : "Senaryoları kaydet"}</Button>
               <Button disabled={!!busy} onClick={() => void suggestInputs()}>
                 {busy === "suggest" ? "Asistan yazıyor…" : "Asistan üretsin"}</Button>
-              {(task?.testInputs || []).map((x: any) => (
-                <Button key={x.id} disabled={!!busy} onClick={() => void dryRun(x.id)}>Dene: {x.name}</Button>
-              ))}
             </div>
           </section>
         )}
