@@ -51,7 +51,8 @@
           "workbench.colorTheme": "Default Light Modern",
           "workbench.startupEditor": "none",
           "files.autoSave": "off",
-          "ai-features.chat.defaultChatAgent": "MONX"
+          "ai-features.chat.defaultChatAgent": "MONX",
+          "ai-features.chat.tokenUsageIndicator.enabled": true
         }
       }
     }

@@ -235,3 +235,23 @@ function languageOf(path: string): Workspace["files"][number]["language"] {
   return ({ py: "python", yaml: "yaml", yml: "yaml", json: "json", md: "markdown", js: "javascript",
     ts: "typescript", xml: "xml", abap: "abap" } as const)[ext as "py"] ?? "plaintext";
 }
+
+/**
+ * The chat's token ring (Theia's token usage indicator): what the model read and wrote on the last call of the
+ * answer. The brain sends per model call timing.tokens [[input, output], ...] and timing.cached [cached input, ...];
+ * the input there includes the cached part, Theia counts it apart (cacheReadInputTokens), so it is taken out once.
+ * The ring stays about level in a long chat: the brain sends the model only the last messages and a summary of the
+ * earlier ones (monx_chat_summary), not the whole conversation.
+ */
+export function lastCallUsage(timing: unknown):
+  { inputTokens: number; outputTokens: number; cacheReadInputTokens?: number } | undefined {
+  const t = (timing && typeof timing === "object" ? timing : {}) as { tokens?: unknown; cached?: unknown };
+  const calls = Array.isArray(t.tokens) ? t.tokens : [];
+  const last = calls[calls.length - 1];
+  if (!Array.isArray(last)) return undefined;
+  const input = Number(last[0]) || 0;
+  if (input <= 0) return undefined;
+  const cachedOf = Array.isArray(t.cached) ? Number(t.cached[calls.length - 1]) || 0 : 0;
+  const cached = Math.max(0, Math.min(input, cachedOf));
+  return { inputTokens: input - cached, outputTokens: Number(last[1]) || 0, ...(cached ? { cacheReadInputTokens: cached } : {}) };
+}

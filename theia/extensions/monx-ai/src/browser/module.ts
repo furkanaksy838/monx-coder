@@ -14,7 +14,7 @@ import {
 } from "@theia/ai-chat";
 import type { MutableChatRequestModel } from "@theia/ai-chat";
 import {DefaultChatAgentId,FallbackChatAgentId} from '@theia/ai-chat';
-import { MONX_FILE_VARIABLE, MonxChangeContent, MonxCodeContext, MonxAskContent, MonxPackageContent, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
+import { MONX_FILE_VARIABLE, MonxChangeContent, MonxCodeContext, MonxAskContent, MonxPackageContent, MonxPlanContent, MonxProgressContent, lastCallUsage } from "monx-ai/lib/browser/bridge";
 import type { Workspace } from "../../../../../src/contracts";
 import { isApplyIntent, workcopyFromWorkspace } from "../../../../../src/workcopy";
 
@@ -296,6 +296,9 @@ class MinraAgent implements ChatAgent {
         new MarkdownChatResponseContentImpl(`${body.answer || ""}${note}`),
       );
       for (const card of cards) request.response.response.addContent(card as any);
+      // the token ring next to Gönder: what the model read on this answer's last call (stays level in a long chat)
+      const usage = lastCallUsage(body.timing);
+      if (usage) request.response.setTokenUsage(usage);
       request.response.complete();
     } catch (e) {
       // the error is the answer (25 Nov 2026: an empty bubble plus a "Chat request failed" toast before)

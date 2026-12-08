@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MonxCodeContext } from "./bridge";
+import { MonxCodeContext, lastCallUsage } from "./bridge";
 import type { CodeProposal, SapActionRegistration, Workspace } from "../../../../../src/contracts";
 
 const ws = (): Workspace => ({ schemaVersion: 1, id: "ws1", name: "PM", mode: "agent", files: [
@@ -37,5 +37,19 @@ describe("chat proposals for the open workspace", () => {
       className: "YCL_MONX_ACTION_PM", methodName: "CREATE_ORDER", needsApproval: true, params: {} });
     expect(got[0].key).toBeTruthy();
     expect(got[0].className).toBe("YCL_MONX_ACTION_PM");
+  });
+});
+
+describe("token ring", () => {
+  it("shows the last model call, its cached input apart", () => {
+    expect(lastCallUsage({ tokens: [[9000, 100], [12000, 400]], cached: [8704, 11904] }))
+      .toEqual({ inputTokens: 96, outputTokens: 400, cacheReadInputTokens: 11904 });
+    expect(lastCallUsage({ tokens: [[5000, 50]], cached: [null] })).toEqual({ inputTokens: 5000, outputTokens: 50 });
+  });
+
+  it("shows nothing without model calls (a plan answer, Copilot Studio)", () => {
+    expect(lastCallUsage(undefined)).toBeUndefined();
+    expect(lastCallUsage({ tokens: [] })).toBeUndefined();
+    expect(lastCallUsage({ tokens: [[0, 0]] })).toBeUndefined();
   });
 });
