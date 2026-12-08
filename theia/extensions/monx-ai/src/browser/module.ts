@@ -179,6 +179,7 @@ class MinraAgent implements ChatAgent {
         if (isWaitAnswer(body.answer)) progress.phase = "waiting";
       }
       finish();
+      this.context.setFill(request.session.id, body.context);          // the ring next to Gönder
       if (request.response.isCanceled) return;
       // what SAP did, in words (hand-over: technical names such as sap_dev_propose_program are never shown)
       const counted = new Map<string, number>();

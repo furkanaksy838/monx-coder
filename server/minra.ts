@@ -394,6 +394,12 @@ export function createMinraClient(env: Record<string, string | undefined>) {
         ...(input.resume === true && conversation ? { resume: true } : {}),
       });
     },
+    /** Coder's ring > "Şimdi özetle": the conversation's earlier messages become its summary now (as Claude's compact). */
+    async compact(input: { conversationId?: unknown }, signal: AbortSignal) {
+      if (typeof input.conversationId !== "string" || !CONVERSATION.test(input.conversationId))
+        throw new MinraError("Geçersiz sohbet.", 400);
+      return call(`/v1/conversations/${input.conversationId}/compact`, signal, {});
+    },
     /** A file or image for the next message (the monX brain keeps it 24 h); returns its attachment id. */
     async upload(input: { name: unknown; data: unknown }, signal: AbortSignal) {
       const name = typeof input.name === "string" ? input.name.replace(/[\r\n"\\/]/g, "_").trim().slice(0, 200) : "";

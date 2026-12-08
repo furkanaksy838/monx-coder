@@ -88,6 +88,17 @@ export class MonxProgressContent {
   }
 }
 
+/** How full a conversation's next question is, as Claude's "x% of context remaining until auto-compact": the brain
+ * sends the model the last messages and a summary of the earlier ones; at 100% the window slides and is summarized. */
+export interface ChatFill { used: number; left: number; summarized: boolean; canCompact: boolean }
+
+export function chatFill(value: unknown): ChatFill | undefined {
+  const v = (value && typeof value === "object" ? value : null) as Record<string, unknown> | null;
+  if (!v || typeof v.used !== "number" || !Number.isFinite(v.used)) return undefined;
+  return { used: Math.max(0, Math.min(100, Math.round(v.used))), left: Math.max(0, Number(v.left) || 0),
+    summarized: v.summarized === true, canCompact: v.canCompact === true };
+}
+
 @injectable()
 export class MonxCodeContext {
   /** Attached files by name until the message is sent: base64 content. */
@@ -111,6 +122,16 @@ export class MonxCodeContext {
   readonly conversations = new Map<string, string>();
   /** Theia chat session id → project (brain folder) a new chat starts in, until it has a conversation. */
   readonly folders = new Map<string, string>();
+  /** Theia chat session id → how full its next question's window is (the brain's context; the ring next to Gönder). */
+  readonly fills = new Map<string, ChatFill>();
+  private readonly fillEvents = new Emitter<string>();
+  readonly onFill = this.fillEvents.event;
+  setFill(sessionId: string, fill: unknown): void {
+    const f = chatFill(fill);
+    if (!f) return;
+    this.fills.set(sessionId, f);
+    this.fillEvents.fire(sessionId);
+  }
   private readonly proposals = new Emitter<CodeProposal>();
   readonly onProposal = this.proposals.event;
   private readonly deletions = new Emitter<SapApproval & { id: string }>();

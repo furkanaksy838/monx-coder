@@ -1293,6 +1293,7 @@ export function createApi(env: ServerEnv, root: string) {
       }
       if (
         (route === "/minra/chat" ||
+          route === "/minra/compact" ||
           route === "/minra/files" ||
           route === "/minra/approve" ||
           route === "/minra/programs/draft" ||
@@ -1338,6 +1339,8 @@ export function createApi(env: ServerEnv, root: string) {
                               ? await rollbackApply(input, signal)
                               : route === "/minra/check"
                               ? await checkWorkcopy(input, signal)
+                              : route === "/minra/compact"
+                              ? await minra.compact(input, signal)
                               : await minra.approve(input, signal);
           trace(
             route === "/sap/source/activate"

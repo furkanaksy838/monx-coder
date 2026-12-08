@@ -269,9 +269,82 @@ export function enhanceChatInput(
   voiceButton.addEventListener("keydown", toggleVoice);
   bar.querySelector(".monx-voice-stop")!.addEventListener("click", () => voice?.stop());
 
+  // ---------- the ring (as Claude's): how full the next question is until the brain summarizes; click = summarize now
+  const ring = document.createElement("span");
+  ring.className = "option monx-fill";
+  ring.setAttribute("role", "button");
+  ring.tabIndex = 0;
+  ring.style.cssText = "display:none;align-items:center;justify-content:center;cursor:pointer;";
+  ring.innerHTML = '<span class="monx-fill-ring" style="width:14px;height:14px;border-radius:50%;display:inline-block;' +
+    'position:relative"><span style="position:absolute;inset:3px;border-radius:50%;' +
+    'background:var(--theia-input-background, #fff)"></span></span>';
+  const ringFill = ring.firstElementChild as HTMLElement;
+  let compacting = false;
+  const activeSession = () => chatService?.getActiveSession()?.id || "";
+  const showFill = () => {
+    const fill = context.fills.get(activeSession());
+    if (!fill) {
+      ring.style.display = "none";
+      return;
+    }
+    ring.style.display = "inline-flex";
+    const color = fill.used >= 90 ? "var(--theia-editorWarning-foreground, #d97706)" : "var(--theia-button-background, #2456e0)";
+    ringFill.style.background =
+      `conic-gradient(${color} ${fill.used}%, var(--theia-widget-border, rgba(128,128,128,.35)) ${fill.used}%)`;
+    ring.title = compacting ? "Özetleniyor…" : [
+      `Otomatik özetlemeye %${100 - fill.used} kaldı.`,
+      fill.canCompact ? "Şimdi özetlemek için tıklayın." : "",
+      fill.summarized ? "Önceki konuşma özet olarak gönderiliyor." : "",
+    ].filter(Boolean).join(String.fromCharCode(10));
+  };
+  const compactNow = async () => {
+    const session = activeSession();
+    const fill = context.fills.get(session);
+    const conversationId = context.conversations.get(session);
+    if (compacting || !fill || !conversationId) return;
+    if (!fill.canCompact) {
+      messages.info("Özetlenecek önceki konuşma yok.");
+      return;
+    }
+    compacting = true;
+    ring.style.opacity = "0.5";
+    showFill();
+    try {
+      const response = await fetch("/api/monx/minra/compact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ conversationId }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Sohbet özetlenemedi.");
+      context.setFill(session, body.context);
+      messages.info(body.compacted ? "Sohbet özetlendi; sonraki soru önceki konuşmanın özetiyle gider." : "Özetlenecek önceki konuşma yok.");
+    } catch (e) {
+      messages.warn(e instanceof Error ? e.message : String(e));
+    } finally {
+      compacting = false;
+      ring.style.opacity = "";
+      showFill();
+    }
+  };
+  ring.addEventListener("click", compactNow);
+  ring.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      void compactNow();
+    }
+  });
+  const fillListener = context.onFill(showFill);
+  const sessionListener = chatService?.onSessionEvent(showFill);
+
   // Theia re-renders the input; the buttons are put back next to Send whenever they go missing.
   const place = () => {
     const right = host.querySelector(".theia-ChatInputOptions-right");
+    if (right && ring.parentElement !== right) {
+      right.prepend(ring);
+      showFill();
+    }
     if (right && mic.parentElement !== right) right.prepend(mic);
     if (right && voiceButton.parentElement !== right) right.prepend(voiceButton);
   };
@@ -287,6 +360,9 @@ export function enhanceChatInput(
     document.removeEventListener("keydown", onEscape, true);
     mic.remove();
     voiceButton.remove();
+    ring.remove();
+    fillListener.dispose();
+    sessionListener?.dispose();
     bar.remove();
     picker.remove();
     host.removeEventListener("click", onClick, true);

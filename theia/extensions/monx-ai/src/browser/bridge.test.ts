@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MonxCodeContext, lastCallUsage } from "./bridge";
+import { MonxCodeContext, chatFill, lastCallUsage } from "./bridge";
 import type { CodeProposal, SapActionRegistration, Workspace } from "../../../../../src/contracts";
 
 const ws = (): Workspace => ({ schemaVersion: 1, id: "ws1", name: "PM", mode: "agent", files: [
@@ -51,5 +51,18 @@ describe("token ring", () => {
     expect(lastCallUsage(undefined)).toBeUndefined();
     expect(lastCallUsage({ tokens: [] })).toBeUndefined();
     expect(lastCallUsage({ tokens: [[0, 0]] })).toBeUndefined();
+  });
+});
+
+describe("summary ring", () => {
+  it("keeps the brain's fill per chat and tells the ring", () => {
+    const c = new MonxCodeContext();
+    const seen: string[] = [];
+    c.onFill((s) => seen.push(s));
+    c.setFill("s1", { used: 64, left: 8, summarized: true, canCompact: true });
+    c.setFill("s2", undefined);                                  // an older brain: no ring
+    expect(seen).toEqual(["s1"]);
+    expect(c.fills.get("s1")).toEqual({ used: 64, left: 8, summarized: true, canCompact: true });
+    expect(chatFill({ used: 140 })).toEqual({ used: 100, left: 0, summarized: false, canCompact: false });
   });
 });
