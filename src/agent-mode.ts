@@ -114,32 +114,22 @@ export function earlierBlocks(task: AgentTask, id: string): AgentBlock[] {
   return out;
 }
 
-/** What a mail can send from the AI steps before it (nearest first): {{steps.<block>.summary}} with a label. */
-export function earlierOutputs(task: AgentTask, id: string): { label: string; ref: string }[] {
-  const out: { label: string; ref: string }[] = [];
-  for (const b of earlierBlocks(task, id)) {
-    const name = b.business.name || b.id;
-    if (b.type === "ai" && (b.impl?.config?.task || "summarize") === "summarize")
-      out.push({ label: `${name} – sonucu`, ref: `{{steps.${b.id}.summary}}` });
+/** The data a mail can send: the AI results (in its text) and SAP reads (an Excel file) before it, nearest first. */
+export function dataSources(task: AgentTask, id: string): AgentBlock[] {
+  return earlierBlocks(task, id).filter((b) => b.type === "sap_read"
+    || (b.type === "ai" && (b.impl?.config?.task || "summarize") === "summarize"));
+}
+
+/** A proposal over what is saved: what the developer already filled in stays. */
+export function withProposal(saved: any, proposed: any): any {
+  const filled = (v: unknown) => !(v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)
+    || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v as object).length));
+  const out: any = { ...(proposed || {}) };
+  for (const [k, v] of Object.entries(saved || {})) {
+    if (k === "to" && (v as any)?.kind === "email" && !((v as any).emails || []).some((e: string) => e.trim())) continue;
+    if (filled(v)) out[k] = v;
   }
   return out;
-}
-
-/** A mail's text and what it sends from an earlier step ("Mailde gönderilecek"): the result's reference sits at the end
- * of the body ({{steps.<block>.summary}}); the developer sees only their text and picks the result from a list. inline:
- * the reference is somewhere in the middle (written by hand), the text is shown as it is. */
-export function splitBody(body: string, refs: string[]): { text: string; ref: string; inline: boolean } {
-  for (const ref of refs) {
-    const at = body.lastIndexOf(ref);
-    if (at < 0) continue;
-    if (body.slice(at + ref.length).trim()) return { text: body, ref: "", inline: true };
-    return { text: body.slice(0, at).trimEnd(), ref, inline: false };
-  }
-  return { text: body, ref: "", inline: refs.some((r) => body.includes(r)) };
-}
-
-export function joinBody(text: string, ref: string): string {
-  return ref ? `${text.trimEnd()}\n\n${ref}`.trimStart() : text;
 }
 
 /** Zamanlı başlangıç: "dakika saat * * gün" (every day or Monday to Friday) and back. */

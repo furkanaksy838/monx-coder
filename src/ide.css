@@ -2126,6 +2126,8 @@ body.monx-resizing-rows {
   border: 1px solid var(--mx-bd-e5e5e5, #e5e5e5); border-radius: 10px; padding: 10px 14px; }
 .agent-mode-hint { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--sapInformationBackgroundColor, #e1f4ff);
   color: var(--sapInformativeTextColor, #0064d9); }
+.agent-mode-proposal { margin: 6px 0; padding: 6px 10px; border-radius: 6px; font-size: 13px;
+  background: var(--sapSuccessBackground, #f1fdf6); border: 1px solid var(--sapSuccessBorderColor, #30914c); }
 .agent-mode-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .agent-mode-chips .tag, .agent-impl-tokens .tag { padding: 0 6px; border-radius: 4px; background: var(--sapNeutralBackgroundColor, #eff1f2); }
 .agent-mode-todo { margin: 0; padding-left: 20px; line-height: 1.6; }

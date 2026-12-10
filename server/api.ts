@@ -80,6 +80,7 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   // Ajan modu (10 Dec 2026): the business class's ABAP Unit + ATC result, and the last step: agent.py from the steps
   ["PUT", new RegExp(`^/agents/${AGENT_ID}/impl/quality$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/codegen$`)],
+  ["POST", new RegExp(`^/agents/${AGENT_ID}/impl/blocks/[A-Za-z0-9_-]{1,64}/propose$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/shadow$`)],
   ["GET", new RegExp(`^/agents/${AGENT_ID}/runs$`)],
   ["GET", new RegExp(`^/agent-runs/${RUN_ID}$`)],

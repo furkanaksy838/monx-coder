@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessClass, cronTime, currentStep, dailyCron, earlierBlocks, earlierOutputs, flowOrder, joinBody, splitBody, nextStep, readMethod, stepPrompt, steps, stepWorkspace, type AgentTask } from "./agent-mode";
+import { businessClass, cronTime, currentStep, dailyCron, earlierBlocks, dataSources, flowOrder, withProposal, nextStep, readMethod, stepPrompt, steps, stepWorkspace, type AgentTask } from "./agent-mode";
 
 /** "Geciken siparişler": every morning the late purchase orders to the buyer (the walk-through example, 10 Dec 2026). */
 function task(over: Partial<AgentTask> = {}): AgentTask {
@@ -135,17 +135,14 @@ describe("Ajan modu: adımlar arası bağ", () => {
     expect(earlierBlocks(dumps, "gen").map((b) => b.id)).toEqual(["read", "start"]);
   });
 
-  it("offers the AI step's result to the mail text", () => {
-    expect(earlierOutputs(dumps, "mail")).toEqual([{ label: "HTML tablo oluştur – sonucu", ref: "{{steps.gen.summary}}" }]);
+  it("offers the AI results and SAP reads before a mail as its data", () => {
+    expect(dataSources(dumps, "mail").map((b) => b.id)).toEqual(["gen", "read"]);
   });
 
-  it("shows the mail's own text and the result it sends apart", () => {
-    const refs = ["{{steps.gen.summary}}"];
-    expect(splitBody("Merhaba,\n\n{{steps.gen.summary}}", refs)).toEqual({ text: "Merhaba,", ref: "{{steps.gen.summary}}", inline: false });
-    expect(splitBody("Merhaba,", refs)).toEqual({ text: "Merhaba,", ref: "", inline: false });
-    expect(splitBody("Tablo: {{steps.gen.summary}} bitti", refs).inline).toBe(true);
-    expect(joinBody("Merhaba,", "{{steps.gen.summary}}")).toBe("Merhaba,\n\n{{steps.gen.summary}}");
-    expect(joinBody("Merhaba,", "")).toBe("Merhaba,");
+  it("keeps what the developer filled in over the proposal", () => {
+    const proposed = { channel: "email", to: { kind: "email", emails: ["a@monotis.com"] }, subject: "Dumplar", emptyText: "Yok" };
+    expect(withProposal({ subject: "Benim konum", body: "" }, proposed)).toEqual({ ...proposed, subject: "Benim konum" });
+    expect(withProposal({ to: { kind: "email", emails: [""] } }, proposed).to).toEqual(proposed.to);
   });
 
   it("writes a daily start time as cron and reads it back", () => {
