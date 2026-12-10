@@ -418,13 +418,15 @@ function TemplateList({
               {t.specFormat === "monx.agent/2" && onImplement && (
                 <div className="card-links">
                   <button disabled={!!busy} onClick={() => onImplement(t.sourceId)}
-                    title="İş tarafının yazdığı blokların teknik uygulamasını yazın (Devir 2)">
+                    title="Ajan modunda açar: talebi anlayın, adımları sırayla bağlayın, iş kullanıcısına teslim edin">
                     <Icon name="wrench" />
                     Ajanı uygula
                   </button>
                 </div>
               )}
-              <div className="card-links">
+              {/* monx.agent/2 (10 Dec 2026): only Ajan modu; an agent.py from it would be an empty skeleton (the code
+                  generator reads monx.agent/1 nodes) and a second object beside the drawn agent */}
+              {t.specFormat !== "monx.agent/2" && <div className="card-links">
                 {/* someone else's template: the brain answers 409 already_taken and the message is shown */}
                 {!mine && earlier(t) ? (
                   // a new version of an agent the developer already writes: its code agent gets the change as a
@@ -455,7 +457,7 @@ function TemplateList({
                     Danışmana geri gönder
                   </button>
                 )}
-              </div>
+              </div>}
               {returning === t.id && (
                 <div className="template-return">
                   <textarea aria-label="Geri gönderme notu" rows={3} maxLength={2000} value={returnNote} autoFocus

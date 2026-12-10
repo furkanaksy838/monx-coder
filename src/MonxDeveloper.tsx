@@ -12,7 +12,8 @@ import { NewProgramDialog } from "./NewProgramDialog";
 import { ApplyDialog } from "./ApplyDialog";
 import { DataPreviewDialog } from "./DataPreviewDialog";
 import { NotificationBell } from "./NotificationBell";
-import { AgentImplDialog } from "./AgentImplDialog";
+import { AgentMode } from "./AgentMode";
+import { stepPrompt, stepWorkspace } from "./agent-mode";
 import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
 import { orderRequests, rememberRequest, requestLabel } from "./requests";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
@@ -129,6 +130,7 @@ export function MonxDeveloper({
   incomingAction,
   incomingRegistration,
   onAskAssistant,
+  onAgentContext,
 }: DeveloperProps) {
   const draftKey = scopedKey(`monx.developer.v1.${storageScope}`);
   const initial = useRef<{
@@ -171,6 +173,21 @@ export function MonxDeveloper({
   const [agentFocus, setAgentFocus] = useState<PanelFocus | null>(null);
   // Devir 2 (4 Dec 2026): the agent whose technical layer is being written (ajan uygulama modu)
   const [implAgent, setImplAgent] = useState<string | null>(null);
+  // Ajan modu (10 Dec 2026): the step on screen; the chat gets it once, on the first click into the assistant
+  const agentStep = useRef<{ key: string; message: string } | null>(null);
+  const askedSteps = useRef(new Set<string>());
+  function askAgentStep(force = false) {
+    const step = agentStep.current;
+    if (!step || !onAskAssistant || (!force && askedSteps.current.has(step.key))) return;
+    askedSteps.current.add(step.key);
+    setChatOpen(true);
+    onAskAssistant(step.message);
+  }
+  function closeAgentMode() {
+    setImplAgent(null);
+    agentStep.current = null;
+    onAgentContext?.(null);
+  }
   // Fiori's technical view > "Coder'da aç" (5 Dec 2026): Ajanı uygula opens on that agent. The chat panel takes the
   // brain's note at start (POST /v1/agents/{id}/coder, then SAP's launch page); ?ajan=<id> in the address does the same.
   useEffect(() => {
@@ -2602,7 +2619,7 @@ export function MonxDeveloper({
   return (
     <div
       ref={rootRef}
-      className={`monx-app monx-ide ui5-content-density-compact ${externalChat && !renderAssistant ? "no-chat" : ""} ${sideOpen ? "" : "side-collapsed"} ${chatOpen ? "" : "chat-collapsed"}`}
+      className={`monx-app monx-ide ui5-content-density-compact ${externalChat && !renderAssistant ? "no-chat" : ""} ${sideOpen ? "" : "side-collapsed"} ${chatOpen ? "" : "chat-collapsed"} ${implAgent && services.engine ? "agent-mode-on" : ""}`}
       style={{ "--monx-chat-width": `${chatWidth}px`, "--monx-side-width": `${sideWidth}px` } as React.CSSProperties}
       onKeyDownCapture={(e) => {
         // Outside the editor (toolbar, problems ...); the editor handles its own keys, SE11 screens theirs
@@ -2637,6 +2654,7 @@ export function MonxDeveloper({
             aria-label={mode.label}
             title={activeMode === mode.id && sideOpen ? `${mode.label} · paneli kapat` : mode.label}
             onClick={() => {
+              if (implAgent) closeAgentMode();
               if (activeMode === mode.id) setSideOpen((open) => !open);
               else {
                 setActiveMode(mode.id);
@@ -2649,11 +2667,6 @@ export function MonxDeveloper({
           </button>
         ))}
         <div className="activity-spacer" />
-        {implAgent && services.engine && (
-          <AgentImplDialog agentId={implAgent} engine={services.engine} onClose={() => setImplAgent(null)}
-            unitRun={services.unitRun} atcCheck={services.atcCheck}
-            onAsk={onAskAssistant ? (text) => { onAskAssistant(text); } : undefined} />
-        )}
         <NotificationBell
           services={services}
           onOpen={(link) => {
@@ -3633,8 +3646,22 @@ export function MonxDeveloper({
             )}
           </section>
       </main>
+      {implAgent && services.engine && (
+        <AgentMode agentId={implAgent} engine={services.engine} onClose={closeAgentMode}
+          unitRun={services.unitRun} atcCheck={services.atcCheck}
+          takeHandoff={services.takeAgentTemplate} returnHandoff={services.returnAgentTemplate}
+          onStep={(task, step) => {
+            agentStep.current = { key: `${task.agentId}:${step.key}`, message: stepPrompt(task, step).message };
+            onAgentContext?.(stepWorkspace(task, step));
+          }}
+          onAsk={onAskAssistant ? () => askAgentStep(true) : undefined} />
+      )}
             {(!externalChat || renderAssistant) && (
-              <aside className="ai-pane" aria-label="MONX AI">
+              <aside className="ai-pane" aria-label="MONX AI"
+                onPointerDownCapture={(e) => {
+                  // Ajan modu: the first click into the assistant brings the current step into the chat
+                  if (implAgent && !(e.target as Element | null)?.closest?.(".ai-pane-resizer")) askAgentStep();
+                }}>
                 <div
                   className="ai-pane-resizer"
                   role="separator"

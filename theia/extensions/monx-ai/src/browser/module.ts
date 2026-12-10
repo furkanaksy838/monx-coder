@@ -172,7 +172,8 @@ class MinraAgent implements ChatAgent {
       request.response.response.addContent(progress as any);
       polling = this.pollSteps(progress, request);
       // the workspace this message is about: a file proposal in the answer is diffed against it
-      const sentWorkspace = this.context.workspace ? structuredClone(this.context.workspace) : undefined;
+      const shown = this.context.agentWorkspace ?? this.context.workspace;
+      const sentWorkspace = shown ? structuredClone(shown) : undefined;
       const { ids: attachments, names } = await this.attachments(request);
       // The files go with this message: shown in its answer, no longer waiting in the input for the next one
       (request.session as any).context?.clear?.();
@@ -405,6 +406,7 @@ class MinraAgent implements ChatAgent {
   /** The monX brain reads the program from SAP itself; it only needs to know which one is open. */
   private withObject(text: string): string {
     const workspace = this.context.workspace;
+    if (this.context.agentWorkspace) return text;           // Ajan modu: the agent step is the context, not the tab
     const meta = workspace?.files.find((file) => file.path === "sap-object.json");
     if (workspace?.mode !== "sap" || !meta) return text;
     try {

@@ -109,6 +109,8 @@ export class MonxCodeContext {
   /** Attached files by name until the message is sent: base64 content. */
   readonly files = new Map<string, string>();
   workspace: Workspace | undefined;
+  /** Ajan modu (10 Dec 2026): the agent step on screen; while set, the chat sends it instead of the editor's workspace. */
+  agentWorkspace: Workspace | undefined;
   /** The file and selection the developer works on (the focused Monaco editor); sent with every chat message. */
   active: { path: string; line: number; selection: string } | undefined;
   /** The errors in the Sorunlar list of the open tab; sent with every chat message. */

@@ -315,6 +315,9 @@ function Workbench({
             chat.createSession(ChatAgentLocation.Panel, { focus: true });
           void chat.sendRequest(session.id, { text });
         }}
+        onAgentContext={(workspace) => {
+          context.agentWorkspace = workspace ?? undefined;
+        }}
         onWorkspaceChange={(workspace) => context.setWorkspace(workspace)}
         onProblemsChange={(problems) => {
           context.problems = problems;

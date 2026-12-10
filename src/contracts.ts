@@ -424,6 +424,9 @@ export interface DeveloperProps {
   incomingProposal?: CodeProposal;
   /** Sends a message the user triggered (e.g. Save on the SE11 screen) to the MONX assistant. */
   onAskAssistant?: (text: string) => void;
+  /** Ajan modu (10 Dec 2026): the step the developer is on, as the workspace the chat sends with every message
+   * (null: back to Geliştirme modu, the editor's workspace again). */
+  onAgentContext?: (workspace: Workspace | null) => void;
   /** A monX brain deletion draft (no source to diff): goes straight to the approval dialog. */
   incomingDeletion?: SapApproval & { id: string };
   /** The chat's object plan: the plan card opens (package, names checked by SAP, approve). */
