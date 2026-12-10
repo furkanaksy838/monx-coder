@@ -155,8 +155,8 @@ export function MailCompose({ cfg, setCfg, sources }: { cfg: any; setCfg: (c: an
       <div className="agent-mail-sheet">
         <Form {...FORM} accessibleName="Mail">
           <FormItem labelContent={<Label required>Kime</Label>}>
-            {email && cfg.to?.kind === "email" ? (
-              <Input value={(cfg.to.emails || []).join(", ")} placeholder="ad@firma.com, ..." readonly={empty}
+            {email && !["sender", "data"].includes(cfg.to?.kind) ? (
+              <Input value={(cfg.to?.kind === "email" ? cfg.to.emails || [] : []).join(", ")} placeholder="ad@firma.com, ..." readonly={empty}
                 onInput={(e) => setCfg({ ...cfg, to: { kind: "email", emails: value(e).split(/[,;]/).map((x) => x.trim()) } })} />
             ) : (
               <span>{cfg.to?.kind === "sender" ? "Maili gönderen" : cfg.to?.kind === "owner" ? "Ajan sahibi"

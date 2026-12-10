@@ -127,6 +127,10 @@ export function withProposal(saved: any, proposed: any): any {
   const out: any = { ...(proposed || {}) };
   for (const [k, v] of Object.entries(saved || {})) {
     if (k === "to" && (v as any)?.kind === "email" && !((v as any).emails || []).some((e: string) => e.trim())) continue;
+    // a monX mail goes to typed addresses (or the mail's sender / the item's own address); an owner or SAP users
+    // left from an older save cannot be sent and would hide the address the business user wrote
+    if (k === "to" && ((saved as any).channel || "email") === "email"
+      && !["email", "sender", "data"].includes((v as any)?.kind)) continue;
     if (filled(v)) out[k] = v;
   }
   return out;
