@@ -277,10 +277,29 @@ const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
-/** A still "Düşünüyor" (no running clock) while the brain works, "Hâlâ hazırlanıyor · 1:05" while a parked answer is fetched; when the
- *  answer is there a quiet "Düşündü · 0:42" (nothing for a quick one). The agent changes the content's phase. */
+const STEP_ICON = { running: "codicon-loading codicon-modifier-spin", ok: "codicon-check", error: "codicon-error" };
+
+/** What the answer did in SAP so far: "Kaynak okuma  ZMM_REPORT" (the agent polls the brain's live steps). */
+function ProgressSteps({ steps }: { steps: MonxProgressContent["steps"] }) {
+  return (
+    <ol className="mxc-progress-steps">
+      {steps.map((s, i) => (
+        <li key={i} className={s.state}>
+          <span className={`codicon ${STEP_ICON[s.state] || STEP_ICON.running}`} />
+          <span>{s.label}</span>
+          {s.object && <code title={s.object}>{s.object}</code>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A still "Düşünüyor" (no running clock) while the brain works, "Hâlâ hazırlanıyor" while a parked answer is
+ *  fetched; once it works in SAP the line opens and lists the steps (which program, what it did). When the answer is
+ *  there a quiet "Düşündü · 0:42" whose steps open on a click (nothing for a quick one without SAP steps). */
 function ProgressLine({ content, node }: { content: MonxProgressContent; node: ResponseNode }) {
   const [, tick] = useState(0);
+  const [open, setOpen] = useState<boolean | undefined>(undefined);   // undefined: open while it works
   const finished = () => content.phase === "done" || !!(node as { response?: { isComplete?: boolean } }).response?.isComplete;
   useEffect(() => {
     if (finished()) return;
@@ -291,19 +310,30 @@ function ProgressLine({ content, node }: { content: MonxProgressContent; node: R
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const steps = content.steps || [];
+  const shown = finished() ? open === true : open !== false;
+  const toggle = steps.length ? () => setOpen(!shown) : undefined;
   if (finished()) {
     const took = (content.doneAt || content.startedAt) - content.startedAt;
-    if (took < 3000) return null;
+    if (took < 3000 && !steps.length) return null;
     return (
-      <div className="mxc-progress done">
-        <span className="codicon codicon-check" /> Düşündü · <time>{clock(took)}</time>
+      <div className={`mxc-progress done${steps.length ? " has-steps" : ""}`}>
+        <button type="button" className="mxc-progress-head" onClick={toggle} disabled={!toggle} aria-expanded={shown}>
+          <span className="codicon codicon-check" /> Düşündü · <time>{clock(took)}</time>
+          {steps.length > 0 && <span className={`codicon codicon-chevron-${shown ? "down" : "right"}`} />}
+        </button>
+        {shown && <ProgressSteps steps={steps} />}
       </div>
     );
   }
   return (
-    <div className="mxc-progress" role="status" aria-live="off">
-      <span className="codicon codicon-loading codicon-modifier-spin" />
-      <span className="mxc-progress-dots">{content.phase === "waiting" ? "Hâlâ hazırlanıyor" : "Düşünüyor"}</span>
+    <div className={`mxc-progress${steps.length ? " has-steps" : ""}`} role="status" aria-live="off">
+      <button type="button" className="mxc-progress-head" onClick={toggle} disabled={!toggle} aria-expanded={shown}>
+        <span className="codicon codicon-loading codicon-modifier-spin" />
+        <span className="mxc-progress-dots">{content.phase === "waiting" ? "Hâlâ hazırlanıyor" : "Düşünüyor"}</span>
+        {steps.length > 0 && <span className={`codicon codicon-chevron-${shown ? "down" : "right"}`} />}
+      </button>
+      {shown && steps.length > 0 && <ProgressSteps steps={steps} />}
     </div>
   );
 }

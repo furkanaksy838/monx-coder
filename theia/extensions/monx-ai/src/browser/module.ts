@@ -115,12 +115,45 @@ class MinraAgent implements ChatAgent {
   readonly agentSpecificVariables = [];
   readonly functions: string[] = [];
   @inject(MonxCodeContext) protected readonly context!: MonxCodeContext;
+  /** Every 2 s while the answer is prepared: the SAP steps of this user's running Coder turn (brain monx_live).
+   *  A turn seen running first: until then the steps are the previous answer's. */
+  protected pollSteps(progress: MonxProgressContent, request: MutableChatRequestModel): number {
+    let running = false;
+    let busy = false;
+    const over = () => progress.phase === "done" || request.response.isCanceled;
+    const timer = window.setInterval(async () => {
+      if (over()) return window.clearInterval(timer);
+      if (busy) return;
+      busy = true;
+      try {
+        const known = this.context.conversations.get(request.session.id);
+        const res = await fetch(`/api/monx/minra/live${known ? `?conversationId=${encodeURIComponent(known)}` : ""}`,
+          { credentials: "same-origin", headers: { Accept: "application/json" } });
+        const live = res.ok ? await res.json() : null;
+        if (!live || !Array.isArray(live.steps) || over()) return;
+        running = running || live.done === false;
+        if (running)
+          progress.steps = live.steps.slice(0, 40).map((s: any) => ({
+            label: String(s.label || "SAP işlemi"), object: String(s.object || ""),
+            state: s.state === "ok" || s.state === "error" ? s.state : "running",
+          }));
+      } catch {
+        // the steps are a bonus: the answer comes all the same
+      } finally {
+        busy = false;
+      }
+    }, 2000);
+    return timer;
+  }
+
   async invoke(request: MutableChatRequestModel): Promise<void> {
     // "Düşünüyor · 0:12" at the top of the answer until it arrives (chat-cards.tsx ticks it every second)
     const progress = new MonxProgressContent();
+    let polling: number | undefined;
     const finish = () => {
       progress.phase = "done";
       progress.doneAt = Date.now();
+      window.clearInterval(polling);
     };
     try {
       const text = request.request.text
@@ -137,6 +170,7 @@ class MinraAgent implements ChatAgent {
         return;
       }
       request.response.response.addContent(progress as any);
+      polling = this.pollSteps(progress, request);
       // the workspace this message is about: a file proposal in the answer is diffed against it
       const sentWorkspace = this.context.workspace ? structuredClone(this.context.workspace) : undefined;
       const { ids: attachments, names } = await this.attachments(request);

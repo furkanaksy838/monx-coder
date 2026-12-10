@@ -893,6 +893,15 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
+      if (route === "/minra/live" && req.method === "GET") {
+        // the SAP steps of the running answer, for the chat's "Düşünüyor" line (polled while it waits)
+        try {
+          json(res, 200, await minra.live(url.searchParams.get("conversationId"), AbortSignal.timeout(15000)));
+        } catch (e: any) {
+          json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
+        }
+        return;
+      }
       if (route === "/minra/folders" && req.method === "GET") {
         try {
           json(res, 200, await minra.folders(AbortSignal.timeout(30000)));

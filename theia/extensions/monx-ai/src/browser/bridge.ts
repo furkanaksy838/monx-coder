@@ -77,12 +77,17 @@ export class MonxChangeContent {
     return undefined;
   }
 }
-/** The line at the top of an answer while the brain works: "Düşünüyor · 0:12", "Hâlâ hazırlanıyor · 1:05". */
+/** One SAP step of the running answer (brain GET /v1/chat/live): "Kaynak okuma" on "ZMM_REPORT". */
+export interface MonxLiveStep { label: string; object: string; state: "running" | "ok" | "error" }
+
+/** The line at the top of an answer while the brain works: "Düşünüyor", "Hâlâ hazırlanıyor"; under it the SAP
+ *  steps so far (polled by the agent while it waits, 10 Dec 2026). */
 export class MonxProgressContent {
   readonly kind = "monx-progress";
   phase: "thinking" | "waiting" | "done" = "thinking";
   readonly startedAt = Date.now();
   doneAt = 0;
+  steps: MonxLiveStep[] = [];
   asString(): string | undefined {
     return undefined;
   }
