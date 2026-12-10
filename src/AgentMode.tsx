@@ -53,7 +53,7 @@ const HOW: Record<string, string> = {
 
 /** The settings a proposal filled from the business text, as the banner names them. */
 const FIELD_LABEL: Record<string, string> = {
-  to: "alıcı", content: "gelen veri", emptyText: "veri yoksa", subject: "konu", body: "metin", schedule: "başlama saati",
+  to: "alıcı", content: "maile eklenecek", emptyText: "kayıt yoksa yazılacak", subject: "konu", body: "metin", schedule: "başlama saati",
   instruction: "ne yapacak",
 };
 
@@ -481,7 +481,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                 <div className="agent-mode-card">
                   <h5>Nasıl yapılacak</h5>
                   <p>{HOW[block.type] || "Bu adımın teknik bağlantısını belirleyin."}</p>
-                  {proposing && <p className="ad-meta">{who} kullanıcısının yazdığından dolduruluyor…</p>}
+                  {proposing && <p className="agent-mode-hint">{who} kullanıcısının yazdığından dolduruluyor…</p>}
                   {proposal && (
                     <div className="agent-mode-proposal" role="status">
                       <b>{who} kullanıcısının yazdığından dolduruldu</b>
@@ -504,7 +504,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                       </div>
                     </>
                   )}
-                  {kind === "trigger" && cfg && (() => {
+                  {kind === "trigger" && cfg && !proposing && (() => {
                     const trig = cfg.trigger || {};
                     const at = cronTime(trig.schedule?.cron);
                     const schedule = (time: string, weekdays: boolean) =>
@@ -531,7 +531,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                       </div>
                     );
                   })()}
-                  {kind === "ai_task" && cfg && (() => {
+                  {kind === "ai_task" && cfg && !proposing && (() => {
                     const before = earlierBlocks(task, block.id).filter((b) => b.type === "sap_read"
                       || (b.type === "start" && b.impl?.config?.trigger?.mail));
                     return (
@@ -551,7 +551,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                       </div>
                     );
                   })()}
-                  {kind === "notify" && cfg && (() => {
+                  {kind === "notify" && cfg && !proposing && (() => {
                     const email = (cfg.channel || "email") === "email";
                     const sources = dataSources(task, block.id);
                     const src = sources.find((b) => b.id === cfg.content?.source);
@@ -599,18 +599,15 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                         <label>Metin<textarea value={cfg.body || ""} placeholder="ör. Merhaba, bugün alınan dumplar aşağıdadır."
                           onChange={(e) => setCfg({ ...cfg, body: e.target.value })} /></label>
                         {sources.length > 0 && (
-                          <label>Gelen veri<select value={src?.id || ""} onChange={(e) => setSource(e.target.value)}>
+                          <label>Maile eklenecek<select value={src?.id || ""} onChange={(e) => setSource(e.target.value)}>
                             {sources.map((b) => <option key={b.id} value={b.id}>
-                              {b.type === "ai" ? `${b.business.name || b.id} (yapay zekâ sonucu)` : `${b.business.name || b.id} (SAP okuma)`}</option>)}
-                            <option value="">Veri gönderilmesin</option>
+                              {b.type === "ai" ? `"${b.business.name || b.id}" sonucu, metnin altında`
+                                : `"${b.business.name || b.id}" kayıtları, Excel eki olarak`}</option>)}
+                            <option value="">Hiçbir şey eklenmesin (yalnız metin)</option>
                           </select></label>
                         )}
                         {src && (
-                          <p className="ad-meta">{src.type === "ai" ? "Yapay zekânın sonucu metnin altına eklenir."
-                            : "Okunan kayıtlar Excel eki olarak gider."}</p>
-                        )}
-                        {src && (
-                          <label>Veri yoksa<input value={cfg.emptyText || ""} placeholder="ör. Bugün kayıt bulunamadı."
+                          <label>Kayıt yoksa maile yazılacak<input value={cfg.emptyText || ""} placeholder="ör. Bugün kayıt bulunamadı."
                             onChange={(e) => setCfg({ ...cfg, emptyText: e.target.value })} /></label>
                         )}
                       </div>

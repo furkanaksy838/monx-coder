@@ -1088,7 +1088,7 @@ export function createApi(env: ServerEnv, root: string) {
         }
         try {
           const input = method === "GET" || method === "DELETE" ? undefined : await body(req, 2_500_000);
-          const slow = /\/(test-runs|sap-results|approve|action-decline)$/.test(path) || path.startsWith("/agent-values/")
+          const slow = /\/(test-runs|sap-results|approve|action-decline|propose|codegen)$/.test(path) || path.startsWith("/agent-values/")
             || path.startsWith("/sap-actions");
           // SAP's gate passes only limit/format/disposition: no other query string goes on
           const query = path.startsWith("/agent-values/") ? url.search : "";
