@@ -365,8 +365,9 @@ export function createMinraClient(env: Record<string, string | undefined>) {
     folders: (signal: AbortSignal) => call("/v1/folders", signal),
     /** What the running answer does in SAP now (labels and object names: "Kaynak okuma · ZMM_REPORT"). */
     live: (conversationId: unknown, signal: AbortSignal) =>
-      call(`/v1/chat/live?app=coder${typeof conversationId === "string" && CONVERSATION.test(conversationId)
-        ? `&conversation_id=${conversationId}` : ""}`, signal),
+      // in the path: SAP's gate forwards no query parameter but limit (400 invalid_query)
+      call(`/v1/chat/live/coder${typeof conversationId === "string" && CONVERSATION.test(conversationId)
+        ? `/${conversationId}` : ""}`, signal),
     /** model: the user's own model (catalog id, from the model menu); none = the portal's active model. */
     async chat(input: { message: unknown; conversationId?: unknown; attachments?: unknown; folderId?: unknown;
       context?: unknown; resume?: unknown }, signal: AbortSignal, model?: string) {
