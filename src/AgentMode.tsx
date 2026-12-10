@@ -3,8 +3,8 @@ import { Button } from "@ui5/webcomponents-react/Button";
 import type { AgentTemplate, DeveloperServices } from "./contracts";
 import type { AgentModeCodegen } from "./module-domain";
 import {
-  agentSummary, businessClass, cronTime, currentStep, dailyCron, earlierBlocks, earlierOutputs, flowOrder, nextStep,
-  readMethod, steps, TYPE_LABEL,
+  agentSummary, businessClass, cronTime, currentStep, dailyCron, earlierBlocks, earlierOutputs, flowOrder, joinBody, nextStep,
+  readMethod, splitBody, steps, TYPE_LABEL,
   type AgentBlock, type AgentStep, type AgentTask,
 } from "./agent-mode";
 
@@ -219,6 +219,12 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
     if (k === "ai_task" && !String(c.instruction || "").trim()) c = { ...c, instruction: b.business.text || "" };
     // E-posta (monX) goes to typed addresses: a new mail step starts there
     if (k === "notify" && !has) c = { ...c, to: { kind: "email", emails: [] } };
+    // Mailde gönderilecek: the nearest AI result before it, unless the developer chose "yok" (noResult)
+    if (k === "notify" && !c.noResult) {
+      const refs = earlierOutputs(t, b.id).map((o) => o.ref);
+      const body = String(c.body || "");
+      if (refs.length && !refs.some((r) => body.includes(r))) c = { ...c, body: joinBody(body, refs[0]) };
+    }
     setConfig(JSON.stringify(c, null, 2));
     // a kind without a form opens on the JSON
     setAdvanced(!["class_method", "notify", "approval", "request", "trigger", "ai_task"].includes(k));
@@ -521,6 +527,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                     const email = (cfg.channel || "email") === "email";
                     const outputs = earlierOutputs(task, block.id);
                     const body = String(cfg.body || "");
+                    const parts = splitBody(body, outputs.map((o) => o.ref));
                     return (
                       <div className="agent-mode-form">
                         <label>Kanal<select value={cfg.channel || "email"} onChange={(e) => {
@@ -557,20 +564,17 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                               emails: e.target.value.split(/[,;]/).map((x) => x.trim()) } })} /></label>
                         )}
                         <label>Konu<input value={cfg.subject || ""} onChange={(e) => setCfg({ ...cfg, subject: e.target.value })} /></label>
-                        <label>Metin<textarea value={body} onChange={(e) => setCfg({ ...cfg, body: e.target.value })} /></label>
-                        {outputs.length > 0 && (
-                          <div className="agent-mode-chips" role="group" aria-label="Önceki adımlardan ekle">
-                            <span className="ad-meta">Metne ekle:</span>
-                            {outputs.map((o) => (
-                              <Button key={o.ref} design={body.includes(o.ref) ? "Emphasized" : "Default"}
-                                tooltip={o.ref} disabled={body.includes(o.ref)}
-                                onClick={() => setCfg({ ...cfg, body: `${body.trimEnd()}\n\n${o.ref}`.trimStart() })}>{o.label}</Button>
-                            ))}
-                          </div>
+                        <label>Metin<textarea value={parts.text} placeholder="ör. Merhaba, bugün alınan dumplar aşağıdadır."
+                          onChange={(e) => setCfg({ ...cfg, body: parts.inline ? e.target.value : joinBody(e.target.value, parts.ref) })} /></label>
+                        {outputs.length > 0 && !parts.inline && (
+                          <label>Mailde gönderilecek<select value={parts.ref}
+                            onChange={(e) => setCfg({ ...cfg, body: joinBody(parts.text, e.target.value), noResult: !e.target.value })}>
+                            {outputs.map((o) => <option key={o.ref} value={o.ref}>{o.label}</option>)}
+                            <option value="">Yok: yalnız metin</option>
+                          </select></label>
                         )}
-                        {outputs.some((o) => o.ref.endsWith(".summary}}")) && !outputs.some((o) => body.includes(o.ref)) && (
-                          <p className="ad-meta">Metin önceki adımların sonucunu kullanmıyor; agent.py yazılırken en yakın
-                            yapay zekâ sonucu metnin altına eklenir.</p>
+                        {outputs.length > 0 && !parts.inline && parts.ref && (
+                          <p className="ad-meta">Mail giderken metnin altına bu adımın sonucu eklenir.</p>
                         )}
                       </div>
                     );

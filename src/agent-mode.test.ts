@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessClass, cronTime, currentStep, dailyCron, earlierBlocks, earlierOutputs, flowOrder, nextStep, readMethod, stepPrompt, steps, stepWorkspace, type AgentTask } from "./agent-mode";
+import { businessClass, cronTime, currentStep, dailyCron, earlierBlocks, earlierOutputs, flowOrder, joinBody, splitBody, nextStep, readMethod, stepPrompt, steps, stepWorkspace, type AgentTask } from "./agent-mode";
 
 /** "Geciken siparişler": every morning the late purchase orders to the buyer (the walk-through example, 10 Dec 2026). */
 function task(over: Partial<AgentTask> = {}): AgentTask {
@@ -136,10 +136,16 @@ describe("Ajan modu: adımlar arası bağ", () => {
   });
 
   it("offers the AI step's result to the mail text", () => {
-    expect(earlierOutputs(dumps, "mail")).toEqual([
-      { label: "HTML tablo oluştur: sonucu", ref: "{{steps.gen.summary}}" },
-      { label: "Dumpları oku: satır sayısı", ref: "{{steps.read.rowCount}}" },
-    ]);
+    expect(earlierOutputs(dumps, "mail")).toEqual([{ label: "HTML tablo oluştur – sonucu", ref: "{{steps.gen.summary}}" }]);
+  });
+
+  it("shows the mail's own text and the result it sends apart", () => {
+    const refs = ["{{steps.gen.summary}}"];
+    expect(splitBody("Merhaba,\n\n{{steps.gen.summary}}", refs)).toEqual({ text: "Merhaba,", ref: "{{steps.gen.summary}}", inline: false });
+    expect(splitBody("Merhaba,", refs)).toEqual({ text: "Merhaba,", ref: "", inline: false });
+    expect(splitBody("Tablo: {{steps.gen.summary}} bitti", refs).inline).toBe(true);
+    expect(joinBody("Merhaba,", "{{steps.gen.summary}}")).toBe("Merhaba,\n\n{{steps.gen.summary}}");
+    expect(joinBody("Merhaba,", "")).toBe("Merhaba,");
   });
 
   it("writes a daily start time as cron and reads it back", () => {
