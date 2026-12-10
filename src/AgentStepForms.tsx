@@ -62,19 +62,27 @@ export function TriggerForm({ cfg, setCfg }: { cfg: any; setCfg: (c: any) => voi
   const at = cronTime(trig.schedule?.cron);
   const schedule = (time: string, weekdays: boolean) =>
     setCfg({ ...cfg, trigger: { schedule: { cron: dailyCron(time, weekdays), timezone: "Europe/Istanbul" } } });
-  if (trig.mail) return <p className="ad-meta">Ajan gelen e-postayla başlıyor ({trig.mail.address || "adres yok"}); ayarı Gelişmiş'te.</p>;
+  const mode = trig.mail ? "mail" : trig.schedule ? "schedule" : "manual";
   return (
     <Form {...FORM} accessibleName="Başlangıç">
       <FormItem labelContent={<Label>Başlar</Label>}>
         <SegmentedButton accessibleName="Ne zaman başlar" onSelectionChange={(e) => {
           const item = e.detail.selectedItems?.[0] as HTMLElement | undefined;
           if (item?.dataset.mode === "manual") setCfg({ ...cfg, trigger: { manual: true } });
+          else if (item?.dataset.mode === "mail") setCfg({ ...cfg, trigger: { mail: { address: trig.mail?.address || "" } } });
           else schedule(at?.time || "17:00", !!at?.weekdays);
         }}>
-          <SegmentedButtonItem data-mode="manual" selected={!trig.schedule}>Elle</SegmentedButtonItem>
-          <SegmentedButtonItem data-mode="schedule" selected={!!trig.schedule}>Zamanlı</SegmentedButtonItem>
+          <SegmentedButtonItem data-mode="manual" selected={mode === "manual"}>Elle</SegmentedButtonItem>
+          <SegmentedButtonItem data-mode="schedule" selected={mode === "schedule"}>Zamanlı</SegmentedButtonItem>
+          <SegmentedButtonItem data-mode="mail" selected={mode === "mail"}>E-posta gelince</SegmentedButtonItem>
         </SegmentedButton>
       </FormItem>
+      {trig.mail && (
+        <FormItem labelContent={<Label required>Gelen adres</Label>}>
+          <Input value={trig.mail.address || ""} placeholder="+siparis ya da siparis@firma.com"
+            onInput={(e) => setCfg({ ...cfg, trigger: { mail: { ...trig.mail, address: value(e).trim() } } })} />
+        </FormItem>
+      )}
       {trig.schedule && at && (
         <FormItem labelContent={<Label>Saat (Türkiye)</Label>}>
           <TimePicker value={at.time} formatPattern="HH:mm" onChange={(e) => schedule(String(e.detail.value || at.time), at.weekdays)} />
