@@ -14,6 +14,7 @@ import { DataPreviewDialog } from "./DataPreviewDialog";
 import { NotificationBell } from "./NotificationBell";
 import { AgentMode } from "./AgentMode";
 import { stepPrompt, stepWorkspace } from "./agent-mode";
+import { codeAgentFromMode, codeAgentOf, updateFromTemplate } from "./module-domain";
 import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
 import { orderRequests, rememberRequest, requestLabel } from "./requests";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
@@ -3650,6 +3651,18 @@ export function MonxDeveloper({
         <AgentMode agentId={implAgent} engine={services.engine} onClose={closeAgentMode}
           unitRun={services.unitRun} atcCheck={services.atcCheck}
           takeHandoff={services.takeAgentTemplate} returnHandoff={services.returnAgentTemplate}
+          loadTemplate={services.agentTemplate}
+          onCode={(gen, template) => {
+            // Ajan modu's last step: the old code agent way from here (Test, Yayımla); an agent the developer already
+            // writes gets the new agent.py as a proposal (Değişiklikler), never over their own code
+            const made = codeAgentFromMode(template, gen);
+            const existing = codeAgentOf(catalog, gen.agentId);
+            closeAgentMode();
+            if (existing) {
+              openFrom(existing);
+              receiveProposal(updateFromTemplate(existing, made, gen));
+            } else replaceWorkspace(made.ws);
+          }}
           onStep={(task, step) => {
             agentStep.current = { key: `${task.agentId}:${step.key}`, message: stepPrompt(task, step).message };
             onAgentContext?.(stepWorkspace(task, step));

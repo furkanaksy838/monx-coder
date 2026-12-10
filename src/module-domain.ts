@@ -346,3 +346,56 @@ export function codegenSpec(t: AgentTemplate): Record<string, unknown> | null {
   if (t.specFormat === "monx.sketch/1" || spec.schema === "monx.sketch/1") return { ...spec, schema: "monx.sketch/1" };
   return t.specFormat === "monx.agent/1" ? spec : null;
 }
+
+/** Ajan modu's codegen (POST /v1/agents/{id}/codegen, 10 Dec 2026): agent.py with the developer's settings, and the
+ * drawn agent as monx.agent/1 so a later version of the request updates it the old way (Kod ajanını güncelle). */
+export interface AgentModeCodegen extends AgentCodegen {
+  agentId: string;
+  name: string;
+  owner?: string;
+  spec: Record<string, unknown>;
+  notReady?: { block: string; name: string }[];
+}
+
+/** The code agent of a drawn agent (monx.agent.yaml handoff.fioriId), when the developer already has one. */
+export function codeAgentOf(catalog: Workspace[], agentId: string): Workspace | undefined {
+  return catalog.find((ws) => {
+    if (ws.mode !== "agent") return false;
+    const manifest = ws.files.find((f) => f.path === "monx.agent.yaml");
+    try {
+      return !!manifest && parse(manifest.content)?.handoff?.fioriId === agentId;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Ajan modu's last step: the code agent the old way goes on from (Test, Yayımla; the published agent runs agent.py).
+ * t: the request the developer took (null when the agent was opened without one, e.g. Fiori's "Coder'da aç").
+ */
+export function codeAgentFromMode(t: AgentTemplate | null, gen: AgentModeCodegen): AgentTemplate & { ws: Workspace } {
+  const owner = gen.owner || "";
+  const template: AgentTemplate = {
+    ...(t || {
+      id: "", description: "", note: "", status: "taken", sentBy: owner || "", sentAt: new Date().toISOString(),
+      takenBy: null, takenAt: null, returnedNote: null,
+    }),
+    title: t?.title || gen.name,
+    sourceId: gen.agentId,
+    trigger: gen.trigger?.type === "cron" ? "cron" : "manual",
+    schedule: gen.trigger?.type === "cron" ? gen.trigger.schedule || "" : "",
+    event: "",
+    specFormat: "monx.agent/1",
+    spec: gen.spec,
+  } as AgentTemplate;
+  const ws = applyCodegen(createAgentFromTemplate(template), gen);
+  if (!t) {
+    // no request: keep the link to the drawn agent, without a handoff id the brain would not know
+    const manifest = ws.files.find((f) => f.path === "monx.agent.yaml")!;
+    const data = parse(manifest.content);
+    data.handoff = { fioriId: gen.agentId, sentBy: template.sentBy };
+    manifest.content = stringify(data);
+  }
+  return { ...template, ws };
+}

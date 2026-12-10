@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@ui5/webcomponents-react/Button";
-import type { DeveloperServices } from "./contracts";
+import type { AgentTemplate, DeveloperServices } from "./contracts";
+import type { AgentModeCodegen } from "./module-domain";
 import {
   agentSummary, businessClass, currentStep, flowOrder, nextStep, readMethod, steps, TYPE_LABEL,
   type AgentBlock, type AgentStep, type AgentTask,
@@ -10,9 +11,10 @@ import {
  * MONX Coder "Ajan modu" (10 Dec 2026; replaces Devir 2's Ajanı uygula dialog): one agent on the whole screen, the
  * developer walks it step by step. Left: the business user's flow (read only). Middle: the current step, with a form
  * for its kind (JSON only under Gelişmiş). Right: the chat, which gets the step on the first click (MonxDeveloper).
- * Path: ① Anla (take the request or give it back) › one step per block › Teslim (the shadow request: the business
- * user sees the shadow results and publishes). SAP reads are the developer's ABAP methods in the agent's business
- * class (one class per agent, one method per read).
+ * Path: ① Anla (take the request or give it back) › one step per block › agent.py: written from the drawn agent with
+ * the developer's settings (POST agents/{id}/codegen), opened as a code agent; then the old way (Test, Yayımla, the
+ * published agent runs agent.py). SAP reads are the developer's ABAP methods in the agent's business class (one
+ * class per agent, one method per read); agent.py calls them through YCL_MONX_DISPATCH.
  */
 
 type Engine = NonNullable<DeveloperServices["engine"]>;
@@ -135,7 +137,8 @@ function errText(r: { status: number; body: any }): string {
   return r.body?.message || r.body?.code || `HTTP ${r.status}`;
 }
 
-export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, atcCheck, takeHandoff, returnHandoff }: {
+export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, atcCheck, takeHandoff, returnHandoff,
+  loadTemplate, onCode }: {
   agentId: string;
   engine: Engine;
   /** Back to Geliştirme modu. */
@@ -148,6 +151,9 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
   atcCheck?: DeveloperServices["atcCheck"];
   takeHandoff?: DeveloperServices["takeAgentTemplate"];
   returnHandoff?: DeveloperServices["returnAgentTemplate"];
+  loadTemplate?: DeveloperServices["agentTemplate"];
+  /** The last step: agent.py is written; the screen opens it as a code agent (new, or a proposal over the existing). */
+  onCode?: (gen: AgentModeCodegen, template: AgentTemplate | null) => void;
 }) {
   const [task, setTask] = useState<AgentTask | null>(null);
   const [error, setError] = useState("");
@@ -308,16 +314,21 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
     }
   }
 
-  async function deliver() {
-    setBusy("shadow");
+  /** agent.py from the steps: the brain translates the drawn agent with the developer's settings. */
+  async function writeCode() {
+    if (!onCode) return;
+    setBusy("code");
+    setNote(null);
     try {
-      const r = await engine("POST", `/agents/${agentId}/shadow`, {});
-      setNote(r.status < 300
-        ? { ok: true, text: `Teslim edildi: Version ${r.body.version} gölgede. ${who} gölge sonuçlarını görüp yayımlar.` }
-        : { ok: false, text: r.body?.code === "test_required" ? "Önce bu taslakta başarılı bir Dene gerekiyor."
-          : r.body?.code === "quality_required" ? `Önce kalite: ${(r.body.gaps || []).map((g: any) => g.message).join(" · ")}`
-          : r.body?.code === "impl_not_ready" ? "Hazır olmayan adımlar var; soldaki ⚠ işaretli adımları tamamlayın."
-          : errText(r) });
+      const r = await engine("POST", `/agents/${agentId}/codegen`, {});
+      if (r.status >= 300) {
+        setNote({ ok: false, text: `agent.py üretilemedi: ${errText(r)}` });
+        return;
+      }
+      const template = task?.handoff?.id && loadTemplate ? await loadTemplate(task.handoff.id) : null;
+      onCode(r.body as AgentModeCodegen, template);
+    } catch (e) {
+      setNote({ ok: false, text: `agent.py üretilemedi: ${(e as Error).message}` });
     } finally {
       setBusy("");
     }
@@ -511,19 +522,21 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
             )}
             {sel === "teslim" && (
               <>
-                <h3>{index + 1}. Teslim: {who}'e gönder</h3>
+                <h3>{index + 1}. agent.py</h3>
                 <ul className="agent-mode-check">
                   {all.filter((s) => "block" in s).map((s) => (
                     <li key={s.key}><button onClick={() => pick(s.key)}>{s.done ? "✔" : "⚠"} {s.title}</button></li>
                   ))}
                 </ul>
                 {gaps.length > 0 && <ul className="agent-impl-points">{gaps.map((g, i) => <li key={i}>{g.message}</li>)}</ul>}
-                <p>Teslim edince ajanın yeni Version'ı gölgede çalışır: gerçek veriyle koşar ama SAP'ye yazmaz, mail atmaz.
-                  {" "}{who} gölge sonuçlarına bakar; uygunsa yayımlar, değilse düzeltme ister.</p>
+                <p>Adımlarda bağladıklarınızdan agent.py yazılır ve kod ajanı olarak açılır: okumalar iş sınıfındaki
+                  metotları çağırır, bildirim ve onaylar seçtiğiniz kişilere gider. Sonrası her zamanki gibi: kodu gözden
+                  geçirin, <b>Test</b> edin, <b>Yayımla</b> deyin; yayımlanan ajanı agent.py çalıştırır.
+                  {" "}Bu ajanın kod ajanı zaten varsa yeni agent.py öneri olarak gelir, kendi kodunuz ezilmez.</p>
                 <div className="card-links">
-                  <Button design="Emphasized" disabled={!!busy || notReady.length > 0 || gaps.length > 0}
-                    tooltip={notReady.length ? "Önce ⚠ işaretli adımları tamamlayın" : gaps.length ? "Önce kalite eksiklerini kapatın" : ""}
-                    onClick={() => void deliver()}>{busy === "shadow" ? "…" : `${who}'e teslim et`}</Button>
+                  <Button design="Emphasized" disabled={!!busy || !onCode || notReady.length > 0}
+                    tooltip={notReady.length ? "Önce ⚠ işaretli adımları tamamlayın" : ""}
+                    onClick={() => void writeCode()}>{busy === "code" ? "Yazılıyor…" : "agent.py'yi oluştur ve aç"}</Button>
                   {onAsk && <Button disabled={!!busy} onClick={onAsk}>Asistana kontrol ettir</Button>}
                 </div>
               </>

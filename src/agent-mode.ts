@@ -3,7 +3,8 @@ import type { SourceFile, Workspace } from "./contracts";
 
 /**
  * MONX Coder "Ajan modu" (10 Dec 2026): the developer walks a business user's agent step by step instead of a block
- * list with JSON. The path is ① Anla › one step per block that needs an implementation (in flow order) › Teslim.
+ * list with JSON. The path is ① Anla › one step per block that needs an implementation (in flow order) › agent.py
+ * (written from the steps; then the old code agent way: Test, Yayımla).
  * The assistant gets each step as data (a workspace file, so the brain needs nothing new); the chat shows one short
  * sentence. Decisions: one business class per agent, one method per read (SAP okuma = the developer's ABAP method).
  */
@@ -80,7 +81,7 @@ export function steps(task: AgentTask): AgentStep[] {
   return [
     { key: "anla", title: "Anla", done: taken || !task.handoff },
     ...work,
-    { key: "teslim", title: "Teslim", done: false },
+    { key: "teslim", title: "agent.py", done: false },
   ];
 }
 
@@ -147,11 +148,12 @@ export function stepPrompt(task: AgentTask, step: AgentStep): { message: string;
   }
   if (step.key === "teslim") {
     return {
-      message: "Ajan teslime hazır mı? Eksik kalan bir şey var mı, kontrol eder misin?",
+      message: "agent.py'yi oluşturmadan önce eksik kalan bir şey var mı, kontrol eder misin?",
       file: bullet([summary, "",
         `Hazır olmayan adımlar: ${(task.notReady || []).map((n) => n.name).join(", ") || "yok"}`,
         `Kalite eksikleri: ${(task.qualityGaps || []).map((g) => g.message).join(" · ") || "yok"}`,
-        "Görev: teslimden önce eksikleri iş dilinde, sırayla söyle. Kod yazma."]),
+        "Görev: agent.py bu adımların ayarlarından üretilecek; üretmeden önce eksikleri iş dilinde, sırayla söyle. " +
+        "Kod yazma."]),
     };
   }
   const b = (step as { block: AgentBlock }).block;
