@@ -2126,8 +2126,26 @@ body.monx-resizing-rows {
   border: 1px solid var(--mx-bd-e5e5e5, #e5e5e5); border-radius: 10px; padding: 10px 14px; }
 .agent-mode-hint { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--sapInformationBackgroundColor, #e1f4ff);
   color: var(--sapInformativeTextColor, #0064d9); }
-.agent-mode-proposal { margin: 6px 0; padding: 6px 10px; border-radius: 6px; font-size: 13px;
-  background: var(--sapSuccessBackground, #f1fdf6); border: 1px solid var(--sapSuccessBorderColor, #30914c); }
+/* Ajan modu step screen (10 Dec 2026): Fiori form layout, cards and a floating footer with the actions */
+.agent-step-title { margin: 4px 0 0; }
+.agent-step-card { background: var(--sapGroup_ContentBackground, #fff); border-radius: var(--sapElement_BorderCornerRadius, 12px);
+  box-shadow: var(--sapContent_Shadow0, 0 0 2px rgba(34,54,73,.16), 0 2px 4px rgba(34,54,73,.16)); padding: 16px;
+  display: flex; flex-direction: column; gap: 10px; }
+.agent-step-card ui5-form { margin: 0 -8px; }
+.agent-step-reqs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.agent-step-reqs li { display: flex; align-items: flex-start; gap: 8px; line-height: 1.4; }
+.agent-step-reqs ui5-icon { width: 14px; height: 14px; flex: none; margin-top: 3px; color: var(--sapContent_IconColor, #556b82); }
+.agent-step-reqs li.met ui5-icon { color: var(--sapPositiveColor, #256f3a); }
+.agent-step-reqs li.open ui5-icon { color: var(--sapCriticalColor, #e76500); }
+.agent-mail { display: flex; flex-direction: column; gap: 10px; }
+.agent-mail-sheet { border: 1px solid var(--sapGroup_TitleBorderColor, #d9d9d9); border-radius: 8px; padding: 8px 12px 12px;
+  display: flex; flex-direction: column; gap: 8px; background: var(--sapField_Background, #fff); }
+.agent-mail-body, .agent-mail-empty { width: 100%; }
+.agent-mail-part, .agent-mail-file { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px;
+  background: var(--sapNeutralBackground, #eff1f2); width: fit-content; max-width: 100%; }
+.agent-mail-file ui5-icon { width: 16px; height: 16px; color: var(--sapContent_IconColor, #556b82); }
+.agent-mail-add { display: flex; flex-wrap: wrap; gap: 4px; }
+.agent-step-footer { position: sticky; bottom: 0; margin-top: 4px; z-index: 1; }
 .agent-mode-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .agent-mode-chips .tag, .agent-impl-tokens .tag { padding: 0 6px; border-radius: 4px; background: var(--sapNeutralBackgroundColor, #eff1f2); }
 .agent-mode-todo { margin: 0; padding-left: 20px; line-height: 1.6; }
