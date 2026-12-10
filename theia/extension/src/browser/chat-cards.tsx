@@ -277,7 +277,7 @@ const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
-/** "Düşünüyor · 0:12" while the brain works, "Hâlâ hazırlanıyor · 1:05" while a parked answer is fetched; when the
+/** A still "Düşünüyor" (no running clock) while the brain works, "Hâlâ hazırlanıyor · 1:05" while a parked answer is fetched; when the
  *  answer is there a quiet "Düşündü · 0:42" (nothing for a quick one). The agent changes the content's phase. */
 function ProgressLine({ content, node }: { content: MonxProgressContent; node: ResponseNode }) {
   const [, tick] = useState(0);
@@ -304,7 +304,6 @@ function ProgressLine({ content, node }: { content: MonxProgressContent; node: R
     <div className="mxc-progress" role="status" aria-live="off">
       <span className="codicon codicon-loading codicon-modifier-spin" />
       <span className="mxc-progress-dots">{content.phase === "waiting" ? "Hâlâ hazırlanıyor" : "Düşünüyor"}</span>
-      <time>{clock(Date.now() - content.startedAt)}</time>
     </div>
   );
 }

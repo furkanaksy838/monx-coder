@@ -1098,6 +1098,10 @@ html:root {
 .monx-chat-panel .theia-RequestNode > p {
   margin: 0;
 }
+/* The answer's own "Düşünüyor" line shows the work; Theia's header "Yazıyor" spinner only repeated it. */
+.monx-chat-panel .theia-ChatContentInProgress {
+  display: none;
+}
 .monx-chat-panel .theia-ResponseNode-Content:not(:has(.mxc, .mxc-progress, .theia-ChatProgressMessage)) {
   margin: 4px 0;
   padding: 10px 12px;
