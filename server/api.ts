@@ -898,6 +898,7 @@ export function createApi(env: ServerEnv, root: string) {
         try {
           json(res, 200, await minra.live(url.searchParams.get("conversationId"), AbortSignal.timeout(15000)));
         } catch (e: any) {
+          console.log(`[monx] /minra/live failed: ${String(e?.status || "")} ${String(e?.message || e).slice(0, 200)}`);
           json(res, e instanceof MinraError ? e.status : 502, { error: minraFailure(e) });
         }
         return;
