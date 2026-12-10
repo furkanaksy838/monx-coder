@@ -117,7 +117,7 @@ export function AiForm({ cfg, setCfg, inputs }: { cfg: any; setCfg: (c: any) => 
           onInput={(e) => setCfg({ ...cfg, instruction: value(e) })} />
       </FormItem>
       <FormItem labelContent={<Label>Gönderilecek alanlar</Label>}>
-        <Input value={(cfg.fields || []).join(", ")} placeholder="Boş: okumanın bütün alanları"
+        <Input value={(cfg.fields || []).join(", ")} placeholder="Boş: gelen verinin bütün alanları"
           onInput={(e) => setCfg({ ...cfg, fields: value(e).split(/[,;\s]+/).filter(Boolean) })} />
       </FormItem>
     </Form>
