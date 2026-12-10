@@ -2159,3 +2159,6 @@ body.monx-resizing-rows {
 .agent-mode-advanced summary { cursor: pointer; color: var(--sapContent_LabelColor, #556b82); }
 .agent-mode-check { list-style: none; margin: 0; padding: 0; }
 .agent-mode-check button { background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+
+/* Ajan modu: who has something left on a step (10 Dec 2026) */
+.agent-mode-flow-who { font-size: 0.75rem; color: var(--sapNeutralTextColor, #556b82); margin-left: auto; }

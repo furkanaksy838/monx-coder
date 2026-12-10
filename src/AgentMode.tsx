@@ -137,6 +137,9 @@ function errText(r: { status: number; body: any }): string {
   return r.body?.message || r.body?.code || `HTTP ${r.status}`;
 }
 
+type AutofillStep = { id: string; name: string; type: string; implStatus: string; filled: boolean;
+  developer: string[]; business: string[] };
+
 export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, atcCheck, takeHandoff, returnHandoff,
   loadTemplate, onCode }: {
   agentId: string;
@@ -168,6 +171,9 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
   const [proposal, setProposal] = useState<{ fromText: string[]; notes: string[] } | null>(null);
   const [proposing, setProposing] = useState(false);
   const pickSeq = useRef(0);
+  // every step filled at once from the drawing (10 Dec 2026, Furkan: "çizdiği alanlarla gelsin"): what is left, for whom
+  const [fill, setFill] = useState<Record<string, AutofillStep> | null>(null);
+  const [filling, setFilling] = useState(false);
 
   async function load(keep?: string) {
     const r = await engine("GET", `/agents/${agentId}/handoff`);
@@ -181,7 +187,25 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
     const all = steps(t);
     pick(keep && all.some((s) => s.key === keep) ? keep : currentStep(all), t);
   }
-  useEffect(() => { void load(); }, [agentId]);
+  useEffect(() => { void load().then(() => autofill(false)); }, [agentId]);
+
+  /** Every step the developer has not built yet is filled from the business text and saved by the brain; force
+   * fills the built ones again. Afterwards only what really needs someone is left (an SAP method, the drawing). */
+  async function autofill(force: boolean) {
+    setFilling(true);
+    try {
+      const r = await engine("POST", `/agents/${agentId}/impl/autofill`, { force });
+      if (r.status >= 300) {
+        if (force) setNote({ ok: false, text: errText(r) });
+        return;
+      }
+      const out = r.body as { steps: AutofillStep[] };
+      setFill(Object.fromEntries(out.steps.map((s) => [s.id, s])));
+      await load(sel || undefined);
+    } finally {
+      setFilling(false);
+    }
+  }
 
   const all = useMemo(() => (task ? steps(task) : []), [task]);
   const step = all.find((s) => s.key === sel);
@@ -394,6 +418,16 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
           <nav className="agent-mode-flow" aria-label={`${who} kullanıcısının çizimi`}>
             <h5>{who} kullanıcısının çizimi</h5>
             <p className="ad-meta">Salt okunur. Değişiklik gerekiyorsa {who} çizer.</p>
+            {filling && <BusyIndicator active size="S" text="Adımlar yazılandan dolduruluyor…" />}
+            {fill && !filling && (
+              <p className="ad-meta">
+                {Object.values(fill).filter((s) => s.type !== "end" && s.type !== "note" && !s.developer.length && !s.business.length).length} adım hazır
+                {" · "}{Object.values(fill).filter((s) => !s.business.length && s.developer.length).length} sende
+                {" · "}{Object.values(fill).filter((s) => s.business.length).length} {who}'de
+              </p>
+            )}
+            <Button design="Transparent" icon="refresh" disabled={filling || !!busy}
+              onClick={() => void autofill(true)}>Tümünü yazılandan yeniden doldur</Button>
             <ol>
               {flowOrder(task).filter((b) => b.type !== "note").map((b) => (
                 <li key={b.id}>
@@ -402,7 +436,11 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                     <span className="agent-mode-flow-type">{b.type === "end" ? "Bitiş" : TYPE_LABEL[b.type] || b.type}</span>
                     <span className="agent-mode-flow-name">{b.business.name || b.id}</span>
                     {b.type !== "end" && <span aria-label={b.implStatus === "ready" ? "hazır" : "yapılacak"}>
-                      {b.implStatus === "ready" ? "✔" : b.implStatus === "stale" ? "↻" : "⚠"}</span>}
+                      {fill?.[b.id]?.business.length ? "✖" : b.implStatus === "ready" && !fill?.[b.id]?.developer.length
+                        ? "✔" : b.implStatus === "stale" ? "↻" : "⚠"}</span>}
+                    {!!fill?.[b.id]?.business.length && <span className="agent-mode-flow-who">{who} düzeltmeli</span>}
+                    {!fill?.[b.id]?.business.length && !!fill?.[b.id]?.developer.length && (
+                      <span className="agent-mode-flow-who">sende</span>)}
                   </button>
                 </li>
               ))}
@@ -472,6 +510,14 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                 </section>
                 <section className="agent-step-card" aria-label="Nasıl yapılacak">
                   <Title level="H6">Nasıl yapılacak</Title>
+                  {!!fill?.[block.id]?.business.length && (
+                    <MessageStrip design="Negative" hideCloseButton>
+                      Çizimde düzeltilmesi gereken: {fill[block.id].business.join(" ")} Bu formdan düzelmez; {who}'e geri gönderin.
+                    </MessageStrip>
+                  )}
+                  {!fill?.[block.id]?.business.length && !!fill?.[block.id]?.developer.length && (
+                    <MessageStrip design="Information" hideCloseButton>Sende: {fill[block.id].developer.join(" ")}</MessageStrip>
+                  )}
                   {proposing && <BusyIndicator active size="S" text={`${who} kullanıcısının yazdığından dolduruluyor…`} />}
                   {proposal && !proposing && (
                     <MessageStrip design="Positive" hideCloseButton>
@@ -563,7 +609,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                 )}
                 <Bar design="FloatingFooter" className="agent-step-footer"
                   startContent={<>
-                    {["start", "ai", "notify"].includes(block.type) && (
+                    {["start", "ai", "notify", "decision", "approval"].includes(block.type) && (
                       <Button design="Transparent" icon="refresh" disabled={!!busy || proposing}
                         onClick={() => void propose(block.id, {})}>{who}'in yazdığından doldur</Button>
                     )}
