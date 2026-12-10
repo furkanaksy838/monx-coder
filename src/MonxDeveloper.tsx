@@ -174,13 +174,12 @@ export function MonxDeveloper({
   const [agentFocus, setAgentFocus] = useState<PanelFocus | null>(null);
   // Devir 2 (4 Dec 2026): the agent whose technical layer is being written (ajan uygulama modu)
   const [implAgent, setImplAgent] = useState<string | null>(null);
-  // Ajan modu (10 Dec 2026): the step on screen; the chat gets it once, on the first click into the assistant
+  // Ajan modu (10 Dec 2026): the step on screen; the chat gets it only when the developer asks ("Asistana sor"),
+  // never by itself (10 Dec 2026, Furkan: a click into the chat sent questions the developer had not asked)
   const agentStep = useRef<{ key: string; message: string } | null>(null);
-  const askedSteps = useRef(new Set<string>());
-  function askAgentStep(force = false) {
+  function askAgentStep() {
     const step = agentStep.current;
-    if (!step || !onAskAssistant || (!force && askedSteps.current.has(step.key))) return;
-    askedSteps.current.add(step.key);
+    if (!step || !onAskAssistant) return;
     setChatOpen(true);
     onAskAssistant(step.message);
   }
@@ -3667,14 +3666,10 @@ export function MonxDeveloper({
             agentStep.current = { key: `${task.agentId}:${step.key}`, message: stepPrompt(task, step).message };
             onAgentContext?.(stepWorkspace(task, step));
           }}
-          onAsk={onAskAssistant ? () => askAgentStep(true) : undefined} />
+          onAsk={onAskAssistant ? askAgentStep : undefined} />
       )}
             {(!externalChat || renderAssistant) && (
-              <aside className="ai-pane" aria-label="MONX AI"
-                onPointerDownCapture={(e) => {
-                  // Ajan modu: the first click into the assistant brings the current step into the chat
-                  if (implAgent && !(e.target as Element | null)?.closest?.(".ai-pane-resizer")) askAgentStep();
-                }}>
+              <aside className="ai-pane" aria-label="MONX AI">
                 <div
                   className="ai-pane-resizer"
                   role="separator"

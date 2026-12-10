@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessClass, currentStep, flowOrder, nextStep, readMethod, stepPrompt, steps, stepWorkspace, type AgentTask } from "./agent-mode";
+import { businessClass, cronTime, currentStep, dailyCron, earlierBlocks, earlierOutputs, flowOrder, nextStep, readMethod, stepPrompt, steps, stepWorkspace, type AgentTask } from "./agent-mode";
 
 /** "Geciken siparişler": every morning the late purchase orders to the buyer (the walk-through example, 10 Dec 2026). */
 function task(over: Partial<AgentTask> = {}): AgentTask {
@@ -110,5 +110,42 @@ describe("Ajan modu > agent.py", () => {
     const yaml = made.ws.files.find((f) => f.path === "monx.agent.yaml")!.content;
     expect(yaml).toContain("id: tpl_1");
     expect(yaml).toContain("fioriId: agt_6479aa4d756b4e92b2d1");
+  });
+});
+
+describe("Ajan modu: adımlar arası bağ", () => {
+  // Dumpları oku › HTML tablo oluştur › E-posta gönder (Mert3, 10 Dec 2026)
+  const dumps: AgentTask = {
+    agentId: "agt_2bca4413f2b544e3b0c6",
+    document: {
+      blocks: [
+        { id: "start", type: "start", business: { name: "Her akşam 17:00" } },
+        { id: "read", type: "sap_read", business: { name: "Dumpları oku" } },
+        { id: "gen", type: "ai", business: { name: "HTML tablo oluştur" }, impl: { kind: "ai_task", config: { task: "summarize" } } },
+        { id: "mail", type: "notify", business: { name: "E-posta gönder" } },
+        { id: "end", type: "end", business: { name: "Bitiş" } },
+      ],
+      edges: [{ from: "start", to: "read" }, { from: "read", outcome: "found", to: "gen" }, { from: "read", outcome: "empty", to: "end" },
+        { from: "gen", outcome: "result", to: "mail" }, { from: "gen", outcome: "low_confidence", to: "mail" }, { from: "mail", to: "end" }],
+    },
+  };
+
+  it("finds the blocks before a step along the arrows, nearest first", () => {
+    expect(earlierBlocks(dumps, "mail").map((b) => b.id)).toEqual(["gen", "read", "start"]);
+    expect(earlierBlocks(dumps, "gen").map((b) => b.id)).toEqual(["read", "start"]);
+  });
+
+  it("offers the AI step's result to the mail text", () => {
+    expect(earlierOutputs(dumps, "mail")).toEqual([
+      { label: "HTML tablo oluştur: sonucu", ref: "{{steps.gen.summary}}" },
+      { label: "Dumpları oku: satır sayısı", ref: "{{steps.read.rowCount}}" },
+    ]);
+  });
+
+  it("writes a daily start time as cron and reads it back", () => {
+    expect(dailyCron("17:00", false)).toBe("0 17 * * *");
+    expect(dailyCron("08:30", true)).toBe("30 8 * * 1-5");
+    expect(cronTime("30 8 * * 1-5")).toEqual({ time: "08:30", weekdays: true });
+    expect(cronTime("*/5 * * * *")).toBeNull();
   });
 });

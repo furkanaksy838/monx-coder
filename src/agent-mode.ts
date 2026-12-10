@@ -96,6 +96,48 @@ export function nextStep(all: AgentStep[], key: string): string | null {
   return after ? after.key : i + 1 < all.length ? all[i + 1].key : null;
 }
 
+/** The blocks before this one along the arrows, nearest first. */
+export function earlierBlocks(task: AgentTask, id: string): AgentBlock[] {
+  const blocks = new Map((task.document?.blocks || []).map((b) => [b.id, b]));
+  const prev = new Map<string, string[]>();
+  for (const e of task.document?.edges || []) prev.set(e.to, [...(prev.get(e.to) || []), e.from]);
+  const seen = new Set([id]);
+  const queue = [...(prev.get(id) || [])];
+  const out: AgentBlock[] = [];
+  while (queue.length) {
+    const x = queue.shift()!;
+    if (seen.has(x) || !blocks.has(x)) continue;
+    seen.add(x);
+    out.push(blocks.get(x)!);
+    queue.push(...(prev.get(x) || []));
+  }
+  return out;
+}
+
+/** What a notification's text can take from the blocks before it: {{steps.<block>.<field>}} with a label. */
+export function earlierOutputs(task: AgentTask, id: string): { label: string; ref: string }[] {
+  const out: { label: string; ref: string }[] = [];
+  for (const b of earlierBlocks(task, id)) {
+    const name = b.business.name || b.id;
+    if (b.type === "ai" && (b.impl?.config?.task || "summarize") === "summarize")
+      out.push({ label: `${name}: sonucu`, ref: `{{steps.${b.id}.summary}}` });
+    else if (b.type === "sap_read") out.push({ label: `${name}: satır sayısı`, ref: `{{steps.${b.id}.rowCount}}` });
+  }
+  return out;
+}
+
+/** Zamanlı başlangıç: "dakika saat * * gün" (every day or Monday to Friday) and back. */
+export function dailyCron(time: string, weekdays: boolean): string {
+  const [h, m] = (time || "17:00").split(":").map((x) => Number(x) || 0);
+  return `${m} ${h} * * ${weekdays ? "1-5" : "*"}`;
+}
+
+export function cronTime(cron: string | undefined): { time: string; weekdays: boolean } | null {
+  const m = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5)$/.exec((cron || "").trim());
+  if (!m) return null;
+  return { time: `${m[2].padStart(2, "0")}:${m[1].padStart(2, "0")}`, weekdays: m[3] === "1-5" };
+}
+
 /** The agent's business class (one per agent): YCL_MONX_A<agent no>_V1, the name the brain's template expects. */
 export function businessClass(task: AgentTask): string {
   const known = (task.document?.blocks || []).map((b) => b.impl?.kind === "class_method" ? b.impl.config?.class : "")

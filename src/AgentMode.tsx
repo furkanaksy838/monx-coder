@@ -3,14 +3,15 @@ import { Button } from "@ui5/webcomponents-react/Button";
 import type { AgentTemplate, DeveloperServices } from "./contracts";
 import type { AgentModeCodegen } from "./module-domain";
 import {
-  agentSummary, businessClass, currentStep, flowOrder, nextStep, readMethod, steps, TYPE_LABEL,
+  agentSummary, businessClass, cronTime, currentStep, dailyCron, earlierBlocks, earlierOutputs, flowOrder, nextStep,
+  readMethod, steps, TYPE_LABEL,
   type AgentBlock, type AgentStep, type AgentTask,
 } from "./agent-mode";
 
 /**
  * MONX Coder "Ajan modu" (10 Dec 2026; replaces Devir 2's Ajanı uygula dialog): one agent on the whole screen, the
  * developer walks it step by step. Left: the business user's flow (read only). Middle: the current step, with a form
- * for its kind (JSON only under Gelişmiş). Right: the chat, which gets the step on the first click (MonxDeveloper).
+ * for its kind (JSON only under Gelişmiş). Right: the chat, which gets the step only on Asistana sor (MonxDeveloper).
  * Path: ① Anla (take the request or give it back) › one step per block › agent.py: written from the drawn agent with
  * the developer's settings (POST agents/{id}/codegen), opened as a code agent; then the old way (Test, Yayımla, the
  * published agent runs agent.py). SAP reads are the developer's ABAP methods in the agent's business class (one
@@ -145,7 +146,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
   onClose: () => void;
   /** The step the developer is on: the chat sends it with every message (null when the mode closes). */
   onStep?: (task: AgentTask, step: AgentStep) => void;
-  /** Ask the assistant now about the current step (the same message as the chat's first click). */
+  /** Ask the assistant now about the current step (only then: the chat never asks by itself). */
   onAsk?: () => void;
   unitRun?: DeveloperServices["unitRun"];
   atcCheck?: DeveloperServices["atcCheck"];
@@ -212,9 +213,15 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
     setKind(k);
     let c: any = has ? b.impl!.config : CONFIG_HINT[k] || {};
     if (k === "class_method" && !has) c = { class: businessClass(t), method: readMethod(b), input: {} };
+    // an AI step reads the nearest SAP read before it and follows the business text, unless the developer says else
+    if (k === "ai_task" && !c.input)
+      c = { ...c, input: earlierBlocks(t, b.id).find((x) => x.type === "sap_read")?.id || "" };
+    if (k === "ai_task" && !String(c.instruction || "").trim()) c = { ...c, instruction: b.business.text || "" };
+    // E-posta (monX) goes to typed addresses: a new mail step starts there
+    if (k === "notify" && !has) c = { ...c, to: { kind: "email", emails: [] } };
     setConfig(JSON.stringify(c, null, 2));
     // a kind without a form opens on the JSON
-    setAdvanced(!["class_method", "notify", "approval", "request"].includes(k));
+    setAdvanced(!["class_method", "notify", "approval", "request", "trigger", "ai_task"].includes(k));
   }
 
   async function save(go: boolean) {
@@ -394,7 +401,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                     `${r.name}${r.fields.length ? ` (${r.fields.join(", ")})` : ""}`).join(" · ")}</p>
                 )}
                 {task.handoff?.returnedNote && <p className="ad-meta">Son geri gönderme notu: {task.handoff.returnedNote}</p>}
-                <p className="agent-mode-hint">Sağdaki asistana tıklayın: talebi özetler, belirsiz noktaları çıkarır.</p>
+                <p className="agent-mode-hint">İsterseniz <b>Asistana sor</b>: talebi özetler, belirsiz noktaları çıkarır.</p>
                 {!task.handoff && <p className="ad-meta">Bu ajan için açık bir talep yok; doğrudan adımlara geçebilirsiniz.</p>}
                 <div className="card-links">
                   {open && takeHandoff && (
@@ -404,6 +411,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                   {!open && (
                     <Button design="Emphasized" onClick={() => pick(nextStep(all, "anla") || "teslim")}>Sıradaki adım →</Button>
                   )}
+                  {onAsk && <Button disabled={!!busy} onClick={onAsk}>Asistana sor</Button>}
                   {task.handoff && returnHandoff && giveBack === null && (
                     <Button disabled={!!busy} onClick={() => setGiveBack("")}>Anlaşılmayan bir şey var: {who}'e geri gönder</Button>
                   )}
@@ -451,7 +459,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                   {kind === "class_method" && cfg && (
                     <>
                       <ol className="agent-mode-todo">
-                        <li>Sağdaki asistana tıklayın: <b>{cfg.class || businessClass(task)}</b> sınıfına <b>{cfg.method || "metot"}</b> metodunu yazar.</li>
+                        <li><b>Asistana sor</b>'a basın: <b>{cfg.class || businessClass(task)}</b> sınıfına <b>{cfg.method || "metot"}</b> metodunu yazar.</li>
                         <li>Asistanın kartında paketi ve request'i seçip SAP'ye yazın, aktive edin.</li>
                         <li>Aşağıda sınıf ve metot doğruysa <b>Kaydet ve sıradaki</b>.</li>
                         <li>Sınıfın testleri: <b>ABAP Unit + ATC çalıştır</b> (her sonuç için bir test metodu).</li>
@@ -462,26 +470,111 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                       </div>
                     </>
                   )}
-                  {kind === "notify" && cfg && (
-                    <div className="agent-mode-form">
-                      <div className="agent-impl-to" role="group" aria-label="Alıcı">
-                        <span>Alıcı</span>
-                        <Button design={cfg.to?.kind === "users" ? "Emphasized" : "Default"}
-                          onClick={() => setCfg(withUsers("notify", cfg, usersOf("notify", cfg) || []))}>Kullanıcılar</Button>
-                        <Button design={cfg.to?.kind === "owner" ? "Emphasized" : "Default"}
-                          onClick={() => setCfg({ ...cfg, to: { kind: "owner" } })}>Ajan sahibi</Button>
-                        {mailStart && (
-                          <Button design={cfg.to?.kind === "sender" ? "Emphasized" : "Default"}
-                            onClick={() => setCfg({ ...cfg, to: { kind: "sender" } })}>Maili gönderen</Button>
+                  {kind === "trigger" && cfg && (() => {
+                    const trig = cfg.trigger || {};
+                    const at = cronTime(trig.schedule?.cron);
+                    const schedule = (time: string, weekdays: boolean) =>
+                      setCfg({ ...cfg, trigger: { schedule: { cron: dailyCron(time, weekdays), timezone: "Europe/Istanbul" } } });
+                    return trig.mail ? (
+                      <p className="ad-meta">Ajan gelen e-postayla başlıyor ({trig.mail.address || "adres yok"}); ayarı Gelişmiş'te.</p>
+                    ) : (
+                      <div className="agent-mode-form">
+                        <div className="agent-impl-to" role="group" aria-label="Ne zaman başlar">
+                          <span>Başlar</span>
+                          <Button design={trig.schedule ? "Default" : "Emphasized"}
+                            onClick={() => setCfg({ ...cfg, trigger: { manual: true } })}>Elle</Button>
+                          <Button design={trig.schedule ? "Emphasized" : "Default"}
+                            onClick={() => schedule(at?.time || "17:00", !!at?.weekdays)}>Zamanlı</Button>
+                        </div>
+                        {trig.schedule && (at ? (
+                          <>
+                            <label>Saat (Türkiye)<input type="time" value={at.time}
+                              onChange={(e) => schedule(e.target.value, at.weekdays)} /></label>
+                            <label className="agent-mode-check-row"><input type="checkbox" checked={at.weekdays}
+                              onChange={(e) => schedule(at.time, e.target.checked)} />Yalnız hafta içi</label>
+                          </>
+                        ) : <p className="ad-meta">Takvim: {trig.schedule.cron} (Gelişmiş'te değiştirin).</p>)}
+                      </div>
+                    );
+                  })()}
+                  {kind === "ai_task" && cfg && (() => {
+                    const before = earlierBlocks(task, block.id).filter((b) => b.type === "sap_read"
+                      || (b.type === "start" && b.impl?.config?.trigger?.mail));
+                    return (
+                      <div className="agent-mode-form">
+                        <label>Okuyacağı veri<select value={cfg.input || ""} onChange={(e) => setCfg({ ...cfg, input: e.target.value })}>
+                          <option value="">— seçin —</option>
+                          {before.map((b) => <option key={b.id} value={b.id}>
+                            {b.type === "start" ? "Gelen e-posta" : `SAP okuma: ${b.business.name || b.id}`}</option>)}
+                        </select></label>
+                        <label>Ne yapacak<textarea value={cfg.instruction || ""}
+                          placeholder="ör. Dumpları açıklama ve kritiklik sütunlarıyla bir tablo yap."
+                          onChange={(e) => setCfg({ ...cfg, instruction: e.target.value })} /></label>
+                        <label>Gönderilecek alanlar<input value={(cfg.fields || []).join(", ")}
+                          placeholder="Boş: okumanın bütün alanları"
+                          onChange={(e) => setCfg({ ...cfg, fields: e.target.value.split(/[,;\s]+/).filter(Boolean) })} /></label>
+                        <p className="ad-meta">Sonucu sonraki adımlarda kullanılır (ör. mail metnine eklenir).</p>
+                      </div>
+                    );
+                  })()}
+                  {kind === "notify" && cfg && (() => {
+                    const email = (cfg.channel || "email") === "email";
+                    const outputs = earlierOutputs(task, block.id);
+                    const body = String(cfg.body || "");
+                    return (
+                      <div className="agent-mode-form">
+                        <label>Kanal<select value={cfg.channel || "email"} onChange={(e) => {
+                          const channel = e.target.value;
+                          const k2 = cfg.to?.kind;
+                          const to = channel === "email"
+                            ? (k2 === "email" || k2 === "sender" ? cfg.to : { kind: "email", emails: [] })
+                            : (k2 === "email" ? { kind: "owner" } : cfg.to);
+                          setCfg({ ...cfg, channel, to });
+                        }}>
+                          <option value="email">E-posta (monX)</option><option value="sap_mail">E-posta (SAP)</option><option value="teams">Teams</option>
+                        </select></label>
+                        <div className="agent-impl-to" role="group" aria-label="Alıcı">
+                          <span>Alıcı</span>
+                          {email ? (
+                            <Button design={cfg.to?.kind === "email" ? "Emphasized" : "Default"}
+                              onClick={() => setCfg({ ...cfg, to: { kind: "email", emails: cfg.to?.emails || [] } })}>E-posta adresleri</Button>
+                          ) : (
+                            <>
+                              <Button design={cfg.to?.kind === "users" ? "Emphasized" : "Default"}
+                                onClick={() => setCfg(withUsers("notify", cfg, usersOf("notify", cfg) || []))}>Kullanıcılar</Button>
+                              <Button design={cfg.to?.kind === "owner" ? "Emphasized" : "Default"}
+                                onClick={() => setCfg({ ...cfg, to: { kind: "owner" } })}>Ajan sahibi</Button>
+                            </>
+                          )}
+                          {mailStart && (
+                            <Button design={cfg.to?.kind === "sender" ? "Emphasized" : "Default"}
+                              onClick={() => setCfg({ ...cfg, to: { kind: "sender" } })}>Maili gönderen</Button>
+                          )}
+                        </div>
+                        {email && cfg.to?.kind === "email" && (
+                          <label>Adresler<input value={(cfg.to.emails || []).join(", ")} placeholder="ad@firma.com, ..."
+                            onChange={(e) => setCfg({ ...cfg, to: { kind: "email",
+                              emails: e.target.value.split(/[,;]/).map((x) => x.trim()) } })} /></label>
+                        )}
+                        <label>Konu<input value={cfg.subject || ""} onChange={(e) => setCfg({ ...cfg, subject: e.target.value })} /></label>
+                        <label>Metin<textarea value={body} onChange={(e) => setCfg({ ...cfg, body: e.target.value })} /></label>
+                        {outputs.length > 0 && (
+                          <div className="agent-mode-chips" role="group" aria-label="Önceki adımlardan ekle">
+                            <span className="ad-meta">Metne ekle:</span>
+                            {outputs.map((o) => (
+                              <Button key={o.ref} design={body.includes(o.ref) ? "Emphasized" : "Default"}
+                                tooltip={o.ref} disabled={body.includes(o.ref)}
+                                onClick={() => setCfg({ ...cfg, body: `${body.trimEnd()}\n\n${o.ref}`.trimStart() })}>{o.label}</Button>
+                            ))}
+                          </div>
+                        )}
+                        {outputs.some((o) => o.ref.endsWith(".summary}}")) && !outputs.some((o) => body.includes(o.ref)) && (
+                          <p className="ad-meta">Metin önceki adımların sonucunu kullanmıyor; agent.py yazılırken en yakın
+                            yapay zekâ sonucu metnin altına eklenir.</p>
                         )}
                       </div>
-                      <label>Kanal<select value={cfg.channel || "email"} onChange={(e) => setCfg({ ...cfg, channel: e.target.value })}>
-                        <option value="email">E-posta (monX)</option><option value="sap_mail">E-posta (SAP)</option><option value="teams">Teams</option>
-                      </select></label>
-                      <label>Konu<input value={cfg.subject || ""} onChange={(e) => setCfg({ ...cfg, subject: e.target.value })} /></label>
-                      <label>Metin<textarea value={cfg.body || ""} onChange={(e) => setCfg({ ...cfg, body: e.target.value })} /></label>
-                    </div>
-                  )}
+                    );
+                  })()}
                   {(kind === "approval" || kind === "request") && cfg && (
                     <div className="agent-mode-form">
                       <label>Süre (saat)<input type="number" min={1} value={cfg.timeoutHours ?? 24}
