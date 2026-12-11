@@ -16,7 +16,7 @@ import "@ui5/webcomponents-icons/dist/attachment.js";
 import "@ui5/webcomponents-icons/dist/decline.js";
 import "@ui5/webcomponents-icons/dist/accept.js";
 import "@ui5/webcomponents-icons/dist/less.js";
-import { cronTime, dailyCron, type AgentBlock } from "./agent-mode";
+import { cronTime, dailyCron, type AgentBlock, type AgentTask } from "./agent-mode";
 
 /**
  * Ajan modu's step forms (10 Dec 2026), in Fiori's form layout (UI5 Form: labels in one column, fields in the other).
@@ -206,5 +206,95 @@ export function MailCompose({ cfg, setCfg, sources }: { cfg: any; setCfg: (c: an
       </div>
       {empty && <p className="ad-meta">Kayıt yoksa ek gitmez; metnin altına bu cümle yazılır.</p>}
     </div>
+  );
+}
+
+
+// ---- Ajan modu, read only (11 Dec 2026, Furkan: "asıl kontroller çizim ekranında; geliştirici yalnız okusun, yazılacak
+// metodun adını değiştirebilsin"): every step as the build made it from the drawing ---------------------------------
+const OPS: Record<string, string> = { ">": "büyükse", ">=": "büyük ya da eşitse", "<": "küçükse", "<=": "küçük ya da eşitse",
+  "=": "eşitse", "!=": "eşit değilse", contains: "içeriyorsa", is_empty: "boşsa", not_empty: "doluysa",
+  is_true: "doğruysa", is_false: "yanlışsa", in: "şunlardan biriyse" };
+
+function blockName(task: AgentTask, id: string): string {
+  return task.document?.blocks.find((b) => b.id === id)?.business.name || id;
+}
+
+/** "{{steps.extract.tutar}}" / "steps.extract.tutar" -> "Sipariş bilgisini çıkar › tutar" */
+export function refLabel(task: AgentTask, ref: string): string {
+  const one = (id: string, f: string) => `${id === "start" || task.document?.blocks.find((b) => b.id === id)?.type === "start"
+    ? "Gelen e-posta" : blockName(task, id)} › ${f}`;
+  return String(ref || "").replace(/\{\{\s*steps\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_]+)\s*\}\}/g, (_m, id, f) => `[${one(id, f)}]`)
+    .replace(/^steps\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_]+)$/, (_m, id, f) => one(id, f));
+}
+
+function Rows({ rows, name }: { rows: [string, string | undefined | null][]; name: string }) {
+  return (
+    <Form {...FORM} accessibleName={name}>
+      {rows.filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => (
+        <FormItem key={k} labelContent={<Label>{k}</Label>}><span className="agent-step-value">{v}</span></FormItem>
+      ))}
+    </Form>
+  );
+}
+
+function recipients(to: any): string {
+  if (!to) return "";
+  if (to.kind === "sender") return "Maili gönderen";
+  if (to.kind === "owner") return "Ajan sahibi";
+  if (to.kind === "data") return `Veriden (${to.field || ""})`;
+  if (to.kind === "users") return (to.users || []).join(", ");
+  return (to.emails || []).join(", ");
+}
+
+export function StepView({ kind, cfg, task }: { kind: string; cfg: any; task: AgentTask }) {
+  if (!cfg) return null;
+  if (kind === "trigger") {
+    const t = cfg.trigger || {};
+    const at = cronTime(t.schedule?.cron);
+    const when = t.mail ? `E-posta gelince (${t.mail.address || "adres yok"})`
+      : t.schedule ? (at ? `Her ${at.weekdays ? "iş günü" : "gün"} ${at.time}` : t.schedule.cron) : "Elle";
+    return <Rows name="Başlangıç" rows={[["Başlar", when]]} />;
+  }
+  if (kind === "ai_task") {
+    const task_ = cfg.task === "fill"
+      ? "Bilgileri al: " + (cfg.form || []).map((f: any) => `${f.label || f.name} (${f.name})`).join(", ")
+      : cfg.task === "summarize" ? "Özetle" : cfg.task;
+    const input = blockName(task, cfg.input || "");
+    return <Rows name="Yapay zekâ" rows={[["Gelen veri", cfg.input ? (task.document?.blocks.find((b) => b.id === cfg.input)?.type === "start"
+      ? "Gelen e-posta" : input) : "—"], ["Görev", task_], ["Talimat", cfg.instruction]]} />;
+  }
+  if (kind === "condition") {
+    const c = cfg.condition || {};
+    return <Rows name="Karar" rows={[["Koşul", `${refLabel(task, c.left)} ${c.right ?? ""} ${OPS[c.op] || c.op || ""}`.replace(/\s+/g, " ")],
+      ["Evet", "koşul sağlanırsa"], ["Hayır", "sağlanmazsa"]]} />;
+  }
+  if (kind === "approval" || kind === "request") {
+    return <Rows name="Onay" rows={[["Onaylayan", (cfg.approvers || []).join(", ") || cfg.role || "—"],
+      ["Süre", cfg.timeoutHours ? `${cfg.timeoutHours} saat` : ""], ["Konu", cfg.message]]} />;
+  }
+  if (kind === "notify") {
+    const c = cfg.content;
+    const sent = !c ? "" : c.as === "attachment" ? `${c.title || blockName(task, c.source)}.xlsx (${blockName(task, c.source)})`
+      : c.as === "text" ? `"${blockName(task, c.source)}" sonucu, metnin altında` : "";
+    return <Rows name="Mail" rows={[["Kime", recipients(cfg.to)], ["Konu", refLabel(task, cfg.subject || "")], ["Metin", cfg.body],
+      ["Gönderilen", sent], ["Kayıt yoksa", cfg.emptyText]]} />;
+  }
+  return <pre className="agent-step-value">{JSON.stringify(cfg, null, 2)}</pre>;
+}
+
+/** An SAP read or write: the business class's method. Only its name is the developer's to change. */
+export function MethodView({ cfg, setCfg, task }: { cfg: any; setCfg: (c: any) => void; task: AgentTask }) {
+  const input = Object.entries(cfg.input || {}) as [string, string][];
+  return (
+    <Form {...FORM} accessibleName="İş sınıfı metodu">
+      <FormItem labelContent={<Label>Sınıf</Label>}><span className="agent-step-value">{cfg.class}</span></FormItem>
+      <FormItem labelContent={<Label required>Metot</Label>}>
+        <Input value={cfg.method || ""} onInput={(e) => setCfg({ ...cfg, method: value(e).replace(/[^A-Za-z0-9_]/g, "").slice(0, 30) })} />
+      </FormItem>
+      <FormItem labelContent={<Label>Girdi</Label>}>
+        <span className="agent-step-value">{input.length ? input.map(([k, v]) => `${k} ← ${refLabel(task, v).replace(/^\[|\]$/g, "")}`).join("\n") : "—"}</span>
+      </FormItem>
+    </Form>
   );
 }

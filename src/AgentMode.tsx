@@ -5,7 +5,7 @@ import { Button } from "@ui5/webcomponents-react/Button";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import { Title } from "@ui5/webcomponents-react/Title";
 import "@ui5/webcomponents-icons/dist/refresh.js";
-import { AiForm, ClassMethodForm, MailCompose, Requirements, TriggerForm } from "./AgentStepForms";
+import { MethodView, Requirements, StepView } from "./AgentStepForms";
 import type { AgentTemplate, DeveloperServices } from "./contracts";
 import type { AgentModeCodegen } from "./module-domain";
 import {
@@ -246,8 +246,8 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
     setProposal(null);
     // a kind without a form opens on the JSON
     setAdvanced(!["class_method", "notify", "approval", "request", "trigger", "ai_task"].includes(k));
-    // a step not ready yet opens with what the business user wrote (Kime, Ek, Veri yoksa, the time, the AI's task)
-    if (b.implStatus !== "ready") void propose(b.id, c);
+    // 11 Dec 2026: the steps are built from the drawing (autofill, the same build Kontrol et runs); nothing is
+    // proposed or edited here except an SAP method's name
   }
 
   /** The step's settings from the business text (the brain reads the arrows, the time and, with the model, the mail);
@@ -418,7 +418,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
           <nav className="agent-mode-flow" aria-label={`${who} kullanıcısının çizimi`}>
             <h5>{who} kullanıcısının çizimi</h5>
             <p className="ad-meta">Salt okunur. Değişiklik gerekiyorsa {who} çizer.</p>
-            {filling && <BusyIndicator active size="S" text="Adımlar yazılandan dolduruluyor…" />}
+            {filling && <BusyIndicator active size="S" text="Adımlar çizimden kuruluyor…" />}
             {fill && !filling && (
               <p className="ad-meta">
                 {Object.values(fill).filter((s) => s.type !== "end" && s.type !== "note" && !s.developer.length && !s.business.length).length} adım hazır
@@ -427,7 +427,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
               </p>
             )}
             <Button design="Transparent" icon="refresh" disabled={filling || !!busy}
-              onClick={() => void autofill(true)}>Tümünü yazılandan yeniden doldur</Button>
+              onClick={() => void autofill(true)}>Çizimden yeniden kur</Button>
             <ol>
               {flowOrder(task).filter((b) => b.type !== "note").map((b) => (
                 <li key={b.id}>
@@ -518,90 +518,23 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                   {!fill?.[block.id]?.business.length && !!fill?.[block.id]?.developer.length && (
                     <MessageStrip design="Information" hideCloseButton>Sende: {fill[block.id].developer.join(" ")}</MessageStrip>
                   )}
-                  {proposing && <BusyIndicator active size="S" text={`${who} kullanıcısının yazdığından dolduruluyor…`} />}
-                  {proposal && !proposing && (
-                    <MessageStrip design="Positive" hideCloseButton>
-                      {who} kullanıcısının yazdığından dolduruldu
-                      {proposal.fromText.length > 0 ? `: ${proposal.fromText.map((f) => FIELD_LABEL[f] || f).join(", ")}` : ""}.
-                      {" "}Kontrol edip kaydedin.{proposal.notes.length ? ` ${proposal.notes.join(" ")}` : ""}
-                    </MessageStrip>
-                  )}
-                  {!proposing && kind === "class_method" && cfg && (
+                  {kind === "class_method" && cfg && (
                     <>
                       <ol className="agent-mode-todo">
                         <li><b>Asistana sor</b>: <b>{cfg.class || businessClass(task)}</b> sınıfına <b>{cfg.method || "metot"}</b> metodunu yazar.</li>
                         <li>Asistanın kartında paketi ve request'i seçip SAP'ye yazın, aktive edin.</li>
-                        <li>Sınıf ve metot doğruysa <b>Kaydet ve sıradaki</b>.</li>
+                        <li>Metodun adını değiştirdiyseniz <b>Kaydet ve sıradaki</b>.</li>
                         <li><b>ABAP Unit + ATC</b>: her sonuç için bir test metodu.</li>
                       </ol>
-                      <ClassMethodForm cfg={cfg} setCfg={setCfg} />
+                      <MethodView cfg={cfg} setCfg={setCfg} task={task} />
                     </>
                   )}
-                  {!proposing && kind === "trigger" && cfg && <TriggerForm cfg={cfg} setCfg={setCfg} />}
-                  {!proposing && kind === "ai_task" && cfg && (
-                    <AiForm cfg={cfg} setCfg={setCfg} inputs={earlierBlocks(task, block.id).filter((b) => b.type === "sap_read"
-                      || (b.type === "start" && b.impl?.config?.trigger?.mail))} />
+                  {kind !== "class_method" && block.impl?.kind && block.impl.kind !== "none" && (
+                    <StepView kind={block.impl.kind} cfg={block.impl.config} task={task} />
                   )}
-                  {!proposing && kind === "notify" && cfg && (
-                    <MailCompose cfg={cfg} setCfg={setCfg} sources={dataSources(task, block.id)} />
+                  {kind !== "class_method" && (!block.impl?.kind || block.impl.kind === "none") && !fill?.[block.id]?.business.length && (
+                    <p className="ad-meta">{filling ? "Kuruluyor…" : `Bu adım çizimden kurulamadı; ${who} Kontrol et ile tamamlamalı.`}</p>
                   )}
-                  {!proposing && (kind === "approval" || kind === "request") && cfg && (
-                    <div className="agent-mode-form">
-                      <label>Süre (saat)<input type="number" min={1} value={cfg.timeoutHours ?? 24}
-                        onChange={(e) => setCfg({ ...cfg, timeoutHours: Number(e.target.value) || 24 })} /></label>
-                    </div>
-                  )}
-                  {!proposing && picked && kind !== "notify" && (
-                    <UserPicker engine={engine} users={picked} onChange={(u) => setCfg(withUsers(kind, cfg, u))} />
-                  )}
-                  <details className="agent-mode-advanced" open={advanced} onToggle={(e) => setAdvanced((e.target as HTMLDetailsElement).open)}>
-                    <summary>Gelişmiş</summary>
-                    {kind === "notify" && cfg && (
-                      <div className="agent-mode-form">
-                        <label>Kanal<select value={cfg.channel || "email"} onChange={(e) => {
-                          const channel = e.target.value;
-                          const k2 = cfg.to?.kind;
-                          const to = channel === "email"
-                            ? (k2 === "email" || k2 === "sender" ? cfg.to : { kind: "email", emails: [] })
-                            : (k2 === "email" ? { kind: "owner" } : cfg.to);
-                          setCfg({ ...cfg, channel, to });
-                        }}>
-                          <option value="email">E-posta (monX)</option><option value="sap_mail">E-posta (SAP)</option><option value="teams">Teams</option>
-                        </select></label>
-                        <div className="agent-impl-to" role="group" aria-label="Alıcı türü">
-                          <span>Alıcı</span>
-                          {(cfg.channel || "email") === "email" ? (
-                            <Button design={cfg.to?.kind === "email" ? "Emphasized" : "Default"}
-                              onClick={() => setCfg({ ...cfg, to: { kind: "email", emails: cfg.to?.emails || [] } })}>E-posta adresleri</Button>
-                          ) : (
-                            <>
-                              <Button design={cfg.to?.kind === "users" ? "Emphasized" : "Default"}
-                                onClick={() => setCfg(withUsers("notify", cfg, usersOf("notify", cfg) || []))}>Kullanıcılar</Button>
-                              <Button design={cfg.to?.kind === "owner" ? "Emphasized" : "Default"}
-                                onClick={() => setCfg({ ...cfg, to: { kind: "owner" } })}>Ajan sahibi</Button>
-                            </>
-                          )}
-                          {mailStart && (
-                            <Button design={cfg.to?.kind === "sender" ? "Emphasized" : "Default"}
-                              onClick={() => setCfg({ ...cfg, to: { kind: "sender" } })}>Maili gönderen</Button>
-                          )}
-                        </div>
-                        {picked && cfg.to?.kind === "users" && (
-                          <UserPicker engine={engine} users={picked} onChange={(u) => setCfg(withUsers(kind, cfg, u))} />
-                        )}
-                      </div>
-                    )}
-                    <label className="agent-impl-kind">Tür
-                      <select value={kind} onChange={(e) => {
-                        setKind(e.target.value);
-                        if (block.impl?.kind !== e.target.value) setConfig(JSON.stringify(CONFIG_HINT[e.target.value] || {}, null, 2));
-                      }}>
-                        {allowed.map((k) => <option key={k} value={k}>{KIND_LABEL[k] || k}</option>)}
-                      </select>
-                    </label>
-                    <textarea className="agent-impl-config" spellCheck={false} value={config}
-                      onChange={(e) => setConfig(e.target.value)} aria-label="Ayarlar (JSON)" />
-                  </details>
                 </section>
                 {kind === "class_method" && gaps.some((g) => g.block === block.id || !g.block) && (
                   <ul className="agent-impl-points">{gaps.filter((g) => g.block === block.id || !g.block)
@@ -609,14 +542,20 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                 )}
                 <Bar design="FloatingFooter" className="agent-step-footer"
                   startContent={<>
-                    {["start", "ai", "notify", "decision", "approval"].includes(block.type) && (
-                      <Button design="Transparent" icon="refresh" disabled={!!busy || proposing}
-                        onClick={() => void propose(block.id, {})}>{who}'in yazdığından doldur</Button>
+                    {!!fill?.[block.id]?.business.length && returnHandoff && task.handoff && (
+                      <Button design="Transparent" icon="refresh" disabled={!!busy} onClick={() => {
+                        pick("anla");
+                        setGiveBack(`${block.business.name || block.id}: ${fill[block.id].business.join(" ")}`);
+                      }}>{who}'e geri gönder</Button>
                     )}
                   </>}
                   endContent={<>
-                    <Button design="Emphasized" disabled={!!busy || proposing || kind === "none"} onClick={() => void save(true)}>
-                      {busy === "impl" ? "Kaydediliyor…" : "Kaydet ve sıradaki"}</Button>
+                    {kind === "class_method" ? (
+                      <Button design="Emphasized" disabled={!!busy || !cfg?.method} onClick={() => void save(true)}>
+                        {busy === "impl" ? "Kaydediliyor…" : "Kaydet ve sıradaki"}</Button>
+                    ) : (
+                      <Button design="Emphasized" onClick={() => pick(nextStep(all, block.id) || "teslim")}>Sıradaki</Button>
+                    )}
                     {kind === "class_method" && cfg?.class && unitRun && atcCheck && (
                       <Button design="Default" disabled={!!busy} onClick={() => void quality(String(cfg.class).toUpperCase())}>
                         {busy === "quality" ? "Çalışıyor…" : "ABAP Unit + ATC"}</Button>
