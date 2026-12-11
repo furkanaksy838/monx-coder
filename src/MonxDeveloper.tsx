@@ -177,6 +177,10 @@ export function MonxDeveloper({
   // Ajan modu (10 Dec 2026): the step on screen; the chat gets it only when the developer asks ("Asistana sor"),
   // never by itself (10 Dec 2026, Furkan: a click into the chat sent questions the developer had not asked)
   const agentStep = useRef<{ key: string; message: string } | null>(null);
+  // 11 Dec 2026 (Furkan): a chat card's "Editörde aç" in Ajan modu shows the editor tab; Ajan modu stays open behind it
+  // as the first tab of the strip, where it was left
+  const [agentBehind, setAgentBehind] = useState(false);
+  const [agentName, setAgentName] = useState("");
   function askAgentStep() {
     const step = agentStep.current;
     if (!step || !onAskAssistant) return;
@@ -185,6 +189,8 @@ export function MonxDeveloper({
   }
   function closeAgentMode() {
     setImplAgent(null);
+    setAgentBehind(false);
+    setAgentName("");
     agentStep.current = null;
     onAgentContext?.(null);
   }
@@ -893,6 +899,7 @@ export function MonxDeveloper({
   useEffect(() => {
     const c = incomingCardCommand;
     if (!c) return;
+    if (implAgent && (c.action === "show" || c.action === "diff" || c.action === "draft-diff")) setAgentBehind(true);
     if (c.action === "draft-diff" || c.action === "draft-written") draftCommand(c);
     else runShow(c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2619,7 +2626,7 @@ export function MonxDeveloper({
   return (
     <div
       ref={rootRef}
-      className={`monx-app monx-ide ui5-content-density-compact ${externalChat && !renderAssistant ? "no-chat" : ""} ${sideOpen ? "" : "side-collapsed"} ${chatOpen ? "" : "chat-collapsed"} ${implAgent && services.engine ? "agent-mode-on" : ""}`}
+      className={`monx-app monx-ide ui5-content-density-compact ${externalChat && !renderAssistant ? "no-chat" : ""} ${sideOpen ? "" : "side-collapsed"} ${chatOpen ? "" : "chat-collapsed"} ${implAgent && services.engine && !agentBehind ? "agent-mode-on" : ""}`}
       style={{ "--monx-chat-width": `${chatWidth}px`, "--monx-side-width": `${sideWidth}px` } as React.CSSProperties}
       onKeyDownCapture={(e) => {
         // Outside the editor (toolbar, problems ...); the editor handles its own keys, SE11 screens theirs
@@ -2858,6 +2865,18 @@ export function MonxDeveloper({
           <ActionCardDialog engine={services.engine} action={incomingAction} onClose={() => setCardOpen("")} />
         )}
         <div className="editor-tabs" role="tablist" aria-label="Açık nesneler">
+          {implAgent && services.engine && agentBehind && (
+            <div role="tab" aria-selected={false} tabIndex={0} className="editor-tab agent-mode-tab"
+              onClick={() => setAgentBehind(false)} onKeyDown={(e) => e.key === "Enter" && setAgentBehind(false)}
+              title="Ajan moduna dön">
+              <Icon name="machine" />
+              <span>Ajan modu{agentName ? ` · ${agentName}` : ""}</span>
+              <button className="tab-close" aria-label="Ajan modunu kapat" title="Ajan modunu kapat"
+                onClick={(e) => { e.stopPropagation(); closeAgentMode(); }}>
+                <span className="x">×</span>
+              </button>
+            </div>
+          )}
           {tabs.map((tab) => {
             const active = tab.ws.id === workspace.id;
             const icon = modes.find((m) => m.id === tab.ws.mode)?.icon || "document";
@@ -3664,6 +3683,7 @@ export function MonxDeveloper({
           }}
           onStep={(task, step) => {
             agentStep.current = { key: `${task.agentId}:${step.key}`, message: stepPrompt(task, step).message };
+            setAgentName(task.name || "");
             onAgentContext?.(stepWorkspace(task, step));
           }}
           onAsk={onAskAssistant ? askAgentStep : undefined} />

@@ -2091,6 +2091,9 @@ body.monx-resizing-rows {
 .monx-ide.agent-mode-on > .side-panel,
 .monx-ide.agent-mode-on > .editor-area { display: none; }
 .monx-ide.agent-mode-on > .agent-mode { grid-column: 2 / 4; grid-row: 1; }
+/* 11 Dec 2026: Editörde aç put the editor in front; Ajan modu waits as the strip's first tab, state kept */
+.monx-ide:not(.agent-mode-on) > .agent-mode { display: none; }
+.editor-tab.agent-mode-tab { color: var(--sapBrandColor, #0064d9); }
 .agent-mode { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
   background: var(--sapBackgroundColor, #f5f6f7); }
 .agent-mode-head { display: flex; align-items: center; gap: 14px; padding: 8px 14px; flex-wrap: wrap;
