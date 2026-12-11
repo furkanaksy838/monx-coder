@@ -503,7 +503,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                   )}
                   {devPoints.length > 0 && (
                     <>
-                      <Title level="H6">Sizin için açık noktalar</Title>
+                      <Title level="H6">Açık teknik noktalar · asistan karar verip kartta yazar</Title>
                       <ul className="agent-impl-points">{devPoints.map((p) => <li key={p.id}>{p.text}</li>)}</ul>
                     </>
                   )}
@@ -551,7 +551,8 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                   </>}
                   endContent={<>
                     {kind === "class_method" && onAsk && (
-                      <Button design="Emphasized" disabled={!!busy} onClick={onAsk}>Metodu hazırla</Button>
+                      <Button design="Emphasized" disabled={!!busy || !!fill?.[block.id]?.business.length} onClick={onAsk}
+                        tooltip={fill?.[block.id]?.business.length ? `Önce ${who} çizimde tamamlamalı` : undefined}>Metodu hazırla</Button>
                     )}
                     {kind === "class_method" ? (
                       <Button design={onAsk ? "Default" : "Emphasized"} disabled={!!busy || !cfg?.method} onClick={() => void save(true)}>

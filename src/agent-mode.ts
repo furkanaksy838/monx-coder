@@ -244,7 +244,17 @@ export function stepPrompt(task: AgentTask, step: AgentStep): { message: string;
         "metodun içinde; COMMIT, RFC, e-posta yok; 7.40 sözdizimi. Yerel test sınıfında her sonuç için " +
         `${method.toUpperCase()}_<SONUÇ> adlı (en çok 30 karakter) bir test metodu. SAP'ye yazmayı her zamanki gibi paket ve request ` +
         "kartıyla öner. Önce geliştiriciye bir cümleyle ne yazdığını söyle (\"Bu okuma için SAP'de bir metot " +
-        "yazıyorum, taslağa bakar mısın?\"), sonra kartı ver. İş metninde belirsiz bir şey varsa tahmin etme, sor."]),
+        "yazıyorum, taslağa bakar mısın?\"), sonra kartı ver.",
+        // 11 Dec 2026 (Furkan): what the agent does is settled on the drawing screen; here the code is written, and
+        // only the class, package and request are chosen (on the card)
+        "Soru sorma: iş kurallarını iş kullanıcısı akış ekranında belirledi, burada yalnız kod yazılır. Geliştiriciden " +
+        "yalnız paket alınır (paket kartı, paket henüz belli değilse); request'i SAP'ye yazma kartı seçtirir, sınıf adı " +
+        "yukarıda verildi. Bunların dışında soru ya da form kartı yok. Teknik seçimleri (hangi SAP tablosu ya da BAPI, " +
+        "alanlar, filtreler, yetki kontrolü, testler) sen yap ve kartı verirken 'Varsayımlar:' diye en çok üç satırda " +
+        "yaz; geliştirici beğenmezse kartta Revize der. \"Daha önce gönderilmemiş\", \"tekrar " +
+        "bildirme\" gibi şartlar ABAP'ta tutulmaz (Z tablo, işaret alanı yok): bunu motorun tekrar kuralı yapar ve " +
+        "o kural çizimdedir. Metot eleme yapmaz, her satırda o kaydın benzersiz anahtarını (ör. dump için tarih, saat, " +
+        "sunucu ve kullanıcı) döner. Geliştirici açık noktaları teknikse kendin karar ver ve varsayım olarak yaz."]),
     };
   }
   return {
