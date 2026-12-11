@@ -521,7 +521,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                   {kind === "class_method" && cfg && (
                     <>
                       <ol className="agent-mode-todo">
-                        <li><b>Asistana sor</b>: <b>{cfg.class || businessClass(task)}</b> sınıfına <b>{cfg.method || "metot"}</b> metodunu yazar.</li>
+                        <li><b>Metodu hazırla</b>: asistan çizimden <b>{cfg.class || businessClass(task)}</b> sınıfına <b>{cfg.method || "metot"}</b> metodunu yazar.</li>
                         <li>Asistanın kartında paketi ve request'i seçip SAP'ye yazın, aktive edin.</li>
                         <li>Metodun adını değiştirdiyseniz <b>Kaydet ve sıradaki</b>.</li>
                         <li><b>ABAP Unit + ATC</b>: her sonuç için bir test metodu.</li>
@@ -550,8 +550,11 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                     )}
                   </>}
                   endContent={<>
+                    {kind === "class_method" && onAsk && (
+                      <Button design="Emphasized" disabled={!!busy} onClick={onAsk}>Metodu hazırla</Button>
+                    )}
                     {kind === "class_method" ? (
-                      <Button design="Emphasized" disabled={!!busy || !cfg?.method} onClick={() => void save(true)}>
+                      <Button design={onAsk ? "Default" : "Emphasized"} disabled={!!busy || !cfg?.method} onClick={() => void save(true)}>
                         {busy === "impl" ? "Kaydediliyor…" : "Kaydet ve sıradaki"}</Button>
                     ) : (
                       <Button design="Emphasized" onClick={() => pick(nextStep(all, block.id) || "teslim")}>Sıradaki</Button>
@@ -560,7 +563,7 @@ export function AgentMode({ agentId, engine, onClose, onStep, onAsk, unitRun, at
                       <Button design="Default" disabled={!!busy} onClick={() => void quality(String(cfg.class).toUpperCase())}>
                         {busy === "quality" ? "Çalışıyor…" : "ABAP Unit + ATC"}</Button>
                     )}
-                    {onAsk && <Button design="Transparent" disabled={!!busy} onClick={onAsk}>Asistana sor</Button>}
+                    {onAsk && kind !== "class_method" && <Button design="Transparent" disabled={!!busy} onClick={onAsk}>Asistana sor</Button>}
                   </>} />
               </>
             )}

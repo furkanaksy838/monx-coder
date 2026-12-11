@@ -222,12 +222,20 @@ export function stepPrompt(task: AgentTask, step: AgentStep): { message: string;
       `Netleştirmeler: ${(read?.clarifications || b.business.clarifications!.map((c) => c.sentence)).join(" | ")}`,
     points.length && `Geliştirici açık noktaları:\n${points.join("\n")}`,
   ]);
-  if (b.type === "sap_read") {
-    const cls = businessClass(task);
+  if (b.type === "sap_read" || b.type === "sap_action") {
+    // "Metodu hazırla" (11 Dec 2026): the method as the drawing built it; the developer only checks the plan card
+    const cls = b.impl?.kind === "class_method" && b.impl.config?.class ? String(b.impl.config.class) : businessClass(task);
     const method = b.impl?.kind === "class_method" && b.impl.config?.method ? String(b.impl.config.method) : readMethod(b);
+    const input = Object.entries((b.impl?.config?.input || {}) as Record<string, string>)
+      .map(([k, v]) => `${k} ← ${v}`).join(", ");
+    const write = b.type === "sap_action";
     return {
-      message: `"${b.business.name || b.id}" okuması için ${cls} sınıfına ${method} metodunu yaz.`,
+      message: `"${b.business.name || b.id}" ${write ? "işlemi" : "okuması"} için ${cls} sınıfına ${method} metodunu yaz.`,
       file: bullet([head, "",
+        input && `Girdi (IV_INPUT JSON'unda, ajan bunlarla çağırır): ${input}`,
+        write && "Bu bir yazma işlemi (DESCRIBE'da kind write): SIMULATE kipinde yalnız ne değişeceğini ev_data'da " +
+          "{targetKey, changes} olarak döner, hiçbir şey yazmaz; RUN kipinde yazar (BAPI, COMMIT yok) ve ev_data'da " +
+          "businessKey (ör. belge no) döner. İş reddi outcome failed, teknik hata exception.",
         `Karar (10.12.2026): her ajanın bir iş sınıfı vardır (${cls}), her okuma bloğu o sınıfta bir metottur. ` +
         "Okuma geliştiricinin yazdığı ABAP metoduyla yapılır; genel tablo okuma (table_read) kullanılmaz.",
         `Görev: ${cls} sınıfına ${method} işlemini ekle (sınıf yoksa oluştur; YIF_MONX_ACTION ve YIF_MONX_AGENT_OPS; ` +
@@ -240,11 +248,11 @@ export function stepPrompt(task: AgentTask, step: AgentStep): { message: string;
     };
   }
   return {
-    message: `"${b.business.name || b.id}" adımını nasıl bağlayayım? Kısaca öner.`,
+    message: `"${b.business.name || b.id}" adımı ne yapıyor? Kısaca anlat.`,
     file: bullet([head, "",
-      `İzinli uygulama türleri: ${(task.implKinds?.[b.type] || []).join(", ") || "-"}`,
-      "Görev: bu adımın teknik bağlantısını öner: hangi tür, hangi ayarlar (alıcılar ve onaycılar SAP kullanıcısıdır, " +
-      "rol değil). Geliştirici ekrandaki formu doldurup kaydeder; sen yalnız ne yazacağını söyle. Kısa tut."]),
+      `Ayarlar (Kontrol et'in iş metninden okuduğu, salt okunur): ${JSON.stringify(b.impl?.config || {})}`,
+      "Görev: bu adımın ne yapacağını geliştiriciye iki üç cümleyle iş dilinde anlat. Ayarları değiştirme önerme: " +
+      "değişiklik gerekiyorsa iş kullanıcısı çizimde yapar (11 Dec 2026). Kod yazma."]),
   };
 }
 
@@ -252,7 +260,7 @@ export function stepPrompt(task: AgentTask, step: AgentStep): { message: string;
 export function stepWorkspace(task: AgentTask, step: AgentStep): Workspace {
   const files: SourceFile[] = [{ path: "ajan-adimi.md", content: stepPrompt(task, step).file, language: "markdown" }];
   // the read step writes the business class: the template goes with it (the brain does not have it for the model)
-  if ("block" in step && step.block.type === "sap_read")
+  if ("block" in step && (step.block.type === "sap_read" || step.block.type === "sap_action"))
     files.push({ path: "is-sinifi-sablonu.abap", content: BUSINESS_CLASS_TEMPLATE, language: "abap" });
   return { schemaVersion: 1, id: `agent-mode-${task.agentId}`, name: `Ajan modu · ${task.name || task.agentId}`, mode: "agent", files };
 }
