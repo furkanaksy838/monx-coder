@@ -106,6 +106,12 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   // a published code agent's history (2 Dec 2026): its versions, the SAP objects it uses, its SAP operations
   ["GET", /^\/code-agent\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/versions(\/[1-9][0-9]{0,5})?$/],
   ["POST", new RegExp(`^/agent-runs/${RUN_ID}/action-decline$`)],
+  // Geliştirici devri GD-1 (12 Dec 2026): the plan record on the brain (open, start, a step's progress, approvals,
+  // pause / resume, cancel of the running model call) and the agent–object record (names reserved, SAP writes)
+  ["GET", new RegExp(`^/agents/${AGENT_ID}/(plan|sap-objects|dev-status)$`)],
+  ["POST", new RegExp(`^/agents/${AGENT_ID}/plan(/(start|approvals|pause|resume|cancel))?$`)],
+  ["POST", new RegExp(`^/agents/${AGENT_ID}/plan/steps/[1-9][0-9]{0,2}$`)],
+  ["POST", new RegExp(`^/agents/${AGENT_ID}/sap-objects$`)],
 ];
 export function parseMetadata(text: string) {
   const xml = new XMLParser({
