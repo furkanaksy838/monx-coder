@@ -36,6 +36,8 @@ const STATE_TEXT: Record<string, string> = {
 export function DevPlanCard(props: {
   agentId: string; engine: Engine; planStep: PlanStep; onClose: () => void;
   returnHandoff?: (id: string, note: string) => Promise<unknown>;
+  /** The plan is done: its agent.py opens as the code agent (Test et, then Yayımla). */
+  onCode?: (gen: any) => void;
 }) {
   const { agentId, engine, planStep } = props;
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -102,6 +104,9 @@ export function DevPlanCard(props: {
       await must(engine("POST", `/agents/${agentId}/plan/start`, {}));
       await must(engine("POST", `/agents/${agentId}/plan/prepare`, {}));       // names and contracts, no SAP write
       await must(planStep(agentId, "name-check", {}));                         // SAP read only
+      await must(engine("POST", `/agents/${agentId}/plan/settings`, {}));      // the drawn settings, as they are
+      const py = await must(engine("POST", `/agents/${agentId}/plan/agent-py`, {}));   // agent.py + its dry check
+      if (py.problems?.length) setError(py.problems.map((x: any) => x.message).join(" · "));
     });
   }
   async function decide(key: string) {
@@ -263,6 +268,13 @@ export function DevPlanCard(props: {
             <Button design="Emphasized" disabled={!!busy} onClick={() => next()}>Sıradaki adım: {current.label}</Button>}
           {started && current?.kind === "finish" &&
             <MessageStrip design="Positive" hideCloseButton>Hazır · Test et ile deneyin · sonra Yayımla</MessageStrip>}
+          {started && current?.kind === "finish" && props.onCode &&
+            <Button design="Emphasized" disabled={!!busy} onClick={() => run("agent.py açılıyor", async () => {
+              const gen = await must(engine("POST", `/agents/${agentId}/codegen`, {}));
+              const py = await must(engine("POST", `/agents/${agentId}/plan/agent-py`, {}));
+              if (py.problems?.length) throw new Error(py.problems.map((x: any) => x.message).join(" · "));
+              props.onCode!({ ...gen, files: { ...(gen.files || {}), "agent.py": py.agentPy } });
+            })}>Kod ajanı olarak aç</Button>}
           {started && plan.status !== "paused" &&
             <Button design="Transparent" disabled={!!busy} onClick={() => run("Duraklatılıyor", async () => {
               await must(engine("POST", `/agents/${agentId}/plan/pause`, { reason: "button" }));

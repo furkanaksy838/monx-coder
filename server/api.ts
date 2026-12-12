@@ -111,7 +111,7 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   // pause / resume, cancel of the running model call) and the agent–object record (names reserved, SAP writes)
   ["GET", new RegExp(`^/agents/${AGENT_ID}/(plan|sap-objects|dev-status)$`)],
   ["GET", new RegExp(`^/agents/${AGENT_ID}/plan/(decisions|skeleton|testclass|flow-change)$`)],
-  ["POST", new RegExp(`^/agents/${AGENT_ID}/plan/(decisions|cards|prepare|name-check|merge|audit|reconcile|takeover|move|rollback)$`)],
+  ["POST", new RegExp(`^/agents/${AGENT_ID}/plan/(decisions|cards|prepare|settings|agent-py|name-check|merge|audit|reconcile|takeover|move|rollback)$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/plan/steps/[1-9][0-9]{0,2}/(generate|attempt|retry)$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/plan(/(start|approvals|pause|resume|cancel))?$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/plan/steps/[1-9][0-9]{0,2}$`)],

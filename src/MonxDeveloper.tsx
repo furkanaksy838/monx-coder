@@ -3712,7 +3712,17 @@ export function MonxDeveloper({
       {implAgent && services.engine && services.planStep && devPlanOn() && (
         // Geliştirici devri GD-4: the plan card instead of the step screens (off until the release, GD-8)
         <DevPlanCard agentId={implAgent} engine={services.engine} planStep={services.planStep} onClose={closeAgentMode}
-          returnHandoff={services.returnAgentTemplate} />
+          returnHandoff={services.returnAgentTemplate}
+          onCode={(gen) => {
+            // the plan's agent.py opens as the code agent (Test et, Yayımla), never over the developer's own code
+            const made = codeAgentFromMode(null, gen);
+            const existing = codeAgentOf(catalog, gen.agentId);
+            closeAgentMode();
+            if (existing) {
+              openFrom(existing);
+              receiveProposal(updateFromTemplate(existing, made, gen));
+            } else replaceWorkspace(made.ws);
+          }} />
       )}
       {implAgent && services.engine && !(services.planStep && devPlanOn()) && (
         <AgentMode agentId={implAgent} engine={services.engine} onClose={closeAgentMode}
