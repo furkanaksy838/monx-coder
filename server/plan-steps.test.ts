@@ -178,3 +178,39 @@ describe("İşlem kaydı (A.1-b): YMONX_ACTREG on an approval card", () => {
     await expect(s.registerApprove("agt_abc", { proposalToken: "x", sha256: "nothex" }, signal)).rejects.toBeInstanceOf(PlanStepError);
   });
 });
+
+describe("Devral: the new developer's task in the class's request (read only)", () => {
+  function world(lock: any, needsTask = true, local = false) {
+    const calls: { path: string; body: any }[] = [];
+    const engine = async (_m: any, path: string, body: any) => {
+      calls.push({ path, body });
+      if (path.endsWith("/plan")) return { status: 200, body: { plan: { needsTask, names: { class: "YCL_MONX_AABC_V1" }, steps: [] } } };
+      return { status: 200, body: {} };
+    };
+    const repo = { async transportInfo(uri: string) { calls.push({ path: `adt:${uri}`, body: null }); return { package: "Z", local, locked: lock }; } };
+    return { calls, s: createPlanSteps(engine as any, repo as any) };
+  }
+  const signal = new AbortController().signal;
+  const lock = { request: "MBPK900675", owner: "MCELEN", tasks: [{ task: "MBPK900676", owner: "MCELEN" }] };
+
+  it("no task of mine: not confirmed, the card says whose request it is", async () => {
+    const { calls, s } = world(lock);
+    expect(await s.taskCheck("agt_abc", "fa-0021", signal)).toMatchObject({ needed: true, ok: false, request: "MBPK900675", owner: "MCELEN" });
+    expect(calls.some((c) => c.path.endsWith("/plan/task-ok"))).toBe(false);
+    expect(calls.find((c) => c.path.startsWith("adt:"))!.path).toBe("adt:/sap/bc/adt/oo/classes/ycl_monx_aabc_v1/source/main");
+  });
+
+  it("my task is there (or the class is local): the brain is told and the plan goes on", async () => {
+    const mine = world({ ...lock, tasks: [...lock.tasks, { task: "MBPK900680", owner: "FA-0021" }] });
+    expect(await mine.s.taskCheck("agt_abc", "FA-0021", signal)).toMatchObject({ ok: true });
+    expect(mine.calls.find((c) => c.path.endsWith("/plan/task-ok"))!.body).toEqual({ request: "MBPK900675" });
+    const local = world(undefined, true, true);
+    expect(await local.s.taskCheck("agt_abc", "FA-0021", signal)).toMatchObject({ ok: true, local: true });
+  });
+
+  it("a plan that does not need a task reads nothing from SAP", async () => {
+    const { calls, s } = world(lock, false);
+    expect(await s.taskCheck("agt_abc", "FA-0021", signal)).toEqual({ needed: false, ok: true });
+    expect(calls.some((c) => c.path.startsWith("adt:"))).toBe(false);
+  });
+});

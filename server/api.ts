@@ -1425,7 +1425,7 @@ export function createApi(env: ServerEnv, root: string) {
       }
       // Geliştirici devri GD-4: the plan's SAP steps (the plan itself is the brain's, read and changed via /minra/engine).
       // A draft (name-check, skeleton, method/<block>) never writes; the write paths run after the step's card.
-      const planStep = /^\/plan\/(agt_[A-Za-z0-9_-]{1,60})\/(name-check|skeleton|skeleton\/write|quality|register|register\/approve|reconcile|undo\/[1-9][0-9]{0,2}|method\/([A-Za-z0-9_-]{1,64})(\/write)?)$/.exec(route);
+      const planStep = /^\/plan\/(agt_[A-Za-z0-9_-]{1,60})\/(name-check|skeleton|skeleton\/write|quality|register|register\/approve|task-check|reconcile|undo\/[1-9][0-9]{0,2}|method\/([A-Za-z0-9_-]{1,64})(\/write)?)$/.exec(route);
       if (planStep && req.method === "POST") {
         const [, aid, what, block, write] = planStep;
         const input = ((await body(req, 2_500_000)) || {}) as any;
@@ -1437,6 +1437,7 @@ export function createApi(env: ServerEnv, root: string) {
             : what === "skeleton/write" ? await steps.skeletonWrite(aid, input, signal)
             : what === "quality" ? await steps.quality(aid, input, signal)
             : what === "register" ? await steps.registerCard(aid, signal)
+            : what === "task-check" ? await steps.taskCheck(aid, currentUser(env), signal)
             : what === "register/approve" ? await steps.registerApprove(aid, input, signal)
             : what === "reconcile" ? await steps.reconcile(aid, signal)
             : what.startsWith("undo/") ? await steps.undo(aid, Number(what.slice(5)), input, signal)

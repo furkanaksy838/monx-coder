@@ -22,6 +22,9 @@ export interface PlanRepo {
   syntaxCheck(input: { uri: string; sourceUri: string; source: string }, signal: AbortSignal): Promise<any[]>;
   writeTestClasses(input: { name: string; source: string; request: string }, signal: AbortSignal): Promise<{ ok: boolean; errors: string[] }>;
   unitRun(input: { uri: string }, signal: AbortSignal): Promise<{ methods: { alerts: unknown[] }[]; alerts: unknown[] }>;
+  /** ADT transport check (read only): the class's package, its request lock and that request's tasks. */
+  transportInfo?(uri: unknown, signal: AbortSignal): Promise<{ package: string; local: boolean;
+    locked?: { request: string; owner: string; tasks: { task: string; owner: string }[] } }>;
   takeBack(input: { objects: { seq: number; type: "CLAS"; name: string; action: "CREATED" | "CHANGED"; request: string; old: string }[] },
     signal: AbortSignal): Promise<{ results: { seq: number; ok: boolean; message: string }[] } | any>;
 }
@@ -260,6 +263,23 @@ export function createPlanSteps(engine: EngineCall, repo: PlanRepo) {
       await report(aid, s.n, { state: "done", produced: { ops: Array.isArray(ops) ? ops : [] },
         checks: [{ name: "YMONX_ACTREG", ok: true, detail: `${count} işlem kayıtlı` }] }, signal);
       return { ok: true, ops: count };
+    },
+
+    /** Devral (GD-6): the class's request must have a task of the new developer before the plan writes again. Read
+     * only (ADT transport check); adding the task is the developer's (SE09) — request management in Coder is parked. */
+    async taskCheck(aid: string, user: string, signal: AbortSignal) {
+      const p = await planOf(aid, signal);
+      if (!p.needsTask) return { needed: false, ok: true };
+      const cls = p.names?.class;
+      if (!cls || !repo.transportInfo) throw new PlanStepError(409, { code: "names_missing" });
+      const info = await repo.transportInfo(`${classUri(cls)}/source/main`, signal);
+      const me = String(user || "").toUpperCase();
+      const lock = info.locked;
+      const ok = info.local || !lock || lock.owner.toUpperCase() === me
+        || lock.tasks.some((t) => t.owner.toUpperCase() === me);
+      if (ok) await call(aid, "POST", "/plan/task-ok", { request: lock?.request || "" }, signal);
+      return { needed: true, ok, request: lock?.request || "", owner: lock?.owner || "", local: info.local,
+        tasks: lock?.tasks || [] };
     },
 
     /** Quality: the contracts' test class in its include, ABAP Unit; a failing test keeps the step from ✓. */

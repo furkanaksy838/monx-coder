@@ -19,7 +19,7 @@ type Step = { n: number; kind: string; label: string; state: string; symbol: str
   produced: Record<string, any>; errors: { message: string; signature: string }[]; attempts: { before: number; after: number };
   stopped?: string | null; options?: string[] };
 type Plan = { planId: string; status: string; steps: Step[]; names: { class?: string; methods?: Record<string, string> };
-  approvals: { step: number; by: string; at: string; what: string }[]; job: { state: string; step: number } | null; rev: number };
+  needsTask?: boolean; approvals: { step: number; by: string; at: string; what: string }[]; job: { state: string; step: number } | null; rev: number };
 type Decisions = { required: { key: string; question: string; met: boolean }[]; missing: string[]; ledger: { question: string; answer: string }[] };
 type Card = { step: number; kind: "skeleton" | "method" | "quality" | "register"; title: string; source?: string; current?: string;
   register?: { proposalToken: string; sha256: string; card: any };
@@ -56,6 +56,7 @@ export function DevPlanCard(props: {
   const [request, setRequest] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<number | null>(null);
+  const [taskInfo, setTaskInfo] = useState<{ request: string; owner: string } | null>(null);
   const alive = useRef(true);
 
   const load = useCallback(async () => {
@@ -261,6 +262,20 @@ export function DevPlanCard(props: {
         </section>
       )}
 
+      {started && plan.needsTask && (
+        <section className="plan-decisions">
+          <MessageStrip design="Critical" hideCloseButton>
+            {taskInfo?.request
+              ? `Sınıf ${taskInfo.request} request'inde (sahibi ${taskInfo.owner}). SE09'da bu request'e kendinize görev ekleyin ya da sahibinden ekletin; sonra tekrar kontrol edin.`
+              : "Plan devralındı: SAP'ye yeniden yazmadan önce request'te sizin göreviniz olmalı."}
+          </MessageStrip>
+          <Button disabled={!!busy} onClick={() => run("Request kontrol ediliyor", async () => {
+            const r = await must(planStep(agentId, "task-check", {}));            // read only (ADT transport check)
+            setTaskInfo(r.ok ? null : { request: r.request, owner: r.owner });
+          })}>Request'i kontrol et</Button>
+        </section>
+      )}
+
       {!started && missing.length > 0 && (
         <section className="plan-decisions">
           <MessageStrip design="Critical" hideCloseButton>
@@ -285,7 +300,7 @@ export function DevPlanCard(props: {
               if (note.trim()) run("Geri gönderiliyor", async () => { await props.returnHandoff!(task.handoff.id, note); });
             }}>Geri gönder</Button>
           )}
-          {started && plan.status !== "paused" && current && !card && ["skeleton", "method", "quality", "register"].includes(current.kind) &&
+          {started && plan.status !== "paused" && !plan.needsTask && current && !card && ["skeleton", "method", "quality", "register"].includes(current.kind) &&
             <Button design="Emphasized" disabled={!!busy} onClick={() => next()}>Sıradaki adım: {current.label}</Button>}
           {started && current?.kind === "finish" &&
             <MessageStrip design="Positive" hideCloseButton>Hazır · Test et ile deneyin · sonra Yayımla</MessageStrip>}
