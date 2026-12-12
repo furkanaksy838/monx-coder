@@ -2187,7 +2187,66 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       throw new Error(`SAP yeni request oluşturmadı (HTTP ${response.status}).`);
     return { request };
   }
+  /** Geliştirici devri (GD-3/GD-6): a class as SAP has it, read only: exists, active, its package, its source (the
+   *  inactive one when there is one). The plan's name check and its reconciliation read this. */
+  async function classInfo(name: string, signal: AbortSignal) {
+    const { call, close } = adtSession(signal);
+    try {
+      const uri = `/sap/bc/adt/oo/classes/${encodeURIComponent(name.toLowerCase())}`;
+      const meta = await call("GET", uri, {}, { Accept: "application/vnd.sap.adt.oo.classes.v4+xml" });
+      if (meta.status === 404) return { exists: false, active: false, package: "", source: "" };
+      if (meta.status >= 300) throw new Error(adtMessage(meta.text) || `${name} okunamadı (HTTP ${meta.status}).`);
+      const inactive = /adtcore:version="inactive"/.test(meta.text);
+      const pkg = meta.text.match(/adtcore:packageRef[^>]*adtcore:name="([^"]*)"/)?.[1] || "";
+      const src = await call("GET", `${uri}/source/main`, inactive ? { version: "inactive" } : {}, { Accept: "text/plain" });
+      return { exists: true, active: !inactive, package: pkg, source: src.status === 200 ? src.text : "" };
+    } finally {
+      close();
+    }
+  }
+  /** Geliştirici devri GD-3: a class's local test classes go to its testclasses include (never into the class pool:
+   *  a test class in source/main was one of the causes of "source code incomplete", 11 Dec 2026). The include is
+   *  created when the class has none; the class is activated with it. */
+  async function writeTestClasses(input: { name: string; source: string; request: string }, signal: AbortSignal) {
+    const { call, close } = adtSession(signal);
+    const uri = `/sap/bc/adt/oo/classes/${encodeURIComponent(input.name.toLowerCase())}`;
+    const inc = `${uri}/includes/testclasses`;
+    const corr: Record<string, string> = input.request ? { corrNr: input.request } : {};
+    try {
+      await call("GET", "/sap/bc/adt/discovery", {}, { Accept: "application/atomsvc+xml" });
+      const lock = await call("POST", uri, { _action: "LOCK", accessMode: "MODIFY" }, {
+        Accept: "application/*,application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result",
+      });
+      const handle = lock.text.match(/<LOCK_HANDLE>([^<]+)<\/LOCK_HANDLE>/)?.[1];
+      if (lock.status >= 300 || !handle) throw new Error(adtMessage(lock.text) || `${input.name} kilitlenemedi (HTTP ${lock.status}).`);
+      try {
+        const known = await call("GET", inc, {}, { Accept: "text/plain" });
+        if (known.status === 404) {
+          const made = await call("POST", `${uri}/includes`, { lockHandle: handle, ...corr },
+            { "Content-Type": "application/vnd.sap.adt.oo.classincludes+xml", Accept: "application/xml" },
+            '<?xml version="1.0" encoding="UTF-8"?><class:abapClassInclude xmlns:class="http://www.sap.com/adt/oo/classes" ' +
+              'xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="dummy" class:includeType="testclasses"/>');
+          if (made.status >= 300) throw new Error(adtMessage(made.text) || `Test sınıfı include'u açılamadı (HTTP ${made.status}).`);
+        }
+        const put = await call("PUT", inc, { lockHandle: handle, ...corr },
+          { "Content-Type": "text/plain; charset=utf-8", Accept: "text/plain" }, input.source.replace(/\r\n/g, "\n"));
+        if (put.status >= 300) throw new Error(adtMessage(put.text) || `Test sınıfı kaydedilmedi (HTTP ${put.status}).`);
+      } finally {
+        await call("POST", uri, { _action: "UNLOCK", lockHandle: handle }, {}).catch(() => undefined);
+      }
+      const activation = await call("POST", "/sap/bc/adt/activation", { method: "activate", preauditRequested: "true" },
+        { Accept: "application/xml", "Content-Type": "application/xml" },
+        '<?xml version="1.0" encoding="UTF-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
+          `<adtcore:objectReference adtcore:uri="${uri}" adtcore:name="${input.name.toUpperCase()}"/></adtcore:objectReferences>`);
+      const errors = activationMessages(activation.text).map((m) => m.text);
+      return { ok: activation.status < 300 && !errors.length, errors };
+    } finally {
+      close();
+    }
+  }
   return {
+    classInfo,
+    writeTestClasses,
     whereUsed,
     syntaxCheck,
     transportInfo,
