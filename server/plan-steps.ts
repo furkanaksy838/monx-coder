@@ -174,6 +174,20 @@ export function createPlanSteps(engine: EngineCall, repo: PlanRepo) {
       return { ok: true };
     },
 
+    /** GD-6 Devam: SAP read only — the record's objects still there and active? — the brain compares and moves the
+     *  steps (missing ↺, inactive SAP'de yarım), checks the flow, then the plan goes on. */
+    async reconcile(aid: string, signal: AbortSignal) {
+      const objects = (await call(aid, "GET", "/sap-objects", undefined, signal)).objects || [];
+      const seen = [];
+      for (const o of objects.filter((x: any) => x.type === "CLAS" && x.state !== "removed")) {
+        const info = await repo.classInfo(o.name, signal);
+        seen.push({ type: "CLAS", name: o.name, exists: info.exists, active: info.active });
+      }
+      const out = await call(aid, "POST", "/plan/reconcile", { objects: seen }, signal);
+      await call(aid, "POST", "/plan/resume", {}, signal);
+      return out;
+    },
+
     /** GD-5.4 Geri al, after its card: only what this step wrote. A class this plan created is deleted (the skeleton);
      *  otherwise the version before the step is written back. A released request is never touched: the undo goes into
      *  the plan's open request as a new change. */

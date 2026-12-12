@@ -166,8 +166,10 @@ describe("each SAP user has their own monX Coder data", () => {
     // FA-0021 opens a CSRF session first; MCELEN's POST must not travel with FA-0021's cookies or token
     expect((await call("FA", "POST", "/minra/chat", { message: "selam" })).data.reply).toBe("merhaba FA-0021");
     expect((await call("MC", "POST", "/minra/chat", { message: "selam" })).data.reply).toBe("merhaba MCELEN");
+    // a new chat also pauses the caller's own running plans (geliştirici devri GD-6): in their own session too
     const posts = sapCalls.filter((c) => c.method === "POST");
-    expect(posts.map((c) => [c.user, c.csrf])).toEqual([["FA-0021", "csrf-FA-0021"], ["MCELEN", "csrf-MCELEN"]]);
+    expect(posts.map((c) => [c.user, c.csrf])).toEqual([["FA-0021", "csrf-FA-0021"], ["FA-0021", "csrf-FA-0021"],
+      ["MCELEN", "csrf-MCELEN"], ["MCELEN", "csrf-MCELEN"]]);
     expect(sapCalls.every((c) => c.user === "FA-0021" || c.user === "MCELEN")).toBe(true);
   });
 

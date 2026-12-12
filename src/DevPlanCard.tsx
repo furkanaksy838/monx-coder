@@ -268,9 +268,17 @@ export function DevPlanCard(props: {
               await must(engine("POST", `/agents/${agentId}/plan/pause`, { reason: "button" }));
             })}>Duraklat</Button>}
           {plan.status === "paused" &&
-            <Button design="Emphasized" disabled={!!busy} onClick={() => run("Devam", async () => {
-              await must(engine("POST", `/agents/${agentId}/plan/resume`, {}));
+            <Button design="Emphasized" disabled={!!busy} onClick={() => run("SAP ile uzlaştırılıyor", async () => {
+              const r = await must(planStep(agentId, "reconcile", {}));            // read only, then the plan goes on
+              const notes = [...(r.diffs || []).map((d: any) => `${d.name}: ${d.now === "missing" ? "SAP'de yok" : d.now}`),
+                ...(r.flow?.changed ? [`Akış değişti: ${[...r.flow.changedBlocks, ...r.flow.added, ...r.flow.removed].join(", ")}`] : []),
+                ...(r.requestClosed ? ["Request kapalı: yeni request seçin"] : [])];
+              if (notes.length) setError(notes.join(" · "));
             })}>Devam</Button>}
+          {error.includes("plan_owned_by_other") &&
+            <Button design="Emphasized" disabled={!!busy} onClick={() => run("Devralınıyor", async () => {
+              await must(engine("POST", `/agents/${agentId}/plan/takeover`, {}));
+            })}>Devral</Button>}
         </>
       } />
     </div>
