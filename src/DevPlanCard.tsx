@@ -21,9 +21,15 @@ type Step = { n: number; kind: string; label: string; state: string; symbol: str
 type Plan = { planId: string; status: string; steps: Step[]; names: { class?: string; methods?: Record<string, string> };
   approvals: { step: number; by: string; at: string; what: string }[]; job: { state: string; step: number } | null; rev: number };
 type Decisions = { required: { key: string; question: string; met: boolean }[]; missing: string[]; ledger: { question: string; answer: string }[] };
-type Card = { step: number; kind: "skeleton" | "method" | "quality"; title: string; source?: string; current?: string;
+type Card = { step: number; kind: "skeleton" | "method" | "quality" | "register"; title: string; source?: string; current?: string;
+  register?: { proposalToken: string; sha256: string; card: any };
   problems?: string[]; check?: { message: string; line?: number }[]; ok: boolean; block?: string; stopped?: boolean };
 
+const CODE_TEXT: Record<string, string> = {
+  register_action_missing: "Bu sistemde monx-dispatch-register SAP işlemi tanımlı değil (YCL_MONX_DISPATCH / REGISTER, onaylı). "
+    + "Bir kez SAP içi ajanlar panelinden kaydedin.",
+  register_needs_approval: "monx-dispatch-register onay istemiyor; işlem kaydı yalnız onay kartıyla yapılır (needs_approval X).",
+};
 const STOP_TEXT: Record<string, string> = {
   limit: "onarım sınırı doldu", same_error: "aynı hata iki kez geldi", more_errors: "hata sayısı arttı",
   same_prohibition: "aynı yasak ikinci kez denendi", step_tokens: "adımın model bütçesi doldu", rollback_limit: "geri dönüş sınırı doldu",
@@ -91,6 +97,7 @@ export function DevPlanCard(props: {
   }
   const must = async (r: Promise<{ status: number; body: any }>) => {
     const out = await r;
+    if (out.status >= 300 && CODE_TEXT[out.body?.code]) throw new Error(CODE_TEXT[out.body.code]);
     if (out.status >= 300) throw new Error(out.body?.code ? `${out.body.code}${out.body.missing ? ": " + out.body.missing.join(", ") : ""}`
       : out.body?.error || `HTTP ${out.status}`);
     return out.body;
@@ -147,6 +154,17 @@ export function DevPlanCard(props: {
       });
     } else if (current.kind === "quality") {
       setCard({ step: current.n, kind: "quality", title: "Test sınıfı ve ABAP Unit", ok: true });
+    } else if (current.kind === "register") {
+      // A.1-b: SAP prepares the card (nothing written); the operations go to YMONX_ACTREG only on Onayla
+      await run("Kayıt kartı hazırlanıyor", async () => {
+        const d = await must(planStep(agentId, "register", {}));
+        const fields = (d.card?.fields || d.card?.params || []) as any[];
+        setCard({ step: current.n, kind: "register", title: `İşlem kaydı · ${d.class} (YMONX_ACTREG)`, ok: true,
+          source: [`Ajan: ${agentId}`, `Sınıf: ${d.class}`, ...fields.map((f: any) => `${f.label || f.name}: ${f.value ?? ""}`)]
+            .join("\n") + "\n\nSınıfın DESCRIBE listesindeki işlemler bu ajan için kaydedilir. Satırlar transport'a girmez; "
+            + "her sistemde ayrıca kaydedilir.",
+          register: { proposalToken: d.proposalToken, sha256: d.sha256, card: d.card } });
+      });
     }
   }
   async function approve() {
@@ -155,7 +173,10 @@ export function DevPlanCard(props: {
       const input = { package: pkg, request };
       const out = card.kind === "skeleton" ? await must(planStep(agentId, "skeleton/write", input))
         : card.kind === "method" ? await must(planStep(agentId, `method/${card.block}/write`, { source: card.source, request }))
+        : card.kind === "register" ? await must(planStep(agentId, "register/approve",
+            { proposalToken: card.register!.proposalToken, sha256: card.register!.sha256 }))
         : await must(planStep(agentId, "quality", { request }));
+      if (out.ok === false && card.kind === "register") throw new Error(out.message || "SAP kaydetmedi.");
       if (out.ok === false) throw new Error((out.errors || []).join(" · ") || "SAP yazmadı.");
       setCard(null);
     });
@@ -264,7 +285,7 @@ export function DevPlanCard(props: {
               if (note.trim()) run("Geri gönderiliyor", async () => { await props.returnHandoff!(task.handoff.id, note); });
             }}>Geri gönder</Button>
           )}
-          {started && plan.status !== "paused" && current && !card && ["skeleton", "method", "quality"].includes(current.kind) &&
+          {started && plan.status !== "paused" && current && !card && ["skeleton", "method", "quality", "register"].includes(current.kind) &&
             <Button design="Emphasized" disabled={!!busy} onClick={() => next()}>Sıradaki adım: {current.label}</Button>}
           {started && current?.kind === "finish" &&
             <MessageStrip design="Positive" hideCloseButton>Hazır · Test et ile deneyin · sonra Yayımla</MessageStrip>}

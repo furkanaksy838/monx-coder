@@ -382,6 +382,8 @@ export interface DeveloperServices {
     signal: AbortSignal;
   }) => Promise<CodeProposal>;
   test?: (workspace: Workspace, signal: AbortSignal) => Promise<TestResult>;
+  /** Kuru çalıştır: agent.py on monx.samples.json; never the passed test that publishing needs. */
+  dryRun?: (workspace: Workspace, signal: AbortSignal) => Promise<TestResult>;
   publish?: (request: {
     workspaceId: string;
     expectedRevision: string;

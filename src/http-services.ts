@@ -494,6 +494,8 @@ function createRawHttpServices(basePath: string): DeveloperServices {
         { workspace, prompt, contextPaths },
         signal,
       )) as Awaited<ReturnType<NonNullable<DeveloperServices["generate"]>>>,
+    dryRun: async (workspace, signal) =>
+      (await request("/dry-run", "POST", { workspace }, signal)) as TestResult,
     test: async (workspace, signal) => {
       const result = (await request(
         "/test",

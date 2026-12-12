@@ -29,6 +29,51 @@ export const MAX_REPORT_ROWS = 5000;
 export const MAX_READ_ROWS = 100;
 
 export type AgentCall = (op: string, args: any) => Promise<any>;
+
+/** Örnek veri dosyası (kuru çalıştırma): monx.samples.json, ajanın çalışma alanında. */
+export const SAMPLES_FILE = "monx.samples.json";
+
+/** The sample data of a workspace for a dry run; an absent file is no samples, a broken one an error. */
+export function samplesOf(ws: { files: { path: string; content: string }[] }): Record<string, any> {
+  const file = ws.files.find((f) => f.path === SAMPLES_FILE);
+  if (!file) return {};
+  try {
+    const data = JSON.parse(file.content || "{}");
+    return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  } catch {
+    throw new Error(`${SAMPLES_FILE} okunamadı (geçerli JSON değil).`);
+  }
+}
+
+/** Kuru çalıştırma (GD-3): agent.py runs on sample data. Nothing leaves Coder: no brain, no SAP, no model, no mail.
+ * sap.read gives samples["sap.read"][TABLE] (else no rows), an SAP-internal agent answers "dry" with what it was
+ * given, ai.ask gives samples["ai.ask"] (else an empty answer), an approval is approved. */
+export function dryCall(samples: Record<string, any>): AgentCall {
+  const reads = (samples["sap.read"] && typeof samples["sap.read"] === "object") ? samples["sap.read"] : {};
+  const agents = (samples["agent.call"] && typeof samples["agent.call"] === "object") ? samples["agent.call"] : {};
+  return async (op, args) => {
+    if (op === "trigger") return samples.trigger && typeof samples.trigger === "object" ? samples.trigger : { type: "manual" };
+    if (op === "sap.read") {
+      const rows = reads[String(args?.table || "").toUpperCase()];
+      const max = Math.max(1, Math.min(100, Number(args?.maxRows) || 100));
+      return { rows: Array.isArray(rows) ? rows.slice(0, max) : [], dry: true };
+    }
+    if (op === "agent.call") {
+      const id = String(args?.id || "");
+      const given = agents[id] ?? agents[id.toLowerCase()];
+      return given && typeof given === "object" ? { ...given, dry: true }
+        : { status: "dry", id, params: args?.params || {}, outputs: {} };
+    }
+    if (op === "ai.ask") return { output: samples["ai.ask"] ?? { answer: "" }, tokens: 0, dry: true };
+    if (op === "approval") return { decision: "approve", by: "DRY", dry: true };
+    if (op === "notify") return { sent: false, dry: true };
+    if (op === "report") {
+      const rows = Array.isArray(args?.rows) ? args.rows.length : 0;
+      return { fileId: "", fileName: String(args?.fileName || args?.title || "rapor"), rows, url: "", dry: true };
+    }
+    throw new Error(`Kuru çalıştırmada "${op}" yok.`);
+  };
+}
 export interface AgentSettings {
   timeoutS: number;
   tokens: number;
@@ -44,7 +89,7 @@ export interface AgentSettings {
 }
 export interface RunRecord {
   n: number;
-  mode: "test" | "run";
+  mode: "test" | "run" | "dry";
   revision: string;
   status: "passed" | "failed" | "timeout";
   startedAt: string;

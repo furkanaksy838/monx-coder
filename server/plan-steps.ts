@@ -33,6 +33,8 @@ export class PlanStepError extends Error {
 }
 
 const AGENT = /^agt_[A-Za-z0-9_-]{1,60}$/;
+/** SAP action (YMONX_ACTION, needs_approval X) over YCL_MONX_DISPATCH=>REGISTER; set up once per system. */
+export const REGISTER_ACTION = "monx-dispatch-register";
 const REQUEST = /^([A-Z0-9]{3}K\d{6})?$/;
 const classUri = (cls: string) => `/sap/bc/adt/oo/classes/${encodeURIComponent(cls.toLowerCase())}`;
 const signature = (text: string) => text.replace(/\s+/g, " ").replace(/line \d+/gi, "").trim().slice(0, 200);
@@ -215,6 +217,49 @@ export function createPlanSteps(engine: EngineCall, repo: PlanRepo) {
       await record(aid, cls, errors.length ? "sap_half" : "active", request, errors.join(" · ") || undefined, signal);
       if (!errors.length) await report(aid, n, { state: "pending" }, signal);
       return { ok: !errors.length, errors };
+    },
+
+    /** A.1-b: the class's operations for this agent in YMONX_ACTREG, on an approval card (never the dispatcher's DEV
+     * self-registration). Prepares the card of SAP action monx-dispatch-register; nothing is written until approved. */
+    async registerCard(aid: string, signal: AbortSignal) {
+      const p = await planOf(aid, signal);
+      const s = stepOf(p, "register");
+      const cls = p.names?.class;
+      if (!cls) throw new PlanStepError(409, { code: "names_missing" });
+      const action = await engine("GET", `/v1/sap-actions/${REGISTER_ACTION}`, undefined, signal);
+      if (action.status === 404) throw new PlanStepError(409, { code: "register_action_missing", action: REGISTER_ACTION });
+      if (action.status >= 300) throw new PlanStepError(action.status, action.body);
+      const out = await engine("POST", `/v1/sap-actions/${REGISTER_ACTION}/prepare`,
+        { params: { IV_AGENT: aid, IV_CLASS: cls } }, signal);
+      if (out.status >= 300) throw new PlanStepError(out.status, out.body);
+      // the row must ask for approval: a registration that ran at once would skip the card A.1-b asks for
+      if (out.body?.status !== "approval") throw new PlanStepError(409, { code: "register_needs_approval", action: REGISTER_ACTION });
+      await report(aid, s.n, { state: "waiting_approval" }, signal);
+      return { step: s.n, class: cls, card: out.body.card, proposalToken: out.body.proposalToken, sha256: out.body.sha256 };
+    },
+
+    /** The card approved: SAP registers (YCL_MONX_DISPATCH=>REGISTER, YMONX DEV, in this user's session). */
+    async registerApprove(aid: string, input: { proposalToken?: string; sha256?: string }, signal: AbortSignal) {
+      const p = await planOf(aid, signal);
+      const s = stepOf(p, "register");
+      if (!input?.proposalToken || !/^[0-9a-f]{64}$/i.test(String(input.sha256 || "")))
+        throw new PlanStepError(400, { code: "invalid_body" });
+      const out = await engine("POST", "/v1/actions/approve", { proposalToken: input.proposalToken, sha256: input.sha256 }, signal);
+      if (out.status >= 300) throw new PlanStepError(out.status, out.body);
+      const o = out.body?.outputs || {};
+      const ok = o.EV_OK === true || o.EV_OK === "X";
+      const message = String(o.EV_MESSAGE || "");
+      let ops: unknown = o.EV_OPS;
+      if (typeof ops === "string") try { ops = JSON.parse(ops); } catch { /* kept as text */ }
+      if (!ok) {
+        await report(aid, s.n, { state: "error", error: { signature: signature(message), message } }, signal);
+        return { ok: false, message };
+      }
+      await call(aid, "POST", "/plan/approvals", { step: s.n, what: `İşlem kaydı (${p.names?.class})` }, signal);
+      const count = Array.isArray(ops) ? ops.length : 0;
+      await report(aid, s.n, { state: "done", produced: { ops: Array.isArray(ops) ? ops : [] },
+        checks: [{ name: "YMONX_ACTREG", ok: true, detail: `${count} işlem kayıtlı` }] }, signal);
+      return { ok: true, ops: count };
     },
 
     /** Quality: the contracts' test class in its include, ABAP Unit; a failing test keeps the step from ✓. */

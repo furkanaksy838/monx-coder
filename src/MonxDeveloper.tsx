@@ -2248,6 +2248,21 @@ export function MonxDeveloper({
       },
     );
   }
+  function dryRun() {
+    if (!services.dryRun) return;
+    const snapshot = clone(wsRef.current);
+    void run(
+      "Kuru çalıştırma",
+      (signal) => services.dryRun!(snapshot, signal),
+      (result) => {
+        // not setTestResult: a dry run never stands for the passed test that publishing needs
+        setDiagnostics(result.diagnostics);
+        setBottomOpen(true);
+        setBottomTab("problems");
+        log(result.summary, result.failed ? "error" : "success");
+      },
+    );
+  }
   function generate() {
     const text = prompt.trim();
     if (!services.generate || !text) return;
@@ -3179,6 +3194,16 @@ export function MonxDeveloper({
                     onClick={test}
                     disabled={!services.test || !!busy}
                     tooltip={!services.test ? "Deneme testi servisi bağlı değil" : undefined}
+                  />
+                ) : null}
+                {workspace.mode === "agent" && services.dryRun && devPlanOn() ? (
+                  <ToolbarButton
+                    design="Transparent"
+                    icon="lab"
+                    text="Kuru çalıştır"
+                    onClick={dryRun}
+                    disabled={!!busy}
+                    tooltip="agent.py örnek veriyle (monx.samples.json) çalışır; SAP'ye, beyne ve modele gitmez"
                   />
                 ) : null}
                 {workspace.mode === "agent" && !planBlocksPublish ? (

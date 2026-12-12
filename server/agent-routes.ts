@@ -3,7 +3,7 @@ import { parse } from "yaml";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import type { Diagnostic, Workspace } from "../src/contracts.ts";
-import { agentSettings, runAgent, type RunRecord } from "./agent-runner.ts";
+import { agentSettings, dryCall, runAgent, samplesOf, type RunRecord } from "./agent-runner.ts";
 
 /**
  * Code agent runs in monX Coder (Otonom ajanlar): Test (the editor's "Test et", POST /test), Başla, the run list,
@@ -275,6 +275,36 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
             + (wait ? ` · İnsan onayı bekliyor (Onay Kutusu: ${(wait.approvers || []).join(", ")}); kararınızdan sonra test o bloktan sürer` : "")
           : r.status === "timeout" ? `Test #${r.n}: süre doldu` : `Test #${r.n} başarısız: ${(r.error || "").split("\n").slice(-1)[0]}`,
       } };
+    },
+    /** Kuru çalıştır: agent.py on the workspace's sample data (monx.samples.json); nothing reaches the brain or SAP.
+     * Kept as a run of its own (mode "dry"): it never counts as the passed test that Yayımla needs. */
+    async dry(user: string, ws: Workspace) {
+      const key = `${user}:${ws.id}`;
+      if (testing.has(key)) throw new Error("Bu ajanın bir testi zaten çalışıyor; bitmesini bekleyin.");
+      testing.add(key);
+      try {
+        const settings = agentSettings(ws);
+        const samples = samplesOf(ws);
+        const n = ((await runs(user, ws.id))[0]?.n || 0) + 1;
+        const startedAt = new Date().toISOString();
+        const done = await runAgent(ws, { settings, secrets: {}, call: dryCall(samples),
+          run: { n, mode: "dry", user, startedAt } });
+        const record: RunRecord & { digest: string } = { n, mode: "dry", revision: ws.serverRevision || "", startedAt,
+          startedBy: user, ...done, digest: filesDigest(ws) };
+        await mkdir(runsDir(user, ws.id), { recursive: true });
+        await writeFile(resolve(runsDir(user, ws.id), `${n}.json`), JSON.stringify(record));
+        const empty = Object.keys(samples).length ? "" : " · örnek veri yok (monx.samples.json)";
+        return { record, result: {
+          runId: String(n), passed: record.status === "passed" ? 1 : 0, failed: record.status === "passed" ? 0 : 1,
+          skipped: 0, diagnostics: runDiagnostics(record),
+          summary: record.status === "passed"
+            ? `Kuru çalıştırma #${n} geçti (${(record.durationMs / 1000).toFixed(1)} sn)${empty}`
+            : record.status === "timeout" ? `Kuru çalıştırma #${n}: süre doldu`
+            : `Kuru çalıştırma #${n} başarısız: ${(record.error || "").split("\n").slice(-1)[0]}`,
+        } };
+      } finally {
+        testing.delete(key);
+      }
     },
     publishLive,
     /** Publishing needs a passed test of exactly these files (instead of a written waiver). */

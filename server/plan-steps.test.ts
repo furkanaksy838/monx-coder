@@ -124,3 +124,57 @@ describe("plan steps (GD-4)", () => {
     await expect(w.steps.nameCheck("../x", sig())).rejects.toThrow("invalid_agent");
   });
 });
+
+describe("İşlem kaydı (A.1-b): YMONX_ACTREG on an approval card", () => {
+  const steps = [{ n: 8, kind: "register" }];
+  function sap(opts: { missing?: boolean; noApproval?: boolean; ok?: boolean } = {}) {
+    const calls: { method: string; path: string; body: any }[] = [];
+    const engine = async (method: any, path: string, body: any) => {
+      calls.push({ method, path, body });
+      const p = path.replace("/v1/agents/agt_abc", "");
+      if (p === "/plan") return { status: 200, body: { plan: { names: { class: "YCL_MONX_AABC_V1" }, steps } } };
+      if (path === "/v1/sap-actions/monx-dispatch-register")
+        return opts.missing ? { status: 404, body: { code: "not_found" } } : { status: 200, body: { action: {} } };
+      if (path.endsWith("/prepare")) return { status: 200, body: opts.noApproval
+        ? { status: "done", outputs: {} } : { status: "approval", card: { title: "Kayıt" }, proposalToken: "t".repeat(40), sha256: "a".repeat(64) } };
+      if (path === "/v1/actions/approve") return { status: 200, body: { status: "done", outputs: opts.ok === false
+        ? { EV_OK: "", EV_MESSAGE: "YMONX DEV yetkisi gerekli." } : { EV_OK: "X", EV_OPS: [{ op: "read_x" }, { op: "do_y" }] } } };
+      return { status: 200, body: {} };
+    };
+    return { calls, s: createPlanSteps(engine as any, {} as any) };
+  }
+  const signal = new AbortController().signal;
+
+  it("prepares the card with the agent and its class; nothing is written before approval", async () => {
+    const { calls, s } = sap();
+    const out = await s.registerCard("agt_abc", signal);
+    expect(out).toMatchObject({ step: 8, class: "YCL_MONX_AABC_V1", proposalToken: "t".repeat(40) });
+    expect(calls.find((c) => c.path.endsWith("/prepare"))!.body).toEqual({ params: { IV_AGENT: "agt_abc", IV_CLASS: "YCL_MONX_AABC_V1" } });
+    expect(calls.find((c) => c.path.endsWith("/plan/steps/8"))!.body).toEqual({ state: "waiting_approval" });
+    expect(calls.some((c) => c.path === "/v1/actions/approve")).toBe(false);
+  });
+
+  it("refuses an action row that would register without a card, and a missing row", async () => {
+    await expect(sap({ noApproval: true }).s.registerCard("agt_abc", signal)).rejects.toMatchObject({ status: 409,
+      body: { code: "register_needs_approval" } });
+    await expect(sap({ missing: true }).s.registerCard("agt_abc", signal)).rejects.toMatchObject({ status: 409,
+      body: { code: "register_action_missing" } });
+  });
+
+  it("approved: the approval is traced and the step is done with the registered operations", async () => {
+    const { calls, s } = sap();
+    expect(await s.registerApprove("agt_abc", { proposalToken: "t".repeat(40), sha256: "a".repeat(64) }, signal))
+      .toEqual({ ok: true, ops: 2 });
+    expect(calls.find((c) => c.path.endsWith("/plan/approvals"))!.body).toMatchObject({ step: 8 });
+    expect(calls.find((c) => c.path.endsWith("/plan/steps/8"))!.body).toMatchObject({ state: "done", produced: { ops: [{ op: "read_x" }, { op: "do_y" }] } });
+  });
+
+  it("SAP refused (no YMONX DEV): the step is an error, never done", async () => {
+    const { calls, s } = sap({ ok: false });
+    expect(await s.registerApprove("agt_abc", { proposalToken: "t".repeat(40), sha256: "a".repeat(64) }, signal))
+      .toEqual({ ok: false, message: "YMONX DEV yetkisi gerekli." });
+    expect(calls.find((c) => c.path.endsWith("/plan/steps/8"))!.body.state).toBe("error");
+    expect(calls.some((c) => c.path.endsWith("/plan/approvals"))).toBe(false);
+    await expect(s.registerApprove("agt_abc", { proposalToken: "x", sha256: "nothex" }, signal)).rejects.toBeInstanceOf(PlanStepError);
+  });
+});
