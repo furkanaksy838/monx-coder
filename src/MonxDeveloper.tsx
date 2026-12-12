@@ -111,7 +111,9 @@ const LANGUAGE_NAMES: Record<string, string> = {
 
 /** Geliştirici devri: the plan card is on for a developer who turned it on in this browser (localStorage
  *  monx.devPlan = "1") until the release; at the release (GD-8) the brain's /v1/me flags.devPlan turns it on for all. */
+let brainDevPlan = false;
 function devPlanOn(): boolean {
+  if (brainDevPlan) return true;              // the release (GD-8): the brain's /v1/me flags.devPlan
   try {
     return window.localStorage.getItem("monx.devPlan") === "1";
   } catch {
@@ -187,6 +189,14 @@ export function MonxDeveloper({
   const [implAgent, setImplAgent] = useState<string | null>(null);
   // geliştirici devri GD-7: an agent made with a plan: no Version oluştur while the plan runs; Yayımla when it is done
   const [planBlocksPublish, setPlanBlocksPublish] = useState(false);
+  const [, setDevPlanFlag] = useState(false);
+  useEffect(() => {
+    // the brain's /v1/me (Coder's /minra/me): flags.devPlan turns the plan card on at the release (GD-8)
+    fetch("/api/monx/minra/me", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((me) => {
+      brainDevPlan = !!me?.flags?.devPlan;
+      setDevPlanFlag(brainDevPlan);
+    }).catch(() => undefined);
+  }, []);
   const [planDone, setPlanDone] = useState(false);
   // Ajan modu (10 Dec 2026): the step on screen; the chat gets it only when the developer asks ("Asistana sor"),
   // never by itself (10 Dec 2026, Furkan: a click into the chat sent questions the developer had not asked)
