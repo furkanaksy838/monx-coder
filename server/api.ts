@@ -13,7 +13,7 @@ import {
   ENHO_URI,
 } from "./sap-enhancement.ts";
 import { createMinraClient, MinraError } from "./minra.ts";
-import { createAgentRoutes } from "./agent-routes.ts";
+import { createAgentRoutes, flowAgentOf } from "./agent-routes.ts";
 import { startExecutor } from "./agent-executor.ts";
 import { takeBackThroughAdt, WRITABLE_SOURCE } from "./sap-repository.ts";
 import {
@@ -1485,6 +1485,19 @@ export function createApi(env: ServerEnv, root: string) {
             throw new Error("En az 15 karakterlik version notu gerekli.");
           if (validateLocal(ws).some((d) => d.severity === "error"))
             throw new Error("Doğrulama hatalarını düzeltin.");
+          // geliştirici devri GD-7: a plan-built agent: the class as SAP has it now (the developer's own edits too) is
+          // audited again right before the publish; the brain's gate refuses a read method that writes (H-8b)
+          const flowId = flowAgentOf(ws);
+          if (flowId) {
+            const plan = (await minra.engine("GET", `/v1/agents/${flowId}/plan`, undefined, AbortSignal.timeout(30_000))).body?.plan;
+            if (plan?.names?.class) {
+              const info = await repository.classInfo(plan.names.class, AbortSignal.timeout(60_000));
+              const audit = await minra.engine("POST", `/v1/agents/${flowId}/plan/audit`, { source: info.source },
+                AbortSignal.timeout(30_000));
+              if (audit.status >= 300 || !audit.body?.ok)
+                throw new Error("Okuma metodunda SAP'ye yazan kod var; Yayımla kapalı.");
+            }
+          }
           // a passed test of exactly these files, or (no test) a written waiver
           const tested = ws.mode === "agent" && typeof input.testRunId === "string" &&
             await agents.passedTest(store.user, ws, input.testRunId);

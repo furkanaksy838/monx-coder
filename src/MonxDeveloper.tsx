@@ -185,6 +185,9 @@ export function MonxDeveloper({
   const [agentFocus, setAgentFocus] = useState<PanelFocus | null>(null);
   // Devir 2 (4 Dec 2026): the agent whose technical layer is being written (ajan uygulama modu)
   const [implAgent, setImplAgent] = useState<string | null>(null);
+  // geliştirici devri GD-7: an agent made with a plan: no Version oluştur while the plan runs; Yayımla when it is done
+  const [planBlocksPublish, setPlanBlocksPublish] = useState(false);
+  const [planDone, setPlanDone] = useState(false);
   // Ajan modu (10 Dec 2026): the step on screen; the chat gets it only when the developer asks ("Asistana sor"),
   // never by itself (10 Dec 2026, Furkan: a click into the chat sent questions the developer had not asked)
   const agentStep = useRef<{ key: string; message: string } | null>(null);
@@ -2634,6 +2637,26 @@ export function MonxDeveloper({
     }
   })();
 
+  useEffect(() => {
+    const flowId = workspace.mode === "agent"
+      ? (workspace.files.find((f) => f.path === "monx.agent.yaml")?.content || "").match(/fioriId:\s*["']?(agt_[A-Za-z0-9_-]{1,60})/)?.[1]
+      : undefined;
+    if (!flowId || !services.engine) {
+      setPlanBlocksPublish(false);
+      setPlanDone(false);
+      return;
+    }
+    let live = true;
+    services.engine("GET", `/agents/${flowId}/plan`).then((r) => {
+      if (!live) return;
+      const plan = r.status < 300 ? r.body?.plan : null;
+      const done = !!plan && plan.steps.every((st: any) => st.kind === "finish" || st.state === "done");
+      setPlanBlocksPublish(!!plan && !done && plan.status !== "published");
+      setPlanDone(!!plan && done);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [workspace.id, workspace.files, services.engine]);
+
   return (
     <div
       ref={rootRef}
@@ -3148,10 +3171,10 @@ export function MonxDeveloper({
                     tooltip={!services.test ? "Deneme testi servisi bağlı değil" : undefined}
                   />
                 ) : null}
-                {workspace.mode === "agent" ? (
+                {workspace.mode === "agent" && !planBlocksPublish ? (
                   <ToolbarButton
                     design="Emphasized"
-                    text={backendKind === "local" ? "Version oluştur" : "Yayınla"}
+                    text={planDone ? "Yayımla" : backendKind === "local" ? "Version oluştur" : "Yayınla"}
                     overflowPriority="NeverOverflow"
                     onClick={() => openDialog("publish")}
                     disabled={!services.publish || !workspace.serverRevision || dirty || !!busy}

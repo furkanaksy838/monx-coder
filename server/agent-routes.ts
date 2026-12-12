@@ -15,6 +15,13 @@ type Engine = (method: "GET" | "POST" | "PUT" | "DELETE", path: string, body: un
   Promise<{ status: number; body: any }>;
 
 /** The request (Fiori Şablonlar > Geliştiriciye gönder) a code agent was made from: monx.agent.yaml > handoff.id. */
+/** Geliştirici devri GD-7: the drawn agent a code agent was made from (monx.agent.yaml handoff.fioriId); its plan's
+ *  gate decides whether it may be published. */
+export function flowAgentOf(ws: { files: { path: string; content: string }[] }): string {
+  const yaml = ws.files.find((f) => f.path === "monx.agent.yaml")?.content || "";
+  return yaml.match(/fioriId:\s*["']?(agt_[A-Za-z0-9_-]{1,60})/)?.[1] || "";
+}
+
 export function requestOf(ws: Workspace): string {
   try {
     const id = (parse(ws.files.find((f) => f.path === "monx.agent.yaml")?.content || "") || {})?.handoff?.id;
@@ -228,7 +235,7 @@ export function createAgentRoutes(opts: { home: (user: string) => string; engine
   async function publishLive(ws: Workspace, releaseNote: string) {
     const settings = agentSettings(ws);
     const out = await opts.engine("POST", "/v1/code-agent/publish", {
-      agentId: ws.id, agentName: ws.name, releaseNote,
+      agentId: ws.id, agentName: ws.name, releaseNote, flowAgentId: flowAgentOf(ws) || undefined,
       files: Object.fromEntries(ws.files.map((f) => [f.path, f.content])),
       settings: { trigger: settings.trigger, sapRead: settings.sapRead, sapActions: settings.sapActions,
         approvers: settings.approvers, description: settings.description },
