@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createPlanSteps, PlanStepError } from "./plan-steps.ts";
 
 /** A brain that keeps one plan (the routes the steps call) and a SAP that keeps one class. */
-function world(opts: { exists?: boolean; activationError?: string; checkError?: string; audit?: unknown[] } = {}) {
+function world(opts: { exists?: boolean; activationError?: string; checkError?: string; audit?: unknown[]; steps?: any[] } = {}) {
   const calls: { method: string; path: string; body: any }[] = [];
   const plan = {
     names: { class: "YCL_MONX_AABC_V1" },
-    steps: [{ n: 5, kind: "skeleton" }, { n: 6, kind: "method", block: "read", produced: { body: "ev_outcome = `found`." } },
+    steps: opts.steps || [{ n: 5, kind: "skeleton" }, { n: 6, kind: "method", block: "read", produced: { body: "ev_outcome = `found`." } },
       { n: 7, kind: "quality" }],
   };
   const objects: any[] = [];
@@ -21,10 +21,11 @@ function world(opts: { exists?: boolean; activationError?: string; checkError?: 
     if (p === "/plan/testclass") return { status: 200, body: { source: "CLASS ltc_contract" } };
     if (p === "/plan/name-check") return { status: 200, body: { decision: body.existsInSap ? "new_name" : "use" } };
     if (p === "/sap-objects") { objects.push(body); return { status: 200, body }; }
+    if (/\/plan\/steps\/\d+\/attempt$/.test(p)) return { status: 200, body: { decision: { continue: true, attempt: 1, limit: 3 } } };
     return { status: 200, body: {} };
   };
   let source = opts.exists ? "CLASS existing" : "";
-  const sap = { written: [] as any[] };
+  const sap = { written: [] as any[], taken: [] as any[] };
   const repo = {
     async classInfo() { return { exists: !!source, active: true, package: "$TMP", source }; },
     async applyObjects(input: any) {
@@ -36,6 +37,7 @@ function world(opts: { exists?: boolean; activationError?: string; checkError?: 
     async syntaxCheck() { return opts.checkError ? [{ severity: "error", message: opts.checkError }] : []; },
     async writeTestClasses() { return { ok: true, errors: [] }; },
     async unitRun() { return { methods: [{ alerts: [] }, { alerts: [] }], alerts: [] }; },
+    async takeBack(input: any) { sap.taken.push(input.objects[0]); source = ""; return { results: [{ seq: 1, ok: true, message: "" }] }; },
   };
   return { steps: createPlanSteps(engine as any, repo as any), calls, objects, sap };
 }
@@ -62,7 +64,9 @@ describe("plan steps (GD-4)", () => {
     expect(out.ok).toBe(false);
     expect(w.objects[0]).toMatchObject({ state: "sap_half", lastError: "The source code of this class is incomplete" });
     const last = posts(w.calls, "/plan/steps/5").pop()!.body;
-    expect(last).toMatchObject({ state: "sap_half", attempt: "after" });
+    expect(last).toMatchObject({ state: "sap_half" });
+    expect(posts(w.calls, "/plan/steps/5/attempt")[0].body).toMatchObject({ phase: "after" });   // the brain decides
+    expect(out.decision).toMatchObject({ continue: true });
   });
 
   it("a method's body is merged on the brain and checked without saving; a check error is a repair, not a write", async () => {
@@ -71,7 +75,8 @@ describe("plan steps (GD-4)", () => {
     expect(d.ok).toBe(false);
     expect(d.check[0].message).toBe("Field LV_X is unknown");
     expect(w.sap.written).toHaveLength(0);
-    expect(posts(w.calls, "/plan/steps/6")[0].body).toMatchObject({ attempt: "before" });
+    expect(posts(w.calls, "/plan/steps/6/attempt")[0].body).toMatchObject({ phase: "before", errors: 1 });
+    expect(d.decision).toMatchObject({ continue: true });
     expect(posts(w.calls, "/plan/merge")[0].body).toMatchObject({ block: "read", source: "CLASS existing",
       body: "ev_outcome = `found`." });                                     // the model's body from the plan
   });
@@ -94,6 +99,22 @@ describe("plan steps (GD-4)", () => {
     expect(posts(w.calls, "/plan/steps/6").pop()!.body.state).toBe("done");
     const q = await w.steps.quality("agt_abc", {}, sig());
     expect(q).toMatchObject({ ok: true, tests: 2, alerts: 0 });
+  });
+
+  it("Geri al: the skeleton this plan created is deleted after its card; a method goes back to the version before", async () => {
+    const w = world({ exists: true, steps: [
+      { n: 5, kind: "skeleton", label: "Sınıf iskeleti", produced: { created: true } },
+      { n: 6, kind: "method", block: "read", label: "Metot", produced: { previous: "CLASS before" } },
+      { n: 7, kind: "quality" }] });
+    const sk = await w.steps.undo("agt_abc", 5, {}, sig());
+    expect(sk.ok).toBe(true);
+    expect(w.sap.taken[0]).toMatchObject({ type: "CLAS", name: "YCL_MONX_AABC_V1", action: "CREATED" });
+    expect(w.objects.pop()).toMatchObject({ state: "removed" });
+    expect(posts(w.calls, "/plan/approvals").pop()!.body.what).toContain("Geri al");
+    const m = await w.steps.undo("agt_abc", 6, {}, sig());
+    expect(m.ok).toBe(true);
+    expect(w.sap.written.pop()).toMatchObject({ kind: "E", source: "CLASS before" });          // the version before
+    await expect(w.steps.undo("agt_abc", 7, {}, sig())).rejects.toThrow("nothing_to_undo");
   });
 
   it("the name check asks SAP and lets the brain decide; bad input is refused", async () => {

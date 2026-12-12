@@ -22,6 +22,8 @@ export interface PlanRepo {
   syntaxCheck(input: { uri: string; sourceUri: string; source: string }, signal: AbortSignal): Promise<any[]>;
   writeTestClasses(input: { name: string; source: string; request: string }, signal: AbortSignal): Promise<{ ok: boolean; errors: string[] }>;
   unitRun(input: { uri: string }, signal: AbortSignal): Promise<{ methods: { alerts: unknown[] }[]; alerts: unknown[] }>;
+  takeBack(input: { objects: { seq: number; type: "CLAS"; name: string; action: "CREATED" | "CHANGED"; request: string; old: string }[] },
+    signal: AbortSignal): Promise<{ results: { seq: number; ok: boolean; message: string }[] } | any>;
 }
 
 export class PlanStepError extends Error {
@@ -62,6 +64,11 @@ export function createPlanSteps(engine: EngineCall, repo: PlanRepo) {
     if (!REQUEST.test(r)) throw new PlanStepError(400, { code: "invalid_request" });
     return r;
   };
+  /** GD-5: a failed attempt goes to the brain, which decides whether the model may try again (limits, stop rules). */
+  const attempt = (aid: string, n: number, phase: "before" | "after", messages: string[], signal: AbortSignal,
+    extra: Record<string, unknown> = {}) =>
+    call(aid, "POST", `/plan/steps/${n}/attempt`, { phase, signature: signature(messages[0] || ""), errors: messages.length || 1,
+      ...extra }, signal).then((r) => r.decision);
   const failedWrite = (out: Awaited<ReturnType<PlanRepo["applyObjects"]>>) =>
     out.results.flatMap((r) => r.errors.map((e) => e.message)).concat(out.activationErrors);
 
@@ -101,11 +108,13 @@ export function createPlanSteps(engine: EngineCall, repo: PlanRepo) {
       if (errors.length || !out.activated) {
         if (wrote) await record(aid, sk.class, "sap_half", request, errors.join(" · ").slice(0, 2000), signal);
         await report(aid, s.n, { state: wrote ? "sap_half" : "error", error: { signature: signature(errors[0] || "activation"),
-          message: errors.join("\n") }, attempt: "after" }, signal);
-        return { ok: false, class: sk.class, errors };
+          message: errors.join("\n") } }, signal);
+        const decision = await attempt(aid, s.n, "after", errors, signal);
+        return { ok: false, class: sk.class, errors, decision };
       }
       await record(aid, sk.class, "active", request, undefined, signal);
-      await report(aid, s.n, { state: "done", produced: { class: sk.class, package: pkg, request },
+      await report(aid, s.n, { state: "done", produced: { class: sk.class, package: pkg, request, created: !info.exists,
+        previous: info.exists ? info.source.slice(0, 200_000) : "" },
         checks: [{ name: "etkin", ok: true }] }, signal);
       return { ok: true, class: sk.class };
     },
@@ -130,10 +139,14 @@ export function createPlanSteps(engine: EngineCall, repo: PlanRepo) {
           .filter((m: any) => m.severity === "error");
       }
       const ok = !problems.length && !check.length;
-      if (!ok)       // a repair before the write: counted, no approval (GD-5)
-        await report(aid, s.n, { error: { signature: signature(problems[0] || check[0]?.message || ""),
-          message: [...problems, ...check.map((m: any) => m.message)].join("\n") }, attempt: "before" }, signal);
-      return { ok, step: s.n, method: merged.method, source: merged.source, current: info.source, problems, check };
+      let decision: any = null;
+      if (!ok) {     // a repair before the write: counted, no approval (GD-5); the brain says whether it may go on
+        const messages = [...problems, ...check.map((m: any) => m.message)];
+        await report(aid, s.n, { error: { signature: signature(messages[0] || ""), message: messages.join("\n") } }, signal);
+        decision = await attempt(aid, s.n, "before", messages, signal,
+          merged.audit?.length ? { violations: [] } : {});
+      }
+      return { ok, step: s.n, source: merged.source, current: info.source, problems, check, decision };
     },
 
     /** After the card: the merged class written and activated; the method's step done or "SAP'de yarım". */
@@ -145,18 +158,49 @@ export function createPlanSteps(engine: EngineCall, repo: PlanRepo) {
       const audit = await call(aid, "POST", "/plan/audit", { source: input.source }, signal);
       if (!audit.ok) throw new PlanStepError(422, { code: "read_audit_failed", audit: audit.audit });
       await call(aid, "POST", "/plan/approvals", { step: s.n, what: `Metot ${s.block} (${cls}${request ? ", " + request : ""})` }, signal);
+      const before = await repo.classInfo(cls, signal);          // Geri al restores this (GD-5.4)
+      await report(aid, s.n, { produced: { previous: before.source.slice(0, 200_000) } }, signal);
       const out = await repo.applyObjects({ objects: [{ seq: 1, type: "CLAS", name: cls, kind: "E", package: "",
         title: `monX ajanı ${aid}`.slice(0, 60), source: input.source, request }], activate: true }, signal);
       const errors = failedWrite(out);
       if (errors.length || !out.activated) {
         await record(aid, cls, "sap_half", request, errors.join(" · ").slice(0, 2000), signal);
         await report(aid, s.n, { state: "sap_half", error: { signature: signature(errors[0] || "activation"),
-          message: errors.join("\n") }, attempt: "after" }, signal);
-        return { ok: false, errors };
+          message: errors.join("\n") } }, signal);
+        return { ok: false, errors, decision: await attempt(aid, s.n, "after", errors, signal) };
       }
       await record(aid, cls, "active", request, undefined, signal);
       await report(aid, s.n, { state: "done", checks: [{ name: "etkin", ok: true }, { name: "imza", ok: true }] }, signal);
       return { ok: true };
+    },
+
+    /** GD-5.4 Geri al, after its card: only what this step wrote. A class this plan created is deleted (the skeleton);
+     *  otherwise the version before the step is written back. A released request is never touched: the undo goes into
+     *  the plan's open request as a new change. */
+    async undo(aid: string, n: number, input: { request?: string }, signal: AbortSignal) {
+      const request = checkRequest(input.request);
+      const p = await planOf(aid, signal);
+      const s = p.steps.find((x: any) => x.n === n);
+      if (!s || !["skeleton", "method"].includes(s.kind)) throw new PlanStepError(409, { code: "nothing_to_undo", step: n });
+      const cls = p.names?.class;
+      await call(aid, "POST", "/plan/approvals", { step: n, what: `Geri al: ${s.label} (${cls})` }, signal);
+      if (s.kind === "skeleton" && s.produced?.created) {
+        const back = await repo.takeBack({ objects: [{ seq: 1, type: "CLAS", name: cls, action: "CREATED", request, old: "" }] }, signal);
+        const gone = !(await repo.classInfo(cls, signal)).exists;
+        if (gone) {
+          await record(aid, cls, "removed", request, undefined, signal);
+          await report(aid, n, { state: "pending" }, signal);
+        }
+        return { ok: gone, results: back?.results };
+      }
+      const previous = String(s.produced?.previous || "");
+      if (!previous) throw new PlanStepError(409, { code: "no_previous_version", step: n });
+      const out = await repo.applyObjects({ objects: [{ seq: 1, type: "CLAS", name: cls, kind: "E", package: "",
+        title: `monX ajanı ${aid}`.slice(0, 60), source: previous, request }], activate: true }, signal);
+      const errors = failedWrite(out);
+      await record(aid, cls, errors.length ? "sap_half" : "active", request, errors.join(" · ") || undefined, signal);
+      if (!errors.length) await report(aid, n, { state: "pending" }, signal);
+      return { ok: !errors.length, errors };
     },
 
     /** Quality: the contracts' test class in its include, ABAP Unit; a failing test keeps the step from ✓. */

@@ -16,13 +16,18 @@ import type { DeveloperServices } from "./contracts";
 type Engine = NonNullable<DeveloperServices["engine"]>;
 type PlanStep = NonNullable<DeveloperServices["planStep"]>;
 type Step = { n: number; kind: string; label: string; state: string; symbol: string; block?: string;
-  produced: Record<string, any>; errors: { message: string; signature: string }[]; attempts: { before: number; after: number } };
+  produced: Record<string, any>; errors: { message: string; signature: string }[]; attempts: { before: number; after: number };
+  stopped?: string | null; options?: string[] };
 type Plan = { planId: string; status: string; steps: Step[]; names: { class?: string; methods?: Record<string, string> };
   approvals: { step: number; by: string; at: string; what: string }[]; job: { state: string; step: number } | null; rev: number };
 type Decisions = { required: { key: string; question: string; met: boolean }[]; missing: string[]; ledger: { question: string; answer: string }[] };
 type Card = { step: number; kind: "skeleton" | "method" | "quality"; title: string; source?: string; current?: string;
-  problems?: string[]; check?: { message: string; line?: number }[]; ok: boolean; block?: string };
+  problems?: string[]; check?: { message: string; line?: number }[]; ok: boolean; block?: string; stopped?: boolean };
 
+const STOP_TEXT: Record<string, string> = {
+  limit: "onarım sınırı doldu", same_error: "aynı hata iki kez geldi", more_errors: "hata sayısı arttı",
+  same_prohibition: "aynı yasak ikinci kez denendi", step_tokens: "adımın model bütçesi doldu", rollback_limit: "geri dönüş sınırı doldu",
+};
 const STATE_TEXT: Record<string, string> = {
   pending: "bekliyor", running: "çalışıyor", waiting_approval: "onay bekliyor", paused: "duraklatıldı", recheck: "yeniden kontrol",
   done: "bitti", error: "hata", interrupted: "yarıda kaldı", sap_half: "SAP'de yarım",
@@ -133,7 +138,7 @@ export function DevPlanCard(props: {
         }
         const d = await must(planStep(agentId, `method/${current.block}`, {}));
         setCard({ step: current.n, kind: "method", block: current.block, title: current.label, source: d.source, current: d.current,
-          problems: d.problems, check: d.check, ok: d.ok });
+          problems: d.problems, check: d.check, ok: d.ok, stopped: d.decision && d.decision.continue === false });
       });
     } else if (current.kind === "quality") {
       setCard({ step: current.n, kind: "quality", title: "Test sınıfı ve ABAP Unit", ok: true });
@@ -179,6 +184,25 @@ export function DevPlanCard(props: {
               <div className="plan-step-body">
                 {Object.keys(s.produced || {}).filter((k) => k !== "body").map((k) => <div key={k}>{k}: {String(s.produced[k])}</div>)}
                 {s.errors.slice(-3).map((e, i) => <MessageStrip key={i} design="Critical" hideCloseButton>{e.message}</MessageStrip>)}
+                {s.state === "error" && (s.options || []).length > 0 && (
+                  <div className="plan-stop">
+                    <MessageStrip design="Negative" hideCloseButton>Adım durdu: {STOP_TEXT[s.stopped || ""] || s.stopped}</MessageStrip>
+                    {s.options!.includes("retry") && <Button disabled={!!busy} onClick={() => run("monX tekrar deniyor", async () => {
+                      await must(engine("POST", `/agents/${agentId}/plan/steps/${s.n}/retry`, {}));
+                    })}>monX tekrar denesin</Button>}
+                    {s.options!.includes("self_fix") && <Button design="Transparent" onClick={() => setError(
+                      "Editörde Sorunlar panelinden ya da 'monX düzeltsin' ile düzeltin; bitince bu adımda Sıradaki adım ile kontrol edilir.")}>
+                      Kendim düzelteyim</Button>}
+                    {s.options!.includes("rollback") && ["skeleton", "method"].includes(s.kind) &&
+                      <Button design="Transparent" disabled={!!busy} onClick={() => {
+                        if (window.confirm(`${s.label}: bu adımın SAP'ye yazdıkları geri alınsın mı?`))
+                          run("Geri alınıyor", async () => {
+                            const out = await must(planStep(agentId, `undo/${s.n}`, { request }));
+                            if (out.ok === false) throw new Error((out.errors || []).join(" · ") || "Geri alınamadı.");
+                          });
+                      }}>Geri al</Button>}
+                  </div>
+                )}
                 {plan.approvals.filter((a) => a.step === s.n).map((a, i) =>
                   <div key={i} className="plan-approval">✓ {a.what} · {a.by} · {a.at}</div>)}
               </div>
@@ -203,7 +227,7 @@ export function DevPlanCard(props: {
           <div className="plan-card-actions">
             {card.ok
               ? <Button design="Emphasized" disabled={!!busy || (card.kind === "skeleton" && !pkg)} onClick={approve}>Onayla ve SAP'ye yaz</Button>
-              : card.kind === "method" && <Button design="Emphasized" disabled={!!busy}
+              : card.kind === "method" && !card.stopped && <Button design="Emphasized" disabled={!!busy}
                   onClick={() => { const c = card; setCard(null); next({ error: [...(c.problems || []), ...(c.check || []).map((m) => m.message)].join("\n"),
                     body: "" }); }}>monX düzeltsin</Button>}
             <Button design="Transparent" onClick={() => setCard(null)}>Vazgeç</Button>
