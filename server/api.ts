@@ -1,3 +1,4 @@
+import { createPlanSteps, PlanStepError } from "./plan-steps.ts";
 import { parse as parseYaml } from "yaml";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
@@ -1402,6 +1403,29 @@ export function createApi(env: ServerEnv, root: string) {
       }
       if (route === "/validate" && req.method === "POST") {
         json(res, 200, validateLocal(parseWorkspace(input.workspace)));
+        return;
+      }
+      // Geliştirici devri GD-4: the plan's SAP steps (the plan itself is the brain's, read and changed via /minra/engine).
+      // A draft (name-check, skeleton, method/<block>) never writes; the write paths run after the step's card.
+      const planStep = /^\/plan\/(agt_[A-Za-z0-9_-]{1,60})\/(name-check|skeleton|skeleton\/write|quality|method\/([A-Za-z0-9_-]{1,64})(\/write)?)$/.exec(route);
+      if (planStep && req.method === "POST") {
+        const [, aid, what, block, write] = planStep;
+        const input = ((await body(req, 2_500_000)) || {}) as any;
+        const steps = createPlanSteps((m, p, b, s) => minra.engine(m, p, b, s), repository as any);
+        const signal = AbortSignal.timeout(180_000);
+        try {
+          const out = what === "name-check" ? await steps.nameCheck(aid, signal)
+            : what === "skeleton" ? await steps.skeletonDraft(aid, signal)
+            : what === "skeleton/write" ? await steps.skeletonWrite(aid, input, signal)
+            : what === "quality" ? await steps.quality(aid, input, signal)
+            : write ? await steps.methodWrite(aid, block, input, signal)
+            : await steps.methodDraft(aid, block, input, signal);
+          if (/write|quality/.test(what)) console.log(`[monx] /plan ${aid.slice(0, 12)} ${what} ${currentUser(env)}`);
+          json(res, 200, out);
+        } catch (e: any) {
+          if (e instanceof PlanStepError) json(res, e.status, e.body);
+          else json(res, e instanceof MinraError ? e.status : 502, { error: e?.message || String(e) });
+        }
         return;
       }
       // Test et (editor): runs the workspace as it is in the editor, in a container
