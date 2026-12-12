@@ -13,6 +13,7 @@ import { ApplyDialog } from "./ApplyDialog";
 import { DataPreviewDialog } from "./DataPreviewDialog";
 import { NotificationBell } from "./NotificationBell";
 import { AgentMode } from "./AgentMode";
+import { DevPlanCard } from "./DevPlanCard";
 import { stepPrompt, stepWorkspace } from "./agent-mode";
 import { codeAgentFromMode, codeAgentOf, updateFromTemplate } from "./module-domain";
 import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
@@ -107,6 +108,16 @@ const LANGUAGE_NAMES: Record<string, string> = {
   abap: "ABAP", json: "JSON", yaml: "YAML", xml: "XML", python: "Python", javascript: "JavaScript",
   typescript: "TypeScript", markdown: "Markdown", html: "HTML", css: "CSS", plaintext: "Metin",
 };
+
+/** Geliştirici devri: the plan card is on for a developer who turned it on in this browser (localStorage
+ *  monx.devPlan = "1") until the release; at the release (GD-8) the brain's /v1/me flags.devPlan turns it on for all. */
+function devPlanOn(): boolean {
+  try {
+    return window.localStorage.getItem("monx.devPlan") === "1";
+  } catch {
+    return false;
+  }
+}
 
 export function MonxDeveloper({
   initialWorkspace,
@@ -3665,7 +3676,12 @@ export function MonxDeveloper({
             )}
           </section>
       </main>
-      {implAgent && services.engine && (
+      {implAgent && services.engine && services.planStep && devPlanOn() && (
+        // Geliştirici devri GD-4: the plan card instead of the step screens (off until the release, GD-8)
+        <DevPlanCard agentId={implAgent} engine={services.engine} planStep={services.planStep} onClose={closeAgentMode}
+          returnHandoff={services.returnAgentTemplate} />
+      )}
+      {implAgent && services.engine && !(services.planStep && devPlanOn()) && (
         <AgentMode agentId={implAgent} engine={services.engine} onClose={closeAgentMode}
           unitRun={services.unitRun} atcCheck={services.atcCheck}
           takeHandoff={services.takeAgentTemplate} returnHandoff={services.returnAgentTemplate}

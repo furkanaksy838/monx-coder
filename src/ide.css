@@ -2166,3 +2166,26 @@ body.monx-resizing-rows {
 /* Ajan modu: who has something left on a step (10 Dec 2026) */
 .agent-mode-flow-who { font-size: 0.75rem; color: var(--sapNeutralTextColor, #556b82); margin-left: auto; }
 .agent-step-value { white-space: pre-wrap; }
+
+/* Geliştirici devri GD-4: the plan card (DevPlanCard) */
+.monx-plan-card { position: fixed; inset: 3rem 22rem 1rem 16rem; z-index: 40; display: flex; flex-direction: column; gap: .5rem;
+  overflow: auto; padding: .75rem 1rem; background: var(--sapBackgroundColor, #fff); border: 1px solid var(--sapGroup_TitleBorderColor, #d9d9d9);
+  border-radius: .5rem; box-shadow: 0 .25rem 1rem rgba(0, 0, 0, .12); }
+.monx-plan-card .plan-summary { display: flex; flex-direction: column; gap: .25rem; padding: .5rem; border-radius: .375rem;
+  background: var(--sapList_Background, #f7f7f7); }
+.monx-plan-card .plan-request { font-weight: 600; }
+.monx-plan-card .plan-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .125rem; }
+.monx-plan-card .plan-step-head { display: flex; gap: .5rem; align-items: center; width: 100%; padding: .375rem .5rem; border: 0;
+  background: transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; border-radius: .25rem; }
+.monx-plan-card .plan-step.current .plan-step-head { background: var(--sapList_SelectionBackgroundColor, #e5f0fa); }
+.monx-plan-card .plan-symbol { width: 1.25rem; text-align: center; }
+.monx-plan-card .state-done .plan-symbol { color: var(--sapPositiveColor, #107e3e); }
+.monx-plan-card .state-error .plan-symbol, .monx-plan-card .state-sap_half .plan-symbol { color: var(--sapNegativeColor, #bb0000); }
+.monx-plan-card .plan-attempts { margin-left: auto; font-size: .75rem; opacity: .7; }
+.monx-plan-card .plan-step-body { padding: .25rem 2.25rem .5rem; font-size: .8125rem; display: flex; flex-direction: column; gap: .25rem; }
+.monx-plan-card .plan-sap-card { border: 1px solid var(--sapGroup_TitleBorderColor, #d9d9d9); border-radius: .375rem; padding: .5rem;
+  display: flex; flex-direction: column; gap: .5rem; }
+.monx-plan-card .plan-source { max-height: 22rem; overflow: auto; font-size: .75rem; margin: 0; padding: .5rem;
+  background: var(--sapShell_Background, #f2f2f2); border-radius: .25rem; }
+.monx-plan-card .plan-transport, .monx-plan-card .plan-card-actions, .monx-plan-card .plan-decision { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.monx-plan-card .plan-decision input, .monx-plan-card .plan-transport input { min-width: 14rem; padding: .25rem .375rem; }

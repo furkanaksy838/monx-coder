@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Bar } from "@ui5/webcomponents-react/Bar";
+import { BusyIndicator } from "@ui5/webcomponents-react/BusyIndicator";
+import { Button } from "@ui5/webcomponents-react/Button";
+import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
+import { Title } from "@ui5/webcomponents-react/Title";
+import type { DeveloperServices } from "./contracts";
+
+/**
+ * Geliştirici devri GD-4 (12 Dec 2026): the plan card. "Ajanı uygula" opens it instead of the step screens (Ajan modu)
+ * when the new flow is on. The whole plan is shown first: the business request on top, the steps below, Başla and Geri
+ * gönder at the bottom. Başla does the preparation (names, contracts: no SAP write), then the SAP steps one by one, each
+ * write after its card (the skeleton, every method, quality). The plan lives on the brain: a closed browser or a new
+ * chat loses nothing; Duraklat / Devam stop and go on.
+ */
+type Engine = NonNullable<DeveloperServices["engine"]>;
+type PlanStep = NonNullable<DeveloperServices["planStep"]>;
+type Step = { n: number; kind: string; label: string; state: string; symbol: string; block?: string;
+  produced: Record<string, any>; errors: { message: string; signature: string }[]; attempts: { before: number; after: number } };
+type Plan = { planId: string; status: string; steps: Step[]; names: { class?: string; methods?: Record<string, string> };
+  approvals: { step: number; by: string; at: string; what: string }[]; job: { state: string; step: number } | null; rev: number };
+type Decisions = { required: { key: string; question: string; met: boolean }[]; missing: string[]; ledger: { question: string; answer: string }[] };
+type Card = { step: number; kind: "skeleton" | "method" | "quality"; title: string; source?: string; current?: string;
+  problems?: string[]; check?: { message: string; line?: number }[]; ok: boolean; block?: string };
+
+const STATE_TEXT: Record<string, string> = {
+  pending: "bekliyor", running: "çalışıyor", waiting_approval: "onay bekliyor", paused: "duraklatıldı", recheck: "yeniden kontrol",
+  done: "bitti", error: "hata", interrupted: "yarıda kaldı", sap_half: "SAP'de yarım",
+};
+
+export function DevPlanCard(props: {
+  agentId: string; engine: Engine; planStep: PlanStep; onClose: () => void;
+  returnHandoff?: (id: string, note: string) => Promise<unknown>;
+}) {
+  const { agentId, engine, planStep } = props;
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [decisions, setDecisions] = useState<Decisions | null>(null);
+  const [task, setTask] = useState<any>(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [card, setCard] = useState<Card | null>(null);
+  const [pkg, setPkg] = useState("");
+  const [request, setRequest] = useState("");
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<number | null>(null);
+  const alive = useRef(true);
+
+  const load = useCallback(async () => {
+    const r = await engine("GET", `/agents/${agentId}/plan`);
+    if (r.status >= 300) throw new Error(r.body?.code || r.body?.error || `HTTP ${r.status}`);
+    let p = r.body.plan;
+    if (!p) {
+      const o = await engine("POST", `/agents/${agentId}/plan`, {});
+      if (o.status >= 300) throw new Error(o.body?.code || `HTTP ${o.status}`);
+      p = o.body.plan;
+    }
+    if (!alive.current) return;
+    setPlan(p);
+    const d = await engine("GET", `/agents/${agentId}/plan/decisions`);
+    if (d.status < 300) setDecisions(d.body);
+    const sk = p.steps.find((s: Step) => s.kind === "skeleton");
+    if (sk?.produced?.package) setPkg(sk.produced.package);
+    if (sk?.produced?.request) setRequest(sk.produced.request);
+  }, [agentId, engine]);
+
+  useEffect(() => {
+    alive.current = true;
+    load().catch((e) => setError(String(e?.message || e)));
+    engine("GET", `/agents/${agentId}/handoff`).then((r) => r.status < 300 && setTask(r.body)).catch(() => undefined);
+    return () => { alive.current = false; };
+  }, [agentId, engine, load]);
+
+  async function run(label: string, fn: () => Promise<void>) {
+    setBusy(label);
+    setError("");
+    try {
+      await fn();
+      await load();
+    } catch (e: any) {
+      setError(String(e?.message || e));
+    } finally {
+      setBusy("");
+    }
+  }
+  const must = async (r: Promise<{ status: number; body: any }>) => {
+    const out = await r;
+    if (out.status >= 300) throw new Error(out.body?.code ? `${out.body.code}${out.body.missing ? ": " + out.body.missing.join(", ") : ""}`
+      : out.body?.error || `HTTP ${out.status}`);
+    return out.body;
+  };
+  const current = plan?.steps.find((s) => !["done"].includes(s.state));
+  const started = plan && plan.status !== "open";
+  const missing = decisions?.missing || [];
+
+  async function start() {
+    await run("Başlatılıyor", async () => {
+      await must(engine("POST", `/agents/${agentId}/plan/start`, {}));
+      await must(engine("POST", `/agents/${agentId}/plan/prepare`, {}));       // names and contracts, no SAP write
+      await must(planStep(agentId, "name-check", {}));                         // SAP read only
+    });
+  }
+  async function decide(key: string) {
+    const answer = (answers[key] || "").trim();
+    if (!answer) return;
+    await run("Karar kaydediliyor", async () => {
+      await must(engine("POST", `/agents/${agentId}/plan/decisions`, { key, answer }));
+    });
+  }
+  async function waitBody(n: number) {
+    for (let i = 0; i < 120; i++) {
+      const p = (await must(engine("GET", `/agents/${agentId}/plan`))).plan as Plan;
+      const s = p.steps.find((x) => x.n === n)!;
+      if (p.job && p.job.step === n && p.job.state !== "running" && p.job.state !== "done")
+        throw new Error(`Model işi: ${p.job.state}`);
+      if (s.produced?.body && (!p.job || p.job.state !== "running")) return;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    throw new Error("Gövde 4 dakikada gelmedi.");
+  }
+  async function next(repair?: { error: string; body: string }) {
+    if (!current) return;
+    if (current.kind === "skeleton") {
+      await run("İskelet hazırlanıyor", async () => {
+        const d = await must(planStep(agentId, "skeleton", {}));
+        setCard({ step: current.n, kind: "skeleton", title: `Sınıf iskeleti · ${d.class}`, source: d.source, current: d.current,
+          problems: d.problems, ok: !d.problems?.length });
+      });
+    } else if (current.kind === "method") {
+      await run(repair ? "monX düzeltiyor" : "Gövde yazılıyor", async () => {
+        if (repair || !current.produced?.body) {
+          await must(engine("POST", `/agents/${agentId}/plan/steps/${current.n}/generate`, repair ? { repair } : {}));
+          await waitBody(current.n);
+        }
+        const d = await must(planStep(agentId, `method/${current.block}`, {}));
+        setCard({ step: current.n, kind: "method", block: current.block, title: current.label, source: d.source, current: d.current,
+          problems: d.problems, check: d.check, ok: d.ok });
+      });
+    } else if (current.kind === "quality") {
+      setCard({ step: current.n, kind: "quality", title: "Test sınıfı ve ABAP Unit", ok: true });
+    }
+  }
+  async function approve() {
+    if (!card) return;
+    await run("SAP'ye yazılıyor", async () => {
+      const input = { package: pkg, request };
+      const out = card.kind === "skeleton" ? await must(planStep(agentId, "skeleton/write", input))
+        : card.kind === "method" ? await must(planStep(agentId, `method/${card.block}/write`, { source: card.source, request }))
+        : await must(planStep(agentId, "quality", { request }));
+      if (out.ok === false) throw new Error((out.errors || []).join(" · ") || "SAP yazmadı.");
+      setCard(null);
+    });
+  }
+
+  if (!plan) {
+    return <div className="monx-plan-card">{error ? <MessageStrip design="Negative">{error}</MessageStrip> : <BusyIndicator active />}</div>;
+  }
+  return (
+    <div className="monx-plan-card" data-plan={plan.planId}>
+      <Bar startContent={<Title level="H4">{task?.name || agentId}</Title>}
+        endContent={<Button design="Transparent" onClick={props.onClose}>Kapat</Button>} />
+      <section className="plan-summary">
+        <div className="plan-request">{task?.document?.description || task?.handoff?.note || "İş isteği"}</div>
+        <div className="plan-status">Durum: <b>{STATE_TEXT[plan.status] || plan.status}</b>
+          {plan.names?.class ? <> · Sınıf <code>{plan.names.class}</code></> : null}</div>
+      </section>
+      {error && <MessageStrip design="Negative" hideCloseButton>{error}</MessageStrip>}
+      {busy && <MessageStrip design="Information" hideCloseButton>{busy}…</MessageStrip>}
+
+      <ol className="plan-steps">
+        {plan.steps.map((s) => (
+          <li key={s.n} className={`plan-step state-${s.state} ${current?.n === s.n ? "current" : ""}`}>
+            <button type="button" className="plan-step-head" onClick={() => setOpen(open === s.n ? null : s.n)}>
+              <span className="plan-symbol" title={STATE_TEXT[s.state]}>{s.symbol}</span>
+              <span className="plan-label">{s.n}. {s.label}</span>
+              {(s.attempts.before > 0 || s.attempts.after > 0) &&
+                <span className="plan-attempts">Onarım {s.attempts.before}/3 · {s.attempts.after}/2</span>}
+            </button>
+            {open === s.n && (
+              <div className="plan-step-body">
+                {Object.keys(s.produced || {}).filter((k) => k !== "body").map((k) => <div key={k}>{k}: {String(s.produced[k])}</div>)}
+                {s.errors.slice(-3).map((e, i) => <MessageStrip key={i} design="Critical" hideCloseButton>{e.message}</MessageStrip>)}
+                {plan.approvals.filter((a) => a.step === s.n).map((a, i) =>
+                  <div key={i} className="plan-approval">✓ {a.what} · {a.by} · {a.at}</div>)}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+
+      {card && (
+        <section className="plan-sap-card">
+          <Title level="H5">{card.title}</Title>
+          {card.problems?.length ? <MessageStrip design="Critical" hideCloseButton>{card.problems.join(" · ")}</MessageStrip> : null}
+          {card.check?.length ? <MessageStrip design="Negative" hideCloseButton>
+            {card.check.map((m) => `${m.line ? m.line + ": " : ""}${m.message}`).join(" · ")}</MessageStrip> : null}
+          {card.source && <pre className="plan-source">{card.source}</pre>}
+          {card.kind === "skeleton" && (
+            <div className="plan-transport">
+              <label>Paket <input value={pkg} onChange={(e) => setPkg(e.target.value.toUpperCase())} placeholder="Z_MONX_DEVIR_TEST" /></label>
+              <label>Request <input value={request} onChange={(e) => setRequest(e.target.value.toUpperCase())} placeholder="MBPK900123" /></label>
+            </div>
+          )}
+          <div className="plan-card-actions">
+            {card.ok
+              ? <Button design="Emphasized" disabled={!!busy || (card.kind === "skeleton" && !pkg)} onClick={approve}>Onayla ve SAP'ye yaz</Button>
+              : card.kind === "method" && <Button design="Emphasized" disabled={!!busy}
+                  onClick={() => { const c = card; setCard(null); next({ error: [...(c.problems || []), ...(c.check || []).map((m) => m.message)].join("\n"),
+                    body: "" }); }}>monX düzeltsin</Button>}
+            <Button design="Transparent" onClick={() => setCard(null)}>Vazgeç</Button>
+          </div>
+        </section>
+      )}
+
+      {!started && missing.length > 0 && (
+        <section className="plan-decisions">
+          <MessageStrip design="Critical" hideCloseButton>
+            İş kullanıcısının vermediği zorunlu kararlar var; Başla bunlar olmadan açılmaz. Kararı siz verin ya da Geri gönderin.
+          </MessageStrip>
+          {decisions!.required.filter((r) => !r.met).map((r) => (
+            <div key={r.key} className="plan-decision">
+              <div>{r.question}</div>
+              <input value={answers[r.key] || ""} onChange={(e) => setAnswers({ ...answers, [r.key]: e.target.value })} />
+              <Button disabled={!(answers[r.key] || "").trim() || !!busy} onClick={() => decide(r.key)}>Uygula</Button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <Bar className="plan-actions" endContent={
+        <>
+          {!started && <Button design="Emphasized" disabled={!!busy || missing.length > 0} onClick={start}>Başla</Button>}
+          {!started && props.returnHandoff && task?.handoff?.id && (
+            <Button design="Transparent" disabled={!!busy} onClick={() => {
+              const note = window.prompt("Geri gönderme nedeni (iş kullanıcısına gider):") || "";
+              if (note.trim()) run("Geri gönderiliyor", async () => { await props.returnHandoff!(task.handoff.id, note); });
+            }}>Geri gönder</Button>
+          )}
+          {started && plan.status !== "paused" && current && !card && ["skeleton", "method", "quality"].includes(current.kind) &&
+            <Button design="Emphasized" disabled={!!busy} onClick={() => next()}>Sıradaki adım: {current.label}</Button>}
+          {started && current?.kind === "finish" &&
+            <MessageStrip design="Positive" hideCloseButton>Hazır · Test et ile deneyin · sonra Yayımla</MessageStrip>}
+          {started && plan.status !== "paused" &&
+            <Button design="Transparent" disabled={!!busy} onClick={() => run("Duraklatılıyor", async () => {
+              await must(engine("POST", `/agents/${agentId}/plan/pause`, { reason: "button" }));
+            })}>Duraklat</Button>}
+          {plan.status === "paused" &&
+            <Button design="Emphasized" disabled={!!busy} onClick={() => run("Devam", async () => {
+              await must(engine("POST", `/agents/${agentId}/plan/resume`, {}));
+            })}>Devam</Button>}
+        </>
+      } />
+    </div>
+  );
+}

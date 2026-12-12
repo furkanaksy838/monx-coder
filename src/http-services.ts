@@ -212,6 +212,14 @@ function createRawHttpServices(basePath: string): DeveloperServices {
       if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
       return result;
     },
+    planStep: async (agentId, action, input) => {
+      const response = await fetch(`${base}/plan/${encodeURIComponent(agentId)}/${action}`, {
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input ?? {}),
+      });
+      const result = await response.json().catch(() => ({}));
+      return { status: response.status, body: result };
+    },
     engine: async (method, path, body) => {
       const response = await fetch(`${base}/minra/engine${path}`, {
         method,

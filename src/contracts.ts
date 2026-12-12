@@ -288,6 +288,8 @@ export interface DeveloperServices {
   agentApi?: (method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown) => Promise<any>;
   /** The brain's agent engine (SAP'deki ajanlar), path after /v1; the brain's answer as it came, errors too. */
   engine?: (method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown) => Promise<{ status: number; body: any }>;
+  /** Geliştirici devri GD-4: a plan's SAP step on Coder's server (name-check, skeleton(/write), method/<b>(/write), quality). */
+  planStep?: (agentId: string, action: string, input: unknown) => Promise<{ status: number; body: any }>;
   agentTemplate?: (id: string, signal?: AbortSignal) => Promise<AgentTemplate>;
   takeAgentTemplate?: (id: string) => Promise<AgentTemplate>;
   /** The developer puts the sent design into its flow agent (the brain makes it on the first version). */
