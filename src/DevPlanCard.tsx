@@ -37,6 +37,8 @@ const STOP_TEXT: Record<string, string> = {
 const STATE_TEXT: Record<string, string> = {
   pending: "bekliyor", running: "çalışıyor", waiting_approval: "onay bekliyor", paused: "duraklatıldı", recheck: "yeniden kontrol",
   done: "bitti", error: "hata", interrupted: "yarıda kaldı", sap_half: "SAP'de yarım",
+  // the plan's own states (the card's Durum line)
+  open: "başlamadı", ready: "hazır", published: "yayımlandı", returned: "geri gönderildi", cancelled: "iptal edildi",
 };
 
 export function DevPlanCard(props: {
