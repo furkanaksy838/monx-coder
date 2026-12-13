@@ -6,6 +6,7 @@ import { Icon } from "@ui5/webcomponents-react/Icon";
 import { applyCodegen, codegenSpec, createAgentFromTemplate, createModuleWorkspace, empty, updateFromTemplate } from "./module-domain";
 import type { ModuleFields } from "./module-domain";
 import { SapRepositorySearch } from "./SapRepositorySearch";
+import { devBadge, devPlanOn } from "./dev-plan";
 import { AgentOpsDialog, runChip, type OpsTab } from "./AgentOps";
 import type { AgentTemplate, CodeProposal, DeveloperServices, SourceFile, Workspace, WorkspaceMode } from "./contracts";
 
@@ -242,6 +243,20 @@ function TemplateList({
   onProposeUpdate?: (proposal: CodeProposal) => void;
 }) {
   const [items, setItems] = useState<AgentTemplate[] | null>(null);
+  // API-3: the development badge of each request's drawn agent, from the same source as Fiori (plan card on only)
+  const [dev, setDev] = useState<Record<string, { text: string; warn: boolean; owner?: string } | null>>({});
+  useEffect(() => {
+    if (!items || !services.engine || !devPlanOn()) return;
+    const ids = [...new Set(items.map((t) => t.sourceId).filter((id) => /^agt_[A-Za-z0-9_-]{1,60}$/.test(id || "")))];
+    let live = true;
+    Promise.all(ids.map(async (id) => {
+      const r = await services.engine!("GET", `/agents/${id}/dev-status`).catch(() => null);
+      const d = r && r.status < 300 ? r.body : null;
+      const b = devBadge(d);
+      return [id, b ? { ...b, owner: d?.owner || undefined } : null] as const;
+    })).then((rows) => { if (live) setDev(Object.fromEntries(rows)); });
+    return () => { live = false; };
+  }, [items, services.engine]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [search, setSearch] = useState("");
@@ -387,6 +402,11 @@ function TemplateList({
                 {t.version && t.version > 1 ? <span className="chip">version {t.version}</span> : null}
                 <span className="chip">{templateTrigger(t)}</span>
                 <span className="chip">{TEMPLATE_STATUS[t.stage || t.status] || t.stage || t.status}</span>
+                {dev[t.sourceId] && (
+                  <span className={`chip${dev[t.sourceId]!.warn ? " warn" : ""}`} title="Coder'daki plan (Fiori'de de aynı durum)">
+                    {dev[t.sourceId]!.text}{dev[t.sourceId]!.owner ? ` · ${dev[t.sourceId]!.owner}` : ""}
+                  </span>
+                )}
                 {(t.life?.systems || []).map((b) => (
                   <span key={b.system} className="chip">{b.system} · version {b.version}</span>
                 ))}

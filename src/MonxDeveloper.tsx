@@ -14,6 +14,7 @@ import { DataPreviewDialog } from "./DataPreviewDialog";
 import { NotificationBell } from "./NotificationBell";
 import { AgentMode } from "./AgentMode";
 import { DevPlanCard } from "./DevPlanCard";
+import { devPlanOn, setBrainDevPlan } from "./dev-plan";
 import { stepPrompt, stepWorkspace } from "./agent-mode";
 import { codeAgentFromMode, codeAgentOf, updateFromTemplate } from "./module-domain";
 import { NamingRulesDialog, NewDevelopmentDialog, RenameDialog, renameInSource } from "./DevToolsDialogs";
@@ -109,17 +110,6 @@ const LANGUAGE_NAMES: Record<string, string> = {
   typescript: "TypeScript", markdown: "Markdown", html: "HTML", css: "CSS", plaintext: "Metin",
 };
 
-/** Geliştirici devri: the plan card is on for a developer who turned it on in this browser (localStorage
- *  monx.devPlan = "1") until the release; at the release (GD-8) the brain's /v1/me flags.devPlan turns it on for all. */
-let brainDevPlan = false;
-function devPlanOn(): boolean {
-  if (brainDevPlan) return true;              // the release (GD-8): the brain's /v1/me flags.devPlan
-  try {
-    return window.localStorage.getItem("monx.devPlan") === "1";
-  } catch {
-    return false;
-  }
-}
 
 export function MonxDeveloper({
   initialWorkspace,
@@ -193,8 +183,8 @@ export function MonxDeveloper({
   useEffect(() => {
     // the brain's /v1/me (Coder's /minra/me): flags.devPlan turns the plan card on at the release (GD-8)
     fetch("/api/monx/minra/me", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((me) => {
-      brainDevPlan = !!me?.flags?.devPlan;
-      setDevPlanFlag(brainDevPlan);
+      setBrainDevPlan(!!me?.flags?.devPlan);
+      setDevPlanFlag(!!me?.flags?.devPlan);
     }).catch(() => undefined);
   }, []);
   const [planDone, setPlanDone] = useState(false);
