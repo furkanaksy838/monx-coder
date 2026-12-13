@@ -40,7 +40,9 @@ const STATE_TEXT: Record<string, string> = {
 };
 
 export function DevPlanCard(props: {
-  agentId: string; engine: Engine; planStep: PlanStep; onClose: () => void;
+  agentId: string; engine: Engine; planStep: PlanStep; onClose?: () => void;
+  /** U-1: in the chat stream (Ajanı uygula's chat), not over the editor. */
+  inline?: boolean;
   returnHandoff?: (id: string, note: string) => Promise<unknown>;
   /** The plan is done: its agent.py opens as the code agent (Test et, then Yayımla). */
   onCode?: (gen: any) => void;
@@ -184,12 +186,12 @@ export function DevPlanCard(props: {
   }
 
   if (!plan) {
-    return <div className="monx-plan-card">{error ? <MessageStrip design="Negative">{error}</MessageStrip> : <BusyIndicator active />}</div>;
+    return <div className={props.inline ? "monx-plan-card inline" : "monx-plan-card"}>{error ? <MessageStrip design="Negative">{error}</MessageStrip> : <BusyIndicator active />}</div>;
   }
   return (
-    <div className="monx-plan-card" data-plan={plan.planId}>
+    <div className={props.inline ? "monx-plan-card inline" : "monx-plan-card"} data-plan={plan.planId}>
       <Bar startContent={<Title level="H4">{task?.name || agentId}</Title>}
-        endContent={<Button design="Transparent" onClick={props.onClose}>Kapat</Button>} />
+        endContent={props.onClose ? <Button design="Transparent" onClick={props.onClose}>Kapat</Button> : undefined} />
       <section className="plan-summary">
         <div className="plan-request">{task?.document?.description || task?.handoff?.note || "İş isteği"}</div>
         <div className="plan-status">Durum: <b>{STATE_TEXT[plan.status] || plan.status}</b>

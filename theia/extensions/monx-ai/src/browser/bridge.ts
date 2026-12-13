@@ -34,6 +34,16 @@ export class MonxPlanContent {
   }
 }
 
+/** Geliştirici devri U-1 (13 Dec 2026): Ajanı uygula opens a chat and the agent's one plan card sits in it (no step
+ *  screens). The card reads the plan from the brain itself, so a reopened chat shows it as it is now. */
+export class MonxDevPlanContent {
+  readonly kind = "monx-devplan";
+  constructor(readonly agentId: string) {}
+  asString(): string | undefined {
+    return undefined;
+  }
+}
+
 /** The question card (27 Nov 2026): what monX needs from the user as a small form; the answer goes to the chat. */
 export class MonxAskContent {
   readonly kind = "monx-ask";

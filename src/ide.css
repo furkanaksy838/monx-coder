@@ -2171,6 +2171,7 @@ body.monx-resizing-rows {
 .monx-plan-card { position: fixed; inset: 3rem 22rem 1rem 16rem; z-index: 40; display: flex; flex-direction: column; gap: .5rem;
   overflow: auto; padding: .75rem 1rem; background: var(--sapBackgroundColor, #fff); border: 1px solid var(--sapGroup_TitleBorderColor, #d9d9d9);
   border-radius: .5rem; box-shadow: 0 .25rem 1rem rgba(0, 0, 0, .12); }
+.monx-plan-card.inline { position: static; inset: auto; z-index: auto; max-height: none; box-shadow: none; margin: .25rem 0; }
 .monx-plan-card .plan-summary { display: flex; flex-direction: column; gap: .25rem; padding: .5rem; border-radius: .375rem;
   background: var(--sapList_Background, #f7f7f7); }
 .monx-plan-card .plan-request { font-weight: 600; }

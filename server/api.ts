@@ -114,6 +114,8 @@ const ENGINE_ROUTES: ["GET" | "POST" | "PUT" | "DELETE", RegExp][] = [
   ["POST", new RegExp(`^/agents/${AGENT_ID}/plan/(decisions|cards|prepare|settings|agent-py|name-check|merge|audit|reconcile|takeover|move|rollback)$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/plan/steps/[1-9][0-9]{0,2}/(generate|attempt|retry)$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/plan(/(start|approvals|pause|resume|cancel))?$`)],
+  // U-1 (13 Dec 2026): Ajanı uygula opens a chat bound to the plan; the plan card sits in it
+  ["POST", new RegExp(`^/agents/${AGENT_ID}/plan/chat$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/plan/steps/[1-9][0-9]{0,2}$`)],
   ["POST", new RegExp(`^/agents/${AGENT_ID}/sap-objects$`)],
 ];

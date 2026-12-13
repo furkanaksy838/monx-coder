@@ -485,7 +485,7 @@ export interface DevPlan {
 export interface ChatCardCommand {
   /** Event time: the same command again is a new click. */
   at: number;
-  action: "show" | "diff" | "applied" | "draft-diff" | "draft-written";
+  action: "show" | "diff" | "applied" | "draft-diff" | "draft-written" | "plan-code";
   /** The working copy tab (its id is the working copy's id). */
   workspaceId?: string;
   /** The working copy itself: a closed tab opens again from it. */
@@ -497,6 +497,8 @@ export interface ChatCardCommand {
   approval?: SapApproval;
   /** draft-written: the request it went to ("" local). */
   request?: string;
+  /** plan-code: the plan card's agent.py, opened as the code agent (Test et, Yayımla). */
+  gen?: any;
 }
 /** The code of an approved plan (chat: sap_dev_workcopy): a working copy; SAP is written only by Uygula. */
 export interface DevWorkcopy {

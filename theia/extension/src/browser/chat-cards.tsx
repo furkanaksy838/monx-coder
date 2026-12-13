@@ -7,7 +7,8 @@ import { ChatService } from "@theia/ai-chat";
 import { ThemeProvider } from "@ui5/webcomponents-react/ThemeProvider";
 import { MonxSap } from "monx-sap/lib/common/protocol";
 import { MonxCodeContext } from "monx-ai/lib/browser/bridge";
-import type { MonxAskContent, MonxChangeContent, MonxPackageContent, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
+import type { MonxAskContent, MonxChangeContent, MonxDevPlanContent, MonxPackageContent, MonxPlanContent, MonxProgressContent } from "monx-ai/lib/browser/bridge";
+import { DevPlanCard } from "../../../../src/DevPlanCard";
 import { createHttpServices } from "../../../../src/http-services";
 import type { DeveloperServices } from "../../../../src/contracts";
 import { PackageCard, PlanCard } from "../../../../src/PlanCard";
@@ -65,7 +66,7 @@ export class MonxChatCardRenderer implements ChatResponsePartRenderer<ChatRespon
 
   canHandle(content: ChatResponseContent): number {
     return content.kind === "monx-plan" || content.kind === "monx-change" || content.kind === "monx-progress" ||
-      content.kind === "monx-package" || content.kind === "monx-ask" ? 100 : -1;
+      content.kind === "monx-package" || content.kind === "monx-ask" || content.kind === "monx-devplan" ? 100 : -1;
   }
 
   render(content: ChatResponseContent, node: ResponseNode): React.ReactNode {
@@ -79,6 +80,19 @@ export class MonxChatCardRenderer implements ChatResponsePartRenderer<ChatRespon
         <PackageCardHost card={content as unknown as MonxPackageContent} services={this.developerServices()}
           sessionId={node.sessionId} send={send} />
       );
+    if (content.kind === "monx-devplan") {
+      // U-1: the one plan card of Ajanı uygula, in its own chat; agent.py opens in the editor as the code agent
+      const services = this.developerServices();
+      const card = content as unknown as MonxDevPlanContent;
+      if (!services.engine || !services.planStep) return null;
+      return (
+        <ThemeProvider>
+          <DevPlanCard agentId={card.agentId} engine={services.engine} planStep={services.planStep} inline
+            returnHandoff={services.returnAgentTemplate}
+            onCode={(gen) => this.context.cardCommand({ action: "plan-code", gen })} />
+        </ThemeProvider>
+      );
+    }
     if (content.kind === "monx-progress")
       return <ProgressLine content={content as unknown as MonxProgressContent} node={node} />;
     if (content.kind === "monx-change")

@@ -12,6 +12,7 @@ import {
   ParsedChatRequestTextPart,
 } from "@theia/ai-chat";
 import type { MonxCodeContext } from "monx-ai/lib/browser/bridge";
+import { MonxDevPlanContent } from "monx-ai/lib/browser/bridge";
 import { ChatViewWidget } from "@theia/ai-chat-ui/lib/browser/chat-view-widget";
 import { TheiaChatSlot } from "./chat-slot";
 import { enhanceChatInput } from "./chat-input-extras";
@@ -71,7 +72,7 @@ async function brain<T>(path: string, init?: { method: "DELETE" | "PATCH" | "POS
  * replayed into a new Theia session and linked to the same monX brain conversation, so
  * the next message continues it instead of starting over.
  */
-async function openConversation(id: string, chat: ChatService, context: MonxCodeContext) {
+async function openConversation(id: string, chat: ChatService, context: MonxCodeContext, planAgent?: string) {
   // Already open in this tab: just switch to it
   for (const session of chat.getSessions())
     if (context.conversations.get(session.id) === id) {
@@ -96,10 +97,21 @@ async function openConversation(id: string, chat: ChatService, context: MonxCode
       },
       "MONX",
     );
+    // U-1: Ajanı uygula's chat starts with the plan card (the first message the brain wrote when it opened the chat)
+    if (planAgent && i === rows.findIndex((m) => m.role === "user"))
+      request.response.response.addContent(new MonxDevPlanContent(planAgent) as any);
     const answer = rows[i + 1]?.role === "assistant" ? String(rows[i + 1].text || "") : "";
     if (answer) request.response.response.addContent(new MarkdownChatResponseContentImpl(answer));
     request.response.complete();
   }
+}
+
+/** Geliştirici devri U-1 (13 Dec 2026): Ajanı uygula opens a chat with the agent's one plan card in it. The brain
+ *  opens (or gives back) the chat the plan is bound to, so a new chat elsewhere pauses it and "devam" here resumes it. */
+async function openPlanChat(agentId: string, chat: ChatService, context: MonxCodeContext) {
+  const r = await brain<{ conversationId: string }>(`engine/agents/${encodeURIComponent(agentId)}/plan/chat`,
+    { method: "POST", body: {} });
+  await openConversation(r.conversationId, chat, context, agentId);
 }
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -778,6 +790,17 @@ export function MonxChatPanel({
       cancelled = true;
     };
   }, []);
+  // U-1: Coder's Ajanı uygula (agents list, Fiori's "Coder'da aç") asks for the plan's chat (MonxDeveloper sends it)
+  useEffect(() => {
+    const onPlan = (e: Event) => {
+      const id = (e as CustomEvent).detail;
+      if (typeof id !== "string" || !/^agt_[A-Za-z0-9_-]{1,60}$/.test(id)) return;
+      openPlanChat(id, chat, context).catch((err) =>
+        messages.error(`Plan sohbeti açılamadı: ${err instanceof Error ? err.message : err}`));
+    };
+    window.addEventListener("monx:plan-chat", onPlan);
+    return () => window.removeEventListener("monx:plan-chat", onPlan);
+  }, [chat, context, messages]);
   // Paperclip = the computer's files, microphone = dictation; both live in Theia's chat input.
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => (body.current ? enhanceChatInput(body.current, widgets, context, messages, chat) : undefined), [widgets, context, messages, chat]);

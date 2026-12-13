@@ -13,7 +13,6 @@ import { ApplyDialog } from "./ApplyDialog";
 import { DataPreviewDialog } from "./DataPreviewDialog";
 import { NotificationBell } from "./NotificationBell";
 import { AgentMode } from "./AgentMode";
-import { DevPlanCard } from "./DevPlanCard";
 import { devPlanOn, setBrainDevPlan } from "./dev-plan";
 import { stepPrompt, stepWorkspace } from "./agent-mode";
 import { codeAgentFromMode, codeAgentOf, updateFromTemplate } from "./module-domain";
@@ -179,7 +178,7 @@ export function MonxDeveloper({
   const [implAgent, setImplAgent] = useState<string | null>(null);
   // geliştirici devri GD-7: an agent made with a plan: no Version oluştur while the plan runs; Yayımla when it is done
   const [planBlocksPublish, setPlanBlocksPublish] = useState(false);
-  const [, setDevPlanFlag] = useState(false);
+  const [devPlanFlag, setDevPlanFlag] = useState(false);
   useEffect(() => {
     // the brain's /v1/me (Coder's /minra/me): flags.devPlan turns the plan card on at the release (GD-8)
     fetch("/api/monx/minra/me", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((me) => {
@@ -187,6 +186,14 @@ export function MonxDeveloper({
       setDevPlanFlag(!!me?.flags?.devPlan);
     }).catch(() => undefined);
   }, []);
+  // Geliştirici devri U-1 (13 Dec 2026): with the plan card on, Ajanı uygula opens a chat and the one plan card sits in
+  // it (chat panel: monx:plan-chat); no step screens and nothing over the editor
+  useEffect(() => {
+    if (!implAgent || !services.planStep || !devPlanOn()) return;
+    setChatOpen(true);
+    window.dispatchEvent(new CustomEvent("monx:plan-chat", { detail: implAgent }));
+    setImplAgent(null);
+  }, [implAgent, devPlanFlag, services.planStep]);
   const [planDone, setPlanDone] = useState(false);
   // Ajan modu (10 Dec 2026): the step on screen; the chat gets it only when the developer asks ("Asistana sor"),
   // never by itself (10 Dec 2026, Furkan: a click into the chat sent questions the developer had not asked)
@@ -914,6 +921,16 @@ export function MonxDeveloper({
     const c = incomingCardCommand;
     if (!c) return;
     if (implAgent && (c.action === "show" || c.action === "diff" || c.action === "draft-diff")) setAgentBehind(true);
+    if (c.action === "plan-code" && c.gen) {
+      // the plan card's agent.py opens as the code agent (Test et, Yayımla), never over the developer's own code
+      const made = codeAgentFromMode(null, c.gen);
+      const existing = codeAgentOf(catalog, c.gen.agentId);
+      if (existing) {
+        openFrom(existing);
+        receiveProposal(updateFromTemplate(existing, made, c.gen));
+      } else replaceWorkspace(made.ws);
+      return;
+    }
     if (c.action === "draft-diff" || c.action === "draft-written") draftCommand(c);
     else runShow(c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3724,21 +3741,6 @@ export function MonxDeveloper({
             )}
           </section>
       </main>
-      {implAgent && services.engine && services.planStep && devPlanOn() && (
-        // Geliştirici devri GD-4: the plan card instead of the step screens (off until the release, GD-8)
-        <DevPlanCard agentId={implAgent} engine={services.engine} planStep={services.planStep} onClose={closeAgentMode}
-          returnHandoff={services.returnAgentTemplate}
-          onCode={(gen) => {
-            // the plan's agent.py opens as the code agent (Test et, Yayımla), never over the developer's own code
-            const made = codeAgentFromMode(null, gen);
-            const existing = codeAgentOf(catalog, gen.agentId);
-            closeAgentMode();
-            if (existing) {
-              openFrom(existing);
-              receiveProposal(updateFromTemplate(existing, made, gen));
-            } else replaceWorkspace(made.ws);
-          }} />
-      )}
       {implAgent && services.engine && !(services.planStep && devPlanOn()) && (
         <AgentMode agentId={implAgent} engine={services.engine} onClose={closeAgentMode}
           unitRun={services.unitRun} atcCheck={services.atcCheck}
