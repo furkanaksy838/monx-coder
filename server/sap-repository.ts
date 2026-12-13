@@ -2197,7 +2197,7 @@ export function createSapRepository(env: Record<string, string | undefined>) {
       if (meta.status === 404) return { exists: false, active: false, package: "", source: "" };
       if (meta.status >= 300) throw new Error(adtMessage(meta.text) || `${name} okunamadı (HTTP ${meta.status}).`);
       const inactive = /adtcore:version="inactive"/.test(meta.text);
-      const pkg = meta.text.match(/adtcore:packageRef[^>]*adtcore:name="([^"]*)"/)?.[1] || "";
+      const pkg = meta.text.match(/adtcore:packageRef\b[^>]*adtcore:name="([^"]*)"/)?.[1] || "";
       const src = await call("GET", `${uri}/source/main`, inactive ? { version: "inactive" } : {}, { Accept: "text/plain" });
       return { exists: true, active: !inactive, package: pkg, source: src.status === 200 ? src.text : "" };
     } finally {

@@ -1,4 +1,5 @@
 import { createPlanSteps, PlanStepError } from "./plan-steps.ts";
+import { createPlanRunner } from "./plan-runner.ts";
 import { parse as parseYaml } from "yaml";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
@@ -253,6 +254,8 @@ export function createApi(env: ServerEnv, root: string) {
   const repository = createSapRepository(env);
   const enhancements = createEnhancementRepository(env);
   const minra = createMinraClient(env);
+  /** GD-1 §7 / GD-6: the plan's steps run here, not in the browser; it waits only at approval cards. */
+  const runner = createPlanRunner((m, p, b, s) => minra.engine(m, p, b, s), repository as any);
   /** Geliştirici devri GD-6 (U-9): a new chat pauses the developer's running plans bound to other chats; "devam" /
    *  "continue" / "kaldığın yerden" in a paused plan's own chat goes on. Never blocks the chat: failures are logged. */
   async function planChatHooks(input: any) {
@@ -260,9 +263,13 @@ export function createApi(env: ServerEnv, root: string) {
       const conv = typeof input?.conversationId === "string" ? input.conversationId : "";
       const text = typeof input?.message === "string" ? input.message : "";
       if (!conv) await minra.engine("POST", "/v1/agent-plans/pause-for-new-chat", {}, AbortSignal.timeout(15_000));
-      else if (/^\s*(devam|continue|kald[ıi]ğ[ıi]n yerden)/i.test(text))
-        await minra.engine("POST", "/v1/agent-plans/resume-by-chat", { conversationId: conv, text: text.trim() },
+      else if (/^\s*(devam|continue|kald[ıi]ğ[ıi]n yerden)\b/i.test(text)) {
+        const r = await minra.engine("POST", "/v1/agent-plans/resume-by-chat", { conversationId: conv, text: text.trim() },
           AbortSignal.timeout(15_000));
+        // resumed in its own chat: SAP read only (reconcile), then the steps go on here
+        const aid = r.status < 300 ? r.body?.plan?.agentId : "";
+        if (aid) void runner.resume(aid).catch((e) => console.log(`[monx] plan resume: ${e?.message || e}`));
+      }
     } catch (e: any) {
       console.log(`[monx] plan chat hook: ${e?.message || e}`);
     }
@@ -1427,24 +1434,41 @@ export function createApi(env: ServerEnv, root: string) {
       }
       // Geliştirici devri GD-4: the plan's SAP steps (the plan itself is the brain's, read and changed via /minra/engine).
       // A draft (name-check, skeleton, method/<block>) never writes; the write paths run after the step's card.
+      // GD-1 §7: Başla / a nudge (run), Onayla on the waiting card (approve), Devam (resume): the server goes on
+      const planRun = /^\/plan\/(agt_[A-Za-z0-9_-]{1,60})\/(run|approve|resume)$/.exec(route);
+      if (planRun && req.method === "POST") {
+        const [, aid, what] = planRun;
+        const given = (input || {}) as any;               // the body is read once, above
+        try {
+          const out = what === "run" ? await runner.run(aid, { start: given.start === true, again: Number(given.again) || 0 })
+            : what === "approve" ? await runner.approve(aid, { package: given.package, request: given.request })
+            : await runner.resume(aid);
+          if (what !== "run") console.log(`[monx] /plan ${aid.slice(0, 12)} ${what} ${currentUser(env)}`);
+          json(res, 200, out);
+        } catch (e: any) {
+          if (e instanceof PlanStepError) json(res, e.status, e.body);
+          else json(res, e instanceof MinraError ? e.status : 502, { error: e?.message || String(e) });
+        }
+        return;
+      }
       const planStep = /^\/plan\/(agt_[A-Za-z0-9_-]{1,60})\/(name-check|skeleton|skeleton\/write|quality|register|register\/approve|task-check|reconcile|undo\/[1-9][0-9]{0,2}|method\/([A-Za-z0-9_-]{1,64})(\/write)?)$/.exec(route);
       if (planStep && req.method === "POST") {
         const [, aid, what, block, write] = planStep;
-        const input = ((await body(req, 2_500_000)) || {}) as any;
+        const given = (input || {}) as any;               // the body is read once, above (a second read is empty)
         const steps = createPlanSteps((m, p, b, s) => minra.engine(m, p, b, s), repository as any);
         const signal = AbortSignal.timeout(180_000);
         try {
           const out = what === "name-check" ? await steps.nameCheck(aid, signal)
             : what === "skeleton" ? await steps.skeletonDraft(aid, signal)
-            : what === "skeleton/write" ? await steps.skeletonWrite(aid, input, signal)
-            : what === "quality" ? await steps.quality(aid, input, signal)
+            : what === "skeleton/write" ? await steps.skeletonWrite(aid, given, signal)
+            : what === "quality" ? await steps.quality(aid, given, signal)
             : what === "register" ? await steps.registerCard(aid, signal)
             : what === "task-check" ? await steps.taskCheck(aid, currentUser(env), signal)
-            : what === "register/approve" ? await steps.registerApprove(aid, input, signal)
+            : what === "register/approve" ? await steps.registerApprove(aid, given, signal)
             : what === "reconcile" ? await steps.reconcile(aid, signal)
-            : what.startsWith("undo/") ? await steps.undo(aid, Number(what.slice(5)), input, signal)
-            : write ? await steps.methodWrite(aid, block, input, signal)
-            : await steps.methodDraft(aid, block, input, signal);
+            : what.startsWith("undo/") ? await steps.undo(aid, Number(what.slice(5)), given, signal)
+            : write ? await steps.methodWrite(aid, block, given, signal)
+            : await steps.methodDraft(aid, block, given, signal);
           if (/write|quality|undo|register/.test(what)) console.log(`[monx] /plan ${aid.slice(0, 12)} ${what} ${currentUser(env)}`);
           json(res, 200, out);
         } catch (e: any) {

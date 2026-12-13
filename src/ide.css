@@ -2199,27 +2199,85 @@ body.monx-resizing-rows {
 .monx-plan-card .plan-decision input, .monx-plan-card .plan-transport input { min-width: 14rem; padding: .25rem .375rem; }
 .monx-plan-card .plan-stop { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 
-/* U-1 (13 Dec 2026): the plan card in the chat as a message flow: the steps in short, then what each step did */
-.monx-plan-card.inline.flow { padding: 0; gap: .5rem; border: 0; background: transparent; }
-.monx-plan-card.flow .pf-head { display: flex; flex-direction: column; gap: .125rem; }
-.monx-plan-card.flow .pf-title { font-weight: 600; font-size: 1rem; }
-.monx-plan-card.flow .pf-sub { font-size: .8125rem; opacity: .8; }
-.monx-plan-card.flow .pf-note { font-size: .75rem; opacity: .65; }
-.monx-plan-card.flow .pf-steps { list-style: none; margin: 0; padding: .375rem 0; display: flex; flex-wrap: wrap; gap: .25rem .375rem;
-  border-top: 1px solid var(--sapGroup_TitleBorderColor, #e5e5e5); border-bottom: 1px solid var(--sapGroup_TitleBorderColor, #e5e5e5); }
-.monx-plan-card.flow .pf-step { display: inline-flex; align-items: center; gap: .25rem; margin: 0; padding: .125rem .5rem; border-radius: 1rem;
-  font-size: .75rem; background: var(--sapList_Background, #f5f6f7); }
-.monx-plan-card.flow .pf-step.state-done { color: var(--sapPositiveColor, #107e3e); }
-.monx-plan-card.flow .pf-step.state-error, .monx-plan-card.flow .pf-step.state-sap_half { color: var(--sapNegativeColor, #bb0000); }
-.monx-plan-card.flow .pf-step.current { background: var(--sapList_SelectionBackgroundColor, #e5f0fa); font-weight: 600; }
-.monx-plan-card.flow .pf-feed { display: flex; flex-direction: column; gap: .5rem; }
-.monx-plan-card.flow .pf-msg { display: flex; flex-direction: column; gap: .25rem; font-size: .8125rem; }
-.monx-plan-card.flow .pf-msg-head { display: flex; align-items: center; gap: .375rem; }
-.monx-plan-card.flow .pf-msg.state-done .pf-sym { color: var(--sapPositiveColor, #107e3e); }
-.monx-plan-card.flow .pf-dim { opacity: .7; font-size: .75rem; overflow-wrap: anywhere; }
-.monx-plan-card.flow .pf-approval .plan-sap-card { border-color: var(--sapBrandColor, #0a6ed1); }
-.monx-plan-card.flow .plan-transport { flex-direction: column; align-items: stretch; }
-.monx-plan-card.flow .plan-transport label { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
-.monx-plan-card.flow .plan-transport input { min-width: 0; flex: 1; }
-.monx-plan-card.flow .pf-link { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--sapLinkColor, #0a6ed1); cursor: pointer; font: inherit; font-size: .75rem; }
-.monx-plan-card.flow .pf-actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; align-items: center; }
+/* U-1 (13 Dec 2026): the plan card in the chat, as ref/16 §10.3: the plan on top (from the drawing), the steps in their
+   groups under it, the approval card under its own step, the status line at the bottom */
+.monx-plan-card.pc { position: static; inset: auto; z-index: auto; max-height: none; box-shadow: none; margin: .25rem 0;
+  padding: 0; gap: 0; border: 1px solid var(--sapGroup_TitleBorderColor, #d9d9d9); border-radius: .75rem; overflow: hidden;
+  background: var(--sapTile_Background, #fff); font-size: .8125rem; line-height: 1.45; }
+.monx-plan-card.pc .pc-head { padding: .875rem 1rem .75rem; display: flex; flex-direction: column; gap: .125rem;
+  background: linear-gradient(180deg, var(--sapList_SelectionBackgroundColor, #ebf5fe) 0%, var(--sapTile_Background, #fff) 100%);
+  border-bottom: 1px solid var(--sapGroup_TitleBorderColor, #e5e5e5); }
+.monx-plan-card.pc .pc-kicker { font-size: .6875rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--sapBrandColor, #0070f2); }
+.monx-plan-card.pc .pc-title { font-size: 1.0625rem; font-weight: 700; color: var(--sapTitleColor, #1d2d3e); line-height: 1.3; }
+.monx-plan-card.pc .pc-meta { font-size: .75rem; color: var(--sapContent_LabelColor, #556b82); }
+.monx-plan-card.pc .pc-progress { margin-top: .5rem; height: 4px; border-radius: 2px; background: var(--sapGroup_TitleBorderColor, #e5e5e5); overflow: hidden; }
+.monx-plan-card.pc .pc-progress span { display: block; height: 100%; background: var(--sapPositiveColor, #256f3a); transition: width .4s ease; }
+.monx-plan-card.pc .pc-section-title { font-size: .6875rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--sapContent_LabelColor, #556b82); margin-bottom: .375rem; }
+.monx-plan-card.pc .pc-summary { padding: .75rem 1rem; border-bottom: 1px solid var(--sapGroup_TitleBorderColor, #eee); }
+.monx-plan-card.pc .pc-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.monx-plan-card.pc .pc-flow li { display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: start; margin: 0; padding: 0; }
+.monx-plan-card.pc .pc-mark { display: inline-flex; align-items: center; justify-content: center; height: 1.25rem; border-radius: .375rem;
+  font-size: .625rem; font-weight: 700; letter-spacing: .02em; background: var(--sapNeutralBackground, #eff1f2); color: var(--sapNeutralTextColor, #556b82); margin-top: .0625rem; }
+.monx-plan-card.pc .pc-mark.t-sap_read, .monx-plan-card.pc .pc-mark.t-sap_action { background: #e3efff; color: #0057d2; }
+.monx-plan-card.pc .pc-mark.t-ai { background: #f1ecff; color: #6c32a9; }
+.monx-plan-card.pc .pc-mark.t-notify { background: #e6f6ee; color: #256f3a; }
+.monx-plan-card.pc .pc-mark.t-start { background: #fff3e0; color: #aa5808; }
+.monx-plan-card.pc .pc-note { margin-top: .625rem; padding: .375rem .625rem; border-left: 3px solid var(--sapCriticalColor, #e76500);
+  background: var(--sapWarningBackground, #fff8d6); border-radius: 0 .375rem .375rem 0; font-size: .75rem; }
+.monx-plan-card.pc .pc-plan-title { padding: .75rem 1rem 0; margin: 0; }
+.monx-plan-card.pc .pc-group { padding: .375rem 1rem .25rem; }
+.monx-plan-card.pc .pc-group-title { font-size: .75rem; font-weight: 700; color: var(--sapTitleColor, #1d2d3e); margin: .25rem 0 .25rem; }
+.monx-plan-card.pc .pc-group-title span { font-weight: 400; color: var(--sapContent_LabelColor, #556b82); margin-left: .375rem; }
+.monx-plan-card.pc .pc-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.monx-plan-card.pc .pc-step { position: relative; display: grid; grid-template-columns: 1.5rem 1fr; gap: .5rem; margin: 0; padding: .3125rem 0; }
+.monx-plan-card.pc .pc-step:not(:last-child)::before { content: ""; position: absolute; left: .6875rem; top: 1.75rem; bottom: -.3125rem;
+  width: 2px; background: var(--sapGroup_TitleBorderColor, #e5e5e5); }
+.monx-plan-card.pc .pc-step.done:not(:last-child)::before { background: #a8d5b5; }
+.monx-plan-card.pc .pc-dot { position: relative; z-index: 1; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: inline-flex;
+  align-items: center; justify-content: center; font-size: .75rem; font-weight: 700; box-sizing: border-box;
+  border: 2px solid var(--sapField_BorderColor, #bcc3ca); background: var(--sapTile_Background, #fff); color: transparent; }
+.monx-plan-card.pc .pc-dot.done { background: var(--sapPositiveColor, #256f3a); border-color: var(--sapPositiveColor, #256f3a); color: #fff; }
+.monx-plan-card.pc .pc-dot.error, .monx-plan-card.pc .pc-dot.sap_half { background: var(--sapNegativeColor, #aa0808); border-color: var(--sapNegativeColor, #aa0808); color: #fff; }
+.monx-plan-card.pc .pc-dot.waiting_approval, .monx-plan-card.pc .pc-dot.paused, .monx-plan-card.pc .pc-dot.interrupted {
+  background: var(--sapCriticalColor, #e76500); border-color: var(--sapCriticalColor, #e76500); color: #fff; font-size: .625rem; }
+.monx-plan-card.pc .pc-dot.recheck { border-color: #7858ff; color: #7858ff; }
+.monx-plan-card.pc .pc-dot.running { border-color: var(--sapBrandColor, #0070f2); }
+.monx-plan-card.pc .pc-dot .plan-spinner { width: .875rem; height: .875rem; border-width: 2px; }
+.monx-plan-card.pc .pc-step-main { min-width: 0; display: flex; flex-direction: column; gap: .0625rem; }
+.monx-plan-card.pc .pc-step-head { display: flex; align-items: center; gap: .5rem; width: 100%; padding: .125rem 0 0; border: 0; background: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.monx-plan-card.pc .pc-step-label { font-weight: 600; overflow-wrap: anywhere; color: var(--sapTitleColor, #1d2d3e); }
+.monx-plan-card.pc .pc-step.pending .pc-step-label { font-weight: 500; color: var(--sapTextColor, #3a4a5c); }
+.monx-plan-card.pc .pc-step.current .pc-step-label { color: var(--sapBrandColor, #0070f2); }
+.monx-plan-card.pc .pc-step-detail { font-size: .75rem; color: var(--sapContent_LabelColor, #556b82); overflow-wrap: anywhere; }
+.monx-plan-card.pc .pc-badge { margin-left: auto; flex: 0 0 auto; font-size: .6875rem; font-weight: 600; padding: .0625rem .5rem; border-radius: 1rem;
+  background: var(--sapWarningBackground, #fff3b8); color: var(--sapCriticalTextColor, #b44f00); white-space: nowrap; }
+.monx-plan-card.pc .pc-badge.sap_half { background: var(--sapErrorBackground, #ffeaf4); color: var(--sapNegativeTextColor, #aa0808); }
+.monx-plan-card.pc .pc-more { margin-left: auto; font-size: .75rem; color: var(--sapLinkColor, #0064d9); font-weight: 400; }
+.monx-plan-card.pc .pc-step-more { margin-top: .25rem; padding: .375rem .5rem; border-radius: .375rem; background: var(--sapList_Background, #f5f6f7);
+  font-size: .75rem; display: flex; flex-direction: column; gap: .125rem; }
+.monx-plan-card.pc .pc-approval { margin: .5rem 0 .25rem; padding: .75rem; border-radius: .5rem; border: 1px solid var(--sapBrandColor, #0070f2);
+  background: var(--sapList_SelectionBackgroundColor, #f2f8ff); display: flex; flex-direction: column; gap: .375rem; }
+.monx-plan-card.pc .pc-approval-head { font-weight: 700; font-size: .8125rem; color: var(--sapBrandColor, #0070f2); }
+.monx-plan-card.pc .pc-approval-what { color: var(--sapTextColor, #1d2d3e); }
+.monx-plan-card.pc .pc-approval-actions, .monx-plan-card.pc .pc-row-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .25rem; }
+.monx-plan-card.pc .pc-transport { display: flex; flex-direction: column; gap: .375rem; }
+.monx-plan-card.pc .pc-transport label { display: grid; grid-template-columns: 4.5rem 1fr; align-items: center; gap: .5rem; }
+.monx-plan-card.pc .pc-transport input, .monx-plan-card.pc .pc-decision input { min-width: 0; padding: .3125rem .5rem; border-radius: .375rem;
+  border: 1px solid var(--sapField_BorderColor, #bcc3ca); font: inherit; background: var(--sapField_Background, #fff); color: inherit; }
+.monx-plan-card.pc .pc-hint { font-size: .75rem; color: var(--sapContent_LabelColor, #556b82); }
+.monx-plan-card.pc .pc-link { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--sapLinkColor, #0064d9); cursor: pointer; font: inherit; font-size: .75rem; }
+.monx-plan-card.pc .pc-source { max-height: 18rem; overflow: auto; font-size: .6875rem; margin: 0; padding: .5rem; border-radius: .375rem;
+  background: var(--sapShell_Background, #eff1f2); white-space: pre; }
+.monx-plan-card.pc .pc-stop { margin-top: .375rem; display: flex; flex-direction: column; gap: .25rem; }
+.monx-plan-card.pc .pc-error-text { font-size: .75rem; color: var(--sapNegativeTextColor, #aa0808); white-space: pre-wrap; overflow-wrap: anywhere; }
+.monx-plan-card.pc .pc-decisions { padding: .5rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
+.monx-plan-card.pc .pc-decision { display: flex; flex-direction: column; gap: .25rem; }
+.monx-plan-card.pc > ui5-message-strip { margin: .25rem 1rem; width: auto; }
+.monx-plan-card.pc .pc-foot { margin-top: .5rem; padding: .625rem 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+  border-top: 1px solid var(--sapGroup_TitleBorderColor, #e5e5e5); background: var(--sapList_Background, #f7f8f9); }
+.monx-plan-card.pc .pc-foot-text { flex: 1 1 12rem; font-size: .75rem; color: var(--sapContent_LabelColor, #556b82); }
+.monx-plan-card.pc .pc-foot-text.pc-ready { color: var(--sapPositiveTextColor, #256f3a); font-weight: 600; }
+.monx-plan-card.pc .pc-foot-actions { display: flex; gap: .5rem; margin-left: auto; }
