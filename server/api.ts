@@ -1451,7 +1451,7 @@ export function createApi(env: ServerEnv, root: string) {
         }
         return;
       }
-      const planStep = /^\/plan\/(agt_[A-Za-z0-9_-]{1,60})\/(name-check|requests|skeleton|skeleton\/write|quality|register|register\/approve|task-check|reconcile|undo\/[1-9][0-9]{0,2}|method\/([A-Za-z0-9_-]{1,64})(\/write)?)$/.exec(route);
+      const planStep = /^\/plan\/(agt_[A-Za-z0-9_-]{1,60})\/(name-check|requests|new-request|packages|skeleton|skeleton\/write|quality|register|register\/approve|task-check|reconcile|undo\/[1-9][0-9]{0,2}|method\/([A-Za-z0-9_-]{1,64})(\/write)?)$/.exec(route);
       if (planStep && req.method === "POST") {
         const [, aid, what, block, write] = planStep;
         const given = (input || {}) as any;               // the body is read once, above (a second read is empty)
@@ -1460,6 +1460,8 @@ export function createApi(env: ServerEnv, root: string) {
         try {
           const out = what === "name-check" ? await steps.nameCheck(aid, signal)
             : what === "requests" ? await steps.requestOptions(aid, given, signal)
+            : what === "new-request" ? await steps.createRequest(aid, given, currentUser(env), signal)
+            : what === "packages" ? await steps.packageOptions(given, signal)
             : what === "skeleton" ? await steps.skeletonDraft(aid, signal)
             : what === "skeleton/write" ? await steps.skeletonWrite(aid, given, signal)
             : what === "quality" ? await steps.quality(aid, given, signal)
@@ -1470,7 +1472,7 @@ export function createApi(env: ServerEnv, root: string) {
             : what.startsWith("undo/") ? await steps.undo(aid, Number(what.slice(5)), given, signal)
             : write ? await steps.methodWrite(aid, block, given, signal)
             : await steps.methodDraft(aid, block, given, signal);
-          if (/write|quality|undo|register/.test(what)) console.log(`[monx] /plan ${aid.slice(0, 12)} ${what} ${currentUser(env)}`);
+          if (/write|quality|undo|register|new-request/.test(what)) console.log(`[monx] /plan ${aid.slice(0, 12)} ${what} ${currentUser(env)}`);
           json(res, 200, out);
         } catch (e: any) {
           if (e instanceof PlanStepError) json(res, e.status, e.body);

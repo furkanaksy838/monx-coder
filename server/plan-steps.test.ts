@@ -256,3 +256,65 @@ describe("Request F4 on the first approval card: SAP's requests for the class in
     expect(w.asked).toEqual([]);
   });
 });
+
+describe("Yeni request aç and Paket F4 on the first approval card", () => {
+  function world(t: any = { package: "ZFURKAN", local: false, requests: [], messages: [] }, skeletonState = "waiting_approval") {
+    const calls: { path: string; body: any }[] = [];
+    const engine = async (_m: any, path: string, body: any) => {
+      calls.push({ path, body });
+      if (path.endsWith("/plan")) return { status: 200, body: { plan: { names: { class: "YCL_MONX_AABC_V2" },
+        steps: [{ n: 5, kind: "skeleton", state: skeletonState, produced: { request: "MBPK900111" } }] } } };
+      return { status: 200, body: {} };
+    };
+    const made: any[] = [];
+    const searched: string[] = [];
+    const repo = {
+      async classInfo() { return { exists: false, active: false, package: "", source: "" }; },
+      async objectTransport() { return t; },
+      async newRequest(input: any) { made.push(input); return "MBPK900777"; },
+      async search(q: string, type: string) {
+        searched.push(`${type}:${q}`);
+        return { objects: q.startsWith("Z") ? [{ name: "ZFURKAN", description: "Furkan", packageName: "ZMONX" },
+          { name: "ZMONX", description: "monX" }] : [{ name: "YTEST", description: "" }, { name: "zfurkan", description: "aynı" }] };
+      },
+    };
+    return { calls, made, searched, s: createPlanSteps(engine as any, repo as any) };
+  }
+  const signal = new AbortController().signal;
+
+  it("a new request is made in SAP for the class's package, and goes on the plan's trace", async () => {
+    const w = world();
+    expect(await w.s.createRequest("agt_abc", { package: "zfurkan", text: "  monX ajan:  sipariş  " }, "fa-0021", signal))
+      .toEqual({ request: "MBPK900777", text: "monX ajan: sipariş", owner: "FA-0021", package: "ZFURKAN", traced: true });
+    expect(w.made).toEqual([{ package: "ZFURKAN", text: "monX ajan: sipariş", ref: "/sap/bc/adt/oo/classes/ycl_monx_aabc_v2" }]);
+    const trace = w.calls.find((c) => c.path.endsWith("/plan/approvals"))!;
+    expect(trace.body).toEqual({ step: 5, what: "Yeni request MBPK900777 açıldı (paket ZFURKAN): monX ajan: sipariş" });
+  });
+
+  it("no request is made for a local package, a locked class, a written skeleton or a bad text", async () => {
+    const local = world({ package: "$TMP", local: true, requests: [], messages: [] });
+    await expect(local.s.createRequest("agt_abc", { package: "$TMP", text: "x" }, "U", signal)).rejects.toMatchObject({ status: 409,
+      body: { code: "local_package" } });
+    const locked = world({ package: "ZFURKAN", local: false, locked: { request: "MBPK900675", owner: "MCELEN" }, requests: [] });
+    await expect(locked.s.createRequest("agt_abc", { package: "ZFURKAN", text: "x" }, "U", signal)).rejects.toMatchObject({
+      body: { code: "class_locked", request: "MBPK900675" } });
+    const done = world(undefined, "done");
+    await expect(done.s.createRequest("agt_abc", { package: "ZFURKAN", text: "x" }, "U", signal)).rejects.toMatchObject({
+      body: { code: "request_fixed", request: "MBPK900111" } });
+    const w = world();
+    await expect(w.s.createRequest("agt_abc", { package: "ZFURKAN", text: " " }, "U", signal)).rejects.toMatchObject({ status: 400 });
+    await expect(w.s.createRequest("agt_abc", { package: "ZFURKAN", text: "x".repeat(61) }, "U", signal)).rejects.toMatchObject({ status: 400 });
+    expect([...local.made, ...locked.made, ...done.made, ...w.made]).toEqual([]);
+  });
+
+  it("Paket F4: the typed start (with *), or the Z*/Y* packages when nothing is typed; one row per package", async () => {
+    const w = world();
+    expect(await w.s.packageOptions({ query: " zfu " }, signal)).toEqual({ query: "ZFU", packages: [
+      { name: "ZFURKAN", description: "Furkan", parent: "ZMONX" }, { name: "ZMONX", description: "monX", parent: "" }] });
+    expect(w.searched).toEqual(["DEVC:ZFU*"]);
+    const all = await w.s.packageOptions({}, signal);
+    expect(all.packages.map((p) => p.name)).toEqual(["ZFURKAN", "ZMONX", "YTEST"]);
+    expect(w.searched.slice(1)).toEqual(["DEVC:Z*", "DEVC:Y*"]);
+    await expect(w.s.packageOptions({ query: "Z;DROP" }, signal)).rejects.toMatchObject({ status: 400 });
+  });
+});

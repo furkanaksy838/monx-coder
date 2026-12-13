@@ -2293,6 +2293,17 @@ body.monx-resizing-rows {
   color: var(--sapContent_LabelColor, #556b82); }
 .monx-plan-card.pc .pc-req-empty { padding: .375rem .625rem; }
 .monx-plan-card.pc .pc-req-msg { padding: .375rem .625rem .125rem; border-top: 1px solid var(--sapList_BorderColor, #e5e5e5); }
+.monx-plan-card.pc .pc-req-group { padding: .375rem .625rem .125rem; font-size: .6875rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .02em; color: var(--sapContent_LabelColor, #556b82); }
+.monx-plan-card.pc .pc-req-new { display: block; width: 100%; padding: .4375rem .625rem; border: 0; text-align: left; cursor: pointer;
+  border-top: 1px solid var(--sapList_BorderColor, #e5e5e5); background: none; font: inherit; color: var(--sapLinkColor, #0064d9); }
+.monx-plan-card.pc .pc-req-new:hover { background: var(--sapList_Hover_Background, #eaecee); }
+.monx-plan-card.pc .pc-req-make { display: flex; flex-direction: column; gap: .375rem; padding: .5rem .625rem;
+  border-top: 1px solid var(--sapList_BorderColor, #e5e5e5); }
+.monx-plan-card.pc .pc-req-make-title { font-size: .75rem; font-weight: 600; }
+.monx-plan-card.pc .pc-req-make input { min-width: 0; padding: .3125rem .5rem; border-radius: .375rem; font: inherit; color: inherit;
+  border: 1px solid var(--sapField_BorderColor, #bcc3ca); background: var(--sapField_Background, #fff); }
+.monx-plan-card.pc .pc-req-make-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .monx-plan-card.pc .pc-link { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--sapLinkColor, #0064d9); cursor: pointer; font: inherit; font-size: .75rem; }
 .monx-plan-card.pc .pc-source { max-height: 18rem; overflow: auto; font-size: .6875rem; margin: 0; padding: .5rem; border-radius: .375rem;
   background: var(--sapShell_Background, #eff1f2); white-space: pre; }

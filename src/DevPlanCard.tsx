@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { BusyIndicator } from "@ui5/webcomponents-react/BusyIndicator";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import type { DeveloperServices } from "./contracts";
+import { recentPackages, rememberPackage } from "./PackagePicker";
 
 /**
  * Geliştirici devri GD-4 / U-1 (13 Dec 2026): the one plan card of "Ajanı uygula", in its own chat in MONX Coder.
@@ -92,27 +93,158 @@ function writtenPlan(business: { blocks?: any[]; edges?: any[] } | undefined) {
 const TYPE_MARK: Record<string, string> = { start: "▶", sap_read: "SAP", sap_action: "SAP", ai: "YZ", notify: "✉", approval: "✓",
   decision: "◇", wait: "◷", request: "?" };
 
-type ReqInfo = { class: string; package: string; local: boolean; locked: { request: string; text: string; owner: string } | null;
-  requests: { request: string; text: string; owner: string }[]; messages: string[] };
+type ReqRow = { request: string; text: string; owner: string };
+type ReqInfo = { class: string; package: string; local: boolean; locked: ReqRow | null; requests: ReqRow[]; messages: string[] };
+type PkgRow = { name: string; description: string; parent: string };
 const PKG_OK = /^[A-Z0-9_$/]{1,30}$/;
+const NEW_REQUEST_ERRORS: Record<string, string> = {
+  local_package: "Yerel pakette request açılmaz.", invalid_request_text: "Açıklama 1-60 karakter olmalı.",
+  request_fixed: "Request artık belli (sınıf yazıldı).", invalid_package: "Paket adı geçersiz.",
+};
+const errorText = (r: { status: number; body: any }, known: Record<string, string> = {}) =>
+  known[r.body?.code] || (r.body?.code === "class_locked" ? `Sınıf ${r.body.request} request'inde kilitli (${r.body.owner}).` : "")
+  || r.body?.error || r.body?.code || `HTTP ${r.status}`;
+
+type F4Row = { key: string; main: string; text?: string; side?: string; group?: string };
 
 /**
- * The Request field of the first approval card, with a value help like SAP's F4 (13 Dec 2026): the requests SAP offers
- * for this class in this package (ADT transport check, read only, as Eclipse asks before a save). F4, the search button
- * or typing opens it; arrows and Enter choose; Esc closes. A local package needs no request; a class already locked in
- * a request can only go there, so that one is filled in.
+ * A field with a value help like SAP's F4 (13 Dec 2026), for the Paket and Request fields of the first approval card:
+ * F4, the 🔍 button, ↓ or typing opens the list; arrows and Enter choose; Esc or a click outside closes it. The list sits
+ * in the card's flow (the card clips what floats).
+ */
+function F4Field(props: { value: string; onType: (v: string) => void; onPick: (r: F4Row) => void; onOpen: () => void;
+  rows: F4Row[]; open: boolean; setOpen: (o: boolean) => void; loading?: boolean; disabled?: boolean; fixed?: boolean;
+  placeholder: string; label: string; empty: string; extra?: ReactNode; hint?: string }) {
+  const { rows, open, setOpen } = props;
+  const [active, setActive] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => setActive(0), [rows.length, open]);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", off);
+    return () => document.removeEventListener("mousedown", off);
+  }, [open, setOpen]);
+  const show = () => { if (!props.disabled && !props.fixed) { setOpen(true); props.onOpen(); } };
+  const pick = (r: F4Row) => { props.onPick(r); setOpen(false); };
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "F4" || (e.key === "ArrowDown" && !open)) { e.preventDefault(); show(); return; }
+    if (!open) return;
+    if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, rows.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+    else if (e.key === "Enter" && rows[active]) { e.preventDefault(); pick(rows[active]); }
+  };
+  const chosen = props.value.trim().toUpperCase();
+  return (
+    <div className="pc-req" ref={box}>
+      <div className="pc-req-field">
+        <input value={props.value} disabled={props.disabled || props.fixed} placeholder={props.placeholder}
+          role="combobox" aria-expanded={open} aria-autocomplete="list" title={`F4: ${props.label}`}
+          onChange={(e) => { props.onType(e.target.value.toUpperCase()); if (!open) show(); }} onKeyDown={onKey}
+          // Tab to the next field closes the list (a click in the list keeps the focus here)
+          onBlur={(e) => { if (open && !box.current?.contains(e.relatedTarget as Node)) setOpen(false); }} />
+        <button type="button" className="pc-req-help" tabIndex={-1} disabled={props.disabled || props.fixed}
+          title={`${props.label} (F4)`} aria-label={`${props.label} (F4)`} onClick={() => (open ? setOpen(false) : show())}>
+          {props.loading ? <span className="plan-spinner" /> : "🔍"}</button>
+      </div>
+      {open && (
+        <div className="pc-req-list" role="listbox">
+          {!rows.length && <div className="pc-req-empty">{props.loading ? "SAP'den okunuyor…" : props.empty}</div>}
+          {rows.map((r, i) => (
+            <div key={r.key} role="presentation">
+              {r.group && r.group !== rows[i - 1]?.group && <div className="pc-req-group">{r.group}</div>}
+              <button type="button" role="option" tabIndex={-1} aria-selected={r.main === chosen}
+                className={`pc-req-item${i === active ? " active" : ""}${r.main === chosen ? " chosen" : ""}`}
+                onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(r)}>
+                <span className="pc-req-no">{r.main}</span>
+                <span className="pc-req-text">{r.text || "—"}</span>
+                <span className="pc-req-owner">{r.side || ""}</span>
+              </button>
+            </div>
+          ))}
+          {props.extra}
+        </div>
+      )}
+      {props.hint && <div className="pc-hint">{props.hint}</div>}
+    </div>
+  );
+}
+
+/** Paket: SAP's packages by name (SE80's package search), the ones used last in this browser first, and $TMP. */
+function PackageF4(props: { agentId: string; planStep: PlanStep; value: string; onChange: (v: string) => void; disabled?: boolean;
+  /** the list is open: the package is still being chosen (the Request field waits) */
+  onPicking?: (picking: boolean) => void }) {
+  const { agentId, planStep, value, onChange, onPicking } = props;
+  const [open, setOpenState] = useState(false);
+  const setOpen = useCallback((o: boolean) => { setOpenState(o); onPicking?.(o); }, [onPicking]);
+  const [found, setFound] = useState<PkgRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const cache = useRef(new Map<string, PkgRow[]>());
+  // what is searched: the typed text, or nothing (the Z*/Y* packages) when the field holds a chosen package
+  useEffect(() => {
+    if (!open) return;
+    const q = query.trim().toUpperCase();
+    const hit = cache.current.get(q);
+    if (hit) { setFound(hit); setError(""); setLoading(false); return; }
+    let live = true;
+    const t = setTimeout(async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const r = await planStep(agentId, "packages", { query: q });
+        if (r.status >= 300) throw new Error(errorText(r, { invalid_package: "Paket adı geçersiz." }));
+        cache.current.set(q, r.body.packages || []);
+        if (live) setFound(r.body.packages || []);
+      } catch (e: any) {
+        if (live) { setFound([]); setError(String(e?.message || e)); }
+      } finally {
+        if (live) setLoading(false);
+      }
+    }, q ? 350 : 0);
+    return () => { live = false; clearTimeout(t); setLoading(false); };
+  }, [open, query, agentId, planStep]);
+
+  const q = query.trim().toUpperCase();
+  const recent = q ? [] : recentPackages();
+  const seen = new Set<string>(recent);
+  const known = new Map(found.map((p) => [p.name, p]));
+  const rows: F4Row[] = [
+    ...recent.map((p) => ({ key: `r-${p}`, main: p, text: p.startsWith("$") ? "Yerel nesne" : known.get(p)?.description || "",
+      side: known.get(p)?.parent ? `üst: ${known.get(p)!.parent}` : "", group: "Son kullanılan" })),
+    ...found.filter((p) => !seen.has(p.name)).map((p) => ({ key: p.name, main: p.name, text: p.description,
+      side: p.parent ? `üst: ${p.parent}` : "", group: recent.length ? "SAP'deki paketler" : undefined })),
+    ...(!q || "$TMP".startsWith(q) ? [{ key: "$TMP", main: "$TMP", text: "Yerel nesne: request gerekmez, başka sisteme taşınmaz",
+      group: recent.length || found.length ? "Yerel" : undefined }] : []),
+  ].filter((r, i, all) => all.findIndex((x) => x.main === r.main) === i);
+  return (
+    <F4Field value={value} placeholder="Z… paket ya da $TMP" label="Paket ara" open={open} setOpen={setOpen} rows={rows}
+      loading={loading} disabled={props.disabled}
+      empty={error ? `Paketler okunamadı: ${error}. Adı elle yazabilirsiniz.` : "Bu adla başlayan paket yok."}
+      onOpen={() => undefined}
+      onType={(v) => { onChange(v); setQuery(v); }}
+      onPick={(r) => { onChange(r.main); setQuery(""); }}
+      hint={open ? "" : "F4 ya da 🔍 ile SAP'deki paketlerden seçin; $TMP yereldir."} />
+  );
+}
+
+/**
+ * Request: the requests SAP offers for this class in this package (ADT transport check, read only, as Eclipse asks
+ * before a save), and "Yeni request aç" (a Workbench request made in SAP, only on the developer's click). A local package
+ * needs no request; a class already locked in a request can only go there, so that one is filled in.
  */
 function RequestPicker(props: { agentId: string; planStep: PlanStep; pkg: string; value: string; onChange: (v: string) => void;
-  disabled?: boolean }) {
+  newText: string; disabled?: boolean }) {
   const { agentId, planStep, pkg, value, onChange } = props;
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState<ReqInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [active, setActive] = useState(0);
+  const [making, setMaking] = useState<null | { text: string; busy: boolean; error: string }>(null);
   const cache = useRef(new Map<string, ReqInfo>());
   const inflight = useRef(new Map<string, Promise<ReqInfo | null>>());
-  const box = useRef<HTMLDivElement>(null);
   const asked = useRef("");
   const valid = PKG_OK.test(pkg);
 
@@ -127,8 +259,7 @@ function RequestPicker(props: { agentId: string; planStep: PlanStep; pkg: string
     const job = (async () => {
       try {
         const r = await planStep(agentId, "requests", { package: p });
-        if (r.status >= 300) throw new Error(r.body?.code === "invalid_package" ? "Paket adı geçersiz."
-          : r.body?.error || r.body?.code || `HTTP ${r.status}`);
+        if (r.status >= 300) throw new Error(errorText(r, { invalid_package: "Paket adı geçersiz." }));
         cache.current.set(p, r.body);                              // only an answer is kept: an error is asked again
         if (asked.current === p) setInfo(r.body);                  // else the package changed meanwhile
         return r.body as ReqInfo;
@@ -149,6 +280,7 @@ function RequestPicker(props: { agentId: string; planStep: PlanStep; pkg: string
     setInfo(null);
     setError("");
     setLoading(false);
+    setMaking(null);
     asked.current = pkg;                                           // an answer for the old package is dropped
     if (!valid) return;
     const t = setTimeout(() => { fetchFor(pkg).catch(() => undefined); }, cache.current.has(pkg) ? 0 : 600);
@@ -159,75 +291,80 @@ function RequestPicker(props: { agentId: string; planStep: PlanStep; pkg: string
     if (info.local && value) onChange("");
     else if (info.locked?.request && value !== info.locked.request) onChange(info.locked.request);
   }, [info]);                                                      // eslint-disable-line react-hooks/exhaustive-deps
-  // a click outside closes the list
-  useEffect(() => {
-    if (!open) return;
-    const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", off);
-    return () => document.removeEventListener("mousedown", off);
-  }, [open]);
+
+  const closeOrOpen = useCallback((o: boolean) => { setOpen(o); if (!o) setMaking(null); }, []);
+  const make = async () => {
+    if (!making) return;
+    setMaking({ ...making, busy: true, error: "" });
+    try {
+      const r = await planStep(agentId, "new-request", { package: pkg, text: making.text.trim() });
+      if (r.status >= 300) throw new Error(errorText(r, NEW_REQUEST_ERRORS));
+      const row = { request: r.body.request, text: r.body.text, owner: r.body.owner || "" };
+      const next = { ...(info || { class: "", package: pkg, local: false, locked: null, messages: [] }),
+        requests: [row, ...(info?.requests || []).filter((x) => x.request !== row.request)] } as ReqInfo;
+      cache.current.set(pkg, next);
+      setInfo(next);
+      onChange(row.request);
+      setMaking(null);
+      setOpen(false);
+    } catch (e: any) {
+      setMaking((m) => m && { ...m, busy: false, error: String(e?.message || e) });
+    }
+  };
 
   const q = value.trim().toUpperCase();
   const all = info?.locked ? [info.locked] : info?.requests || [];
   const exact = all.some((r) => r.request === q);
   const list = !q || exact ? all : all.filter((r) => `${r.request} ${r.text} ${r.owner}`.toUpperCase().includes(q));
   const fixed = !!info?.local || !!info?.locked;
-
-  const show = () => {
-    if (props.disabled || fixed) return;
-    setOpen(true);
-    setActive(0);
-    if (valid) fetchFor(pkg).catch(() => undefined);
-  };
-  const choose = (r: string) => { onChange(r); setOpen(false); };
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "F4" || (e.key === "ArrowDown" && !open)) { e.preventDefault(); show(); return; }
-    if (!open) return;
-    if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, list.length - 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-    else if (e.key === "Enter" && list[active]) { e.preventDefault(); choose(list[active].request); }
-  };
+  const canMake = valid && !!info && !fixed;
 
   const hint = !valid ? "Önce paketi girin; request listesi pakete göre gelir."
     : loading && !info ? "SAP'den request'ler okunuyor…"
     : error ? `Request listesi okunamadı: ${error}. Numarayı elle yazabilirsiniz.`
     : info?.local ? `${info.package || pkg} yerel paket: request gerekmez.`
     : info?.locked ? `${info.class} sınıfı ${info.locked.request} request'inde kilitli (${info.locked.owner}); o request kullanılır.`
-    : info ? (info.requests.length ? "F4 ya da 🔍 ile SAP'deki request'lerinizden seçin." : "Bu paket için açık request'iniz yok; SE09'da açıp numarasını yazın.")
+    : open ? ""
+    : info ? (info.requests.length ? "F4 ya da 🔍 ile request'lerinizden seçin ya da yenisini açın."
+      : "Bu paket için açık request'iniz yok; F4 → Yeni request aç.")
     : "";
 
-  return (
-    <div className="pc-req" ref={box}>
-      <div className="pc-req-field">
-        <input value={info?.local ? "" : value} disabled={props.disabled || fixed} placeholder={info?.local ? "yerel, gerekmez" : "MBPK900123"}
-          role="combobox" aria-expanded={open} aria-autocomplete="list" title="F4: request listesi"
-          onChange={(e) => { onChange(e.target.value.toUpperCase()); if (!open && !fixed) show(); setActive(0); }}
-          onKeyDown={onKey} />
-        <button type="button" className="pc-req-help" disabled={props.disabled || fixed || !valid}
-          title="Request ara (F4)" aria-label="Request ara (F4)" onClick={() => (open ? setOpen(false) : show())}>
-          {loading ? <span className="plan-spinner" /> : "🔍"}</button>
-      </div>
-      {open && (
-        <div className="pc-req-list" role="listbox">
-          {!valid ? <div className="pc-req-empty">Önce paketi girin.</div>
-            : loading && !info ? <div className="pc-req-empty">SAP'den okunuyor…</div>
-            : error ? <div className="pc-req-empty">{error}</div>
-            : !list.length ? <div className="pc-req-empty">{all.length ? "Eşleşen request yok." : "Bu paket için açık request'iniz yok."}</div>
-            : list.map((r, i) => (
-              <button type="button" key={r.request} role="option" aria-selected={r.request === q}
-                className={`pc-req-item${i === active ? " active" : ""}${r.request === q ? " chosen" : ""}`}
-                onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(r.request)}>
-                <span className="pc-req-no">{r.request}</span>
-                <span className="pc-req-text">{r.text || "—"}</span>
-                <span className="pc-req-owner">{r.owner}</span>
-              </button>
-            ))}
-          {!!info?.messages?.length && <div className="pc-req-msg">{info.messages.join(" · ")}</div>}
+  const extra = (
+    <>
+      {!!info?.messages?.length && <div className="pc-req-msg">{info.messages.join(" · ")}</div>}
+      {canMake && !making && (
+        <button type="button" className="pc-req-new" onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setMaking({ text: props.newText.slice(0, 60), busy: false, error: "" })}>+ Yeni request aç…</button>
+      )}
+      {canMake && making && (
+        <div className="pc-req-make">
+          <div className="pc-req-make-title">Yeni Workbench request'i · paket {info?.package || pkg}</div>
+          <input value={making.text} maxLength={60} autoFocus placeholder="Request açıklaması" disabled={making.busy}
+            onChange={(e) => setMaking({ ...making, text: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && making.text.trim()) { e.preventDefault(); make(); }
+              else if (e.key === "Escape") { e.preventDefault(); setMaking(null); }
+            }} />
+          {making.error && <div className="pc-error-text">{making.error}</div>}
+          <div className="pc-req-make-actions">
+            <Button design="Emphasized" disabled={making.busy || !making.text.trim()} onClick={make}>
+              {making.busy ? "SAP'de açılıyor…" : "SAP'de aç"}</Button>
+            <Button design="Transparent" disabled={making.busy} onClick={() => setMaking(null)}>Vazgeç</Button>
+            <span className="pc-hint">Request SAP'de hemen açılır; sınıf yine yalnız Onayla'da yazılır.</span>
+          </div>
         </div>
       )}
-      {hint && <div className="pc-hint">{hint}</div>}
-    </div>
+    </>
+  );
+
+  return (
+    <F4Field value={info?.local ? "" : value} placeholder={info?.local ? "yerel, gerekmez" : "MBPK900123"} label="Request ara"
+      open={open} setOpen={closeOrOpen}
+      rows={list.map((r) => ({ key: r.request, main: r.request, text: r.text, side: r.owner }))}
+      loading={loading} disabled={props.disabled} fixed={fixed}
+      empty={!valid ? "Önce paketi girin." : error || (all.length ? "Eşleşen request yok." : "Bu paket için açık request'iniz yok.")}
+      onOpen={() => { if (valid) fetchFor(pkg).catch(() => undefined); }}
+      onType={onChange} onPick={(r) => onChange(r.main)} extra={extra} hint={hint} />
   );
 }
 
@@ -253,6 +390,7 @@ export function DevPlanCard(props: {
   const [prepOpen, setPrepOpen] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [taskInfo, setTaskInfo] = useState<{ request: string; owner: string } | null>(null);
+  const [pkgPicking, setPkgPicking] = useState(false);
   const alive = useRef(true);
   const nudged = useRef(false);
 
@@ -400,9 +538,12 @@ export function DevPlanCard(props: {
         {code && showCode && <pre className="pc-source">{code}</pre>}
         {first ? (
           <div className="pc-transport">
-            <label><span>Paket</span><input value={pkg} onChange={(e) => setPkg(e.target.value.toUpperCase())} placeholder="Z_MONX_DEVIR_TEST" /></label>
+            <div className="pc-transport-row"><span>Paket</span>
+              <PackageF4 agentId={agentId} planStep={planStep} value={pkg} onChange={setPkg} disabled={!!busy}
+                onPicking={setPkgPicking} /></div>
             <div className="pc-transport-row"><span>Request</span>
-              <RequestPicker agentId={agentId} planStep={planStep} pkg={pkg.trim()} value={request} onChange={setRequest} disabled={!!busy} /></div>
+              <RequestPicker agentId={agentId} planStep={planStep} pkg={pkgPicking ? "" : pkg.trim()} value={request} onChange={setRequest}
+                newText={`monX ajan: ${h.title || task?.name || cls}`} disabled={!!busy} /></div>
             <div className="pc-hint">Paket ve request bir kez sorulur; sonraki adımlar aynısını kullanır.</div>
           </div>
         ) : (usedPkg || usedReq) && <div className="pc-hint">Paket {usedPkg || "—"} · Request {usedReq || "yerel"}</div>}
@@ -411,6 +552,7 @@ export function DevPlanCard(props: {
             onClick={() => act("SAP'ye yazılıyor", async () => {
               const out = await must(planStep(agentId, "approve", first ? { package: pkg, request } : {}));
               if (out.ok === false) throw new Error(out.message || (out.errors || []).join(" · ") || "SAP yazmadı.");
+              if (first && pkg.trim()) rememberPackage(pkg.trim().toUpperCase());
               setShowCode(false);
             })}>Onayla ve SAP'ye yaz</Button>
         </div>

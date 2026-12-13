@@ -29,6 +29,9 @@ export interface PlanRepo {
   objectTransport?(o: { type: string; name: string; package: string; kind: string; uri: string }, signal: AbortSignal): Promise<{
     package: string; local: boolean; locked?: { request: string; text: string; owner: string };
     requests: { request: string; text: string; owner: string }[]; messages: string[] }>;
+  newRequest?(input: { package: string; text: string; ref: string }, signal: AbortSignal): Promise<string>;
+  search?(query: string, type: string, signal: AbortSignal): Promise<{ objects: { name: string; description?: string;
+    packageName?: string }[] }>;
   takeBack(input: { objects: { seq: number; type: "CLAS"; name: string; action: "CREATED" | "CHANGED"; request: string; old: string }[] },
     signal: AbortSignal): Promise<{ results: { seq: number; ok: boolean; message: string }[] } | any>;
 }
@@ -301,6 +304,47 @@ export function createPlanSteps(engine: EngineCall, repo: PlanRepo) {
         uri: classUri(cls) }, signal);
       return { class: cls, package: t.package || pkg, local: t.local, locked: t.locked || null,
         requests: t.requests || [], messages: t.messages || [] };
+    },
+
+    /** F4 of the approval card's Paket field: SAP's packages by name (SE80's package search; the user's authorizations
+     *  decide what he may develop in). Nothing typed: the Z* and Y* packages. Read only. */
+    async packageOptions(input: { query?: string }, signal: AbortSignal) {
+      const q = String(input.query || "").replace(/\s+/g, "").toUpperCase();
+      if (q && !/^[A-Z0-9_$/*]{1,30}$/.test(q)) throw new PlanStepError(400, { code: "invalid_package" });
+      if (!repo.search) throw new PlanStepError(501, { code: "not_supported" });
+      const asks = !q ? ["Z*", "Y*"] : [q.includes("*") ? q : `${q}*`];
+      const lists = await Promise.all(asks.map((a) => repo.search!(a, "DEVC", signal).then((r) => r.objects)));
+      const seen = new Set<string>();
+      const packages = lists.flat()
+        .filter((o) => o.name && !seen.has(o.name.toUpperCase()) && seen.add(o.name.toUpperCase()))
+        .slice(0, 40)
+        .map((o) => ({ name: o.name.toUpperCase(), description: o.description || "", parent: o.packageName || "" }));
+      return { query: q, packages };
+    },
+
+    /** "Yeni request aç" under the F4 list: a Workbench request for this package, made in SAP (ADT, as Eclipse's "Create a
+     *  new request"), only on the developer's click. SAP is asked first, so a local package or a locked class gets none;
+     *  the new request goes on the plan's trace under the skeleton step. */
+    async createRequest(aid: string, input: { package?: string; text?: string }, user: string, signal: AbortSignal) {
+      const pkg = String(input.package || "").trim().toUpperCase();
+      if (!/^[A-Z0-9_$/]{1,30}$/.test(pkg)) throw new PlanStepError(400, { code: "invalid_package" });
+      const text = String(input.text || "").replace(/\s+/g, " ").trim();
+      if (!text || text.length > 60) throw new PlanStepError(400, { code: "invalid_request_text" });
+      if (!repo.objectTransport || !repo.newRequest) throw new PlanStepError(501, { code: "not_supported" });
+      const p = await planOf(aid, signal);
+      const cls = p.names?.class;
+      if (!cls) throw new PlanStepError(409, { code: "plan_not_prepared" });
+      const sk = stepOf(p, "skeleton");
+      if (sk.state === "done") throw new PlanStepError(409, { code: "request_fixed", request: sk.produced?.request || "" });
+      const info = await repo.classInfo(cls, signal);
+      const uri = classUri(cls);
+      const t = await repo.objectTransport({ type: "CLAS", name: cls, package: pkg, kind: info.exists ? "E" : "N", uri }, signal);
+      if (t.local) throw new PlanStepError(409, { code: "local_package" });
+      if (t.locked?.request) throw new PlanStepError(409, { code: "class_locked", request: t.locked.request, owner: t.locked.owner });
+      const request = await repo.newRequest({ package: t.package || pkg, text, ref: uri }, signal);
+      const traced = await call(aid, "POST", "/plan/approvals", { step: sk.n,
+        what: `Yeni request ${request} açıldı (paket ${t.package || pkg}): ${text}` }, signal).then(() => true, () => false);
+      return { request, text, owner: String(user || "").toUpperCase(), package: t.package || pkg, traced };
     },
 
     /** Quality: the contracts' test class in its include, ABAP Unit; a failing test keeps the step from ✓. */
