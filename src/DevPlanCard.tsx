@@ -90,6 +90,8 @@ function writtenPlan(business: { blocks?: any[]; edges?: any[] } | undefined) {
   }
   return lines;
 }
+/** The last two messages of a step, a repeated one once (the same refusal twice says nothing new). */
+const lastErrors = (s: { errors: { message: string }[] }) => [...new Set(s.errors.slice(-2).map((e) => e.message))];
 const TYPE_MARK: Record<string, string> = { start: "▶", sap_read: "SAP", sap_action: "SAP", ai: "YZ", notify: "✉", approval: "✓",
   decision: "◇", wait: "◷", request: "?" };
 
@@ -563,7 +565,7 @@ export function DevPlanCard(props: {
   /** A step stopped: what happened and what the developer can do (GD-5 options). */
   const stopped = (s: Step) => (
     <div className="pc-stop">
-      {s.errors.slice(-2).map((e, i) => <div key={i} className="pc-error-text">{e.message}</div>)}
+      {lastErrors(s).map((m, i) => <div key={i} className="pc-error-text">{m}</div>)}
       {s.stopped && <div className="pc-hint">Adım durdu: {STOP_TEXT[s.stopped] || s.stopped}</div>}
       <div className="pc-row-actions">
         {(s.options || []).includes("retry") && <Button disabled={!!busy} onClick={() => act("monX tekrar deniyor", async () => {
@@ -608,7 +610,7 @@ export function DevPlanCard(props: {
               {(s.checks || []).map((c, i) => <div key={i}>{c.ok ? "✓" : "✗"} {c.name}{c.detail ? ` · ${c.detail}` : ""}</div>)}
               {(s.attempts.before > 0 || s.attempts.after > 0) && <div>Onarım: yazmadan önce {s.attempts.before}/3 · sonra {s.attempts.after}/2</div>}
               {plan.approvals.filter((a) => a.step === s.n).map((a, i) => <div key={i}>Onay: {a.what} · {a.by} · {a.at.slice(0, 16).replace("T", " ")}</div>)}
-              {!stuck && s.errors.slice(-2).map((e, i) => <div key={i} className="pc-error-text">{e.message}</div>)}
+              {!stuck && lastErrors(s).map((m, i) => <div key={i} className="pc-error-text">{m}</div>)}
               {!(s.checks || []).length && !s.attempts.before && !s.attempts.after && !s.errors.length &&
                 <div>Durum: {STATE_TEXT[s.state] || s.state}</div>}
             </div>
