@@ -61,6 +61,9 @@ export function DevPlanCard(props: {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<number | null>(null);
   const [taskInfo, setTaskInfo] = useState<{ request: string; owner: string } | null>(null);
+  // GD-1 §5: the step being worked on shows a spinner (● çalışıyor) until its result is in
+  const [working, setWorking] = useState<number | null>(null);
+  const [showDone, setShowDone] = useState(false);
   const alive = useRef(true);
 
   const load = useCallback(async () => {
@@ -98,6 +101,7 @@ export function DevPlanCard(props: {
       setError(String(e?.message || e));
     } finally {
       setBusy("");
+      setWorking(null);
     }
   }
   const must = async (r: Promise<{ status: number; body: any }>) => {
@@ -109,14 +113,23 @@ export function DevPlanCard(props: {
   };
   const current = plan?.steps.find((s) => !["done"].includes(s.state));
   const started = plan && plan.status !== "open";
+  // GD-1 §5: the finished steps at the top fold into one line; the working step stays open
+  const doneHead: Step[] = [];
+  for (const s of plan?.steps || []) { if (s.state !== "done" || s.kind === "finish") break; doneHead.push(s); }
   const missing = decisions?.missing || [];
 
   async function start() {
+    const at = (kind: string) => setWorking(plan?.steps.find((s) => s.kind === kind)?.n ?? null);
     await run("Başlatılıyor", async () => {
       await must(engine("POST", `/agents/${agentId}/plan/start`, {}));
+      at("names");
       await must(engine("POST", `/agents/${agentId}/plan/prepare`, {}));       // names and contracts, no SAP write
       await must(planStep(agentId, "name-check", {}));                         // SAP read only
+      await load();
+      at("settings");
       await must(engine("POST", `/agents/${agentId}/plan/settings`, {}));      // the drawn settings, as they are
+      await load();
+      at("agent_py");
       const py = await must(engine("POST", `/agents/${agentId}/plan/agent-py`, {}));   // agent.py + its dry check
       if (py.problems?.length) setError(py.problems.map((x: any) => x.message).join(" · "));
     });
@@ -141,6 +154,7 @@ export function DevPlanCard(props: {
   }
   async function next(repair?: { error: string; body: string }) {
     if (!current) return;
+    setWorking(current.n);
     if (current.kind === "skeleton") {
       await run("İskelet hazırlanıyor", async () => {
         const d = await must(planStep(agentId, "skeleton", {}));
@@ -187,6 +201,17 @@ export function DevPlanCard(props: {
     });
   }
 
+  // GD-1 §6 (İ-8): after Başla the steps go on by themselves; the plan stops only at an approval card (every SAP
+  // write), an error, a decision, a pause or the plan's end. No "Sıradaki adım" click between steps.
+  useEffect(() => {
+    if (!plan || plan.status === "open" || plan.status === "paused" || plan.needsTask) return;
+    if (busy || card || error || !current) return;
+    if (!["skeleton", "method", "quality", "register"].includes(current.kind)) return;
+    if (current.state === "error" || current.state === "sap_half") return;
+    next();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, busy, card, error]);
+
   if (!plan) {
     return <div className={props.inline ? "monx-plan-card inline" : "monx-plan-card"}>{error ? <MessageStrip design="Negative">{error}</MessageStrip> : <BusyIndicator active />}</div>;
   }
@@ -203,10 +228,21 @@ export function DevPlanCard(props: {
       {busy && <MessageStrip design="Information" hideCloseButton>{busy}…</MessageStrip>}
 
       <ol className="plan-steps">
-        {plan.steps.map((s) => (
+        {doneHead.length > 1 && (
+          <li className="plan-step state-done plan-done-summary">
+            <button type="button" className="plan-step-head" onClick={() => setShowDone(!showDone)}>
+              <span className="plan-symbol">✓</span>
+              <span className="plan-label">{doneHead.map((s) => s.label).join(" · ")}</span>
+              <span className="plan-attempts">{showDone ? "gizle" : "göster"}</span>
+            </button>
+          </li>
+        )}
+        {plan.steps.filter((s) => showDone || doneHead.length < 2 || !doneHead.includes(s)).map((s) => (
           <li key={s.n} className={`plan-step state-${s.state} ${current?.n === s.n ? "current" : ""}`}>
             <button type="button" className="plan-step-head" onClick={() => setOpen(open === s.n ? null : s.n)}>
-              <span className="plan-symbol" title={STATE_TEXT[s.state]}>{s.symbol}</span>
+              {working === s.n || (s.state === "running" && !card)
+                ? <span className="plan-symbol"><span className="plan-spinner" title="çalışıyor" /></span>
+                : <span className="plan-symbol" title={STATE_TEXT[s.state]}>{s.symbol}</span>}
               <span className="plan-label">{s.n}. {s.label}</span>
               {(s.attempts.before > 0 || s.attempts.after > 0) &&
                 <span className="plan-attempts">Onarım {s.attempts.before}/3 · {s.attempts.after}/2</span>}
@@ -304,8 +340,9 @@ export function DevPlanCard(props: {
               if (note.trim()) run("Geri gönderiliyor", async () => { await props.returnHandoff!(task.handoff.id, note); });
             }}>Geri gönder</Button>
           )}
-          {started && plan.status !== "paused" && !plan.needsTask && current && !card && ["skeleton", "method", "quality", "register"].includes(current.kind) &&
-            <Button design="Emphasized" disabled={!!busy} onClick={() => next()}>Sıradaki adım: {current.label}</Button>}
+          {started && plan.status !== "paused" && !plan.needsTask && current && !card && !busy && error &&
+            ["skeleton", "method", "quality", "register"].includes(current.kind) &&
+            <Button design="Emphasized" onClick={() => { setError(""); }}>Tekrar dene: {current.label}</Button>}
           {started && current?.kind === "finish" &&
             <MessageStrip design="Positive" hideCloseButton>Hazır · Test et ile deneyin · sonra Yayımla</MessageStrip>}
           {started && current?.kind === "finish" && props.onCode &&
