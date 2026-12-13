@@ -214,3 +214,45 @@ describe("Devral: the new developer's task in the class's request (read only)", 
     expect(calls.some((c) => c.path.startsWith("adt:"))).toBe(false);
   });
 });
+
+describe("Request F4 on the first approval card: SAP's requests for the class in the package (read only)", () => {
+  function world(exists: boolean, answer: any = { package: "ZFURKAN", local: false, requests: [
+    { request: "MBPK900700", text: "monX ajan", owner: "FA-0021" }], messages: [] }) {
+    const calls: { path: string; body: any }[] = [];
+    const engine = async (_m: any, path: string, body: any) => {
+      calls.push({ path, body });
+      if (path.endsWith("/plan")) return { status: 200, body: { plan: { names: { class: "YCL_MONX_AABC_V2" }, steps: [] } } };
+      return { status: 200, body: {} };
+    };
+    const asked: any[] = [];
+    const repo = {
+      async classInfo() { return { exists, active: true, package: "ZFURKAN", source: exists ? "CLASS x" : "" }; },
+      async objectTransport(o: any) { asked.push(o); return answer; },
+    };
+    return { calls, asked, s: createPlanSteps(engine as any, repo as any) };
+  }
+  const signal = new AbortController().signal;
+
+  it("a new class is asked as new (R3TR CLAS in the package); the list comes back as SAP gave it", async () => {
+    const w = world(false);
+    expect(await w.s.requestOptions("agt_abc", { package: " zfurkan " }, signal)).toEqual({ class: "YCL_MONX_AABC_V2",
+      package: "ZFURKAN", local: false, locked: null, requests: [{ request: "MBPK900700", text: "monX ajan", owner: "FA-0021" }], messages: [] });
+    expect(w.asked[0]).toEqual({ type: "CLAS", name: "YCL_MONX_AABC_V2", package: "ZFURKAN", kind: "N",
+      uri: "/sap/bc/adt/oo/classes/ycl_monx_aabc_v2" });
+    expect(w.calls.filter((c) => !c.path.endsWith("/plan"))).toEqual([]);   // nothing written to the brain either
+  });
+
+  it("an existing class is asked by its address; a lock comes back for the card to fill in", async () => {
+    const lock = { request: "MBPK900675", text: "eski", owner: "MCELEN" };
+    const w = world(true, { package: "ZFURKAN", local: false, locked: lock, requests: [], messages: ["kilitli"] });
+    expect(await w.s.requestOptions("agt_abc", { package: "ZFURKAN" }, signal)).toMatchObject({ locked: lock, messages: ["kilitli"] });
+    expect(w.asked[0].kind).toBe("E");
+  });
+
+  it("a bad package name is refused before SAP is asked", async () => {
+    const w = world(false);
+    await expect(w.s.requestOptions("agt_abc", { package: "Z FURKAN" }, signal)).rejects.toBeInstanceOf(PlanStepError);
+    await expect(w.s.requestOptions("agt_abc", {}, signal)).rejects.toMatchObject({ status: 400 });
+    expect(w.asked).toEqual([]);
+  });
+});

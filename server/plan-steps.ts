@@ -25,6 +25,10 @@ export interface PlanRepo {
   /** ADT transport check (read only): the class's package, its request lock and that request's tasks. */
   transportInfo?(uri: unknown, signal: AbortSignal): Promise<{ package: string; local: boolean;
     locked?: { request: string; owner: string; tasks: { task: string; owner: string }[] } }>;
+  /** ADT transport check of one object (read only): its package, a request lock, the user's requests for it. */
+  objectTransport?(o: { type: string; name: string; package: string; kind: string; uri: string }, signal: AbortSignal): Promise<{
+    package: string; local: boolean; locked?: { request: string; text: string; owner: string };
+    requests: { request: string; text: string; owner: string }[]; messages: string[] }>;
   takeBack(input: { objects: { seq: number; type: "CLAS"; name: string; action: "CREATED" | "CHANGED"; request: string; old: string }[] },
     signal: AbortSignal): Promise<{ results: { seq: number; ok: boolean; message: string }[] } | any>;
 }
@@ -280,6 +284,23 @@ export function createPlanSteps(engine: EngineCall, repo: PlanRepo) {
       if (ok) await call(aid, "POST", "/plan/task-ok", { request: lock?.request || "" }, signal);
       return { needed: true, ok, request: lock?.request || "", owner: lock?.owner || "", local: info.local,
         tasks: lock?.tasks || [] };
+    },
+
+    /** F4 of the approval card's Request field: the requests SAP offers for the plan's class in this package (ADT's
+     *  transport check, as Eclipse asks before a save; read only). A local package needs none; a class already locked
+     *  in a request must go there. */
+    async requestOptions(aid: string, input: { package?: string }, signal: AbortSignal) {
+      const pkg = String(input.package || "").trim().toUpperCase();
+      if (!/^[A-Z0-9_$/]{1,30}$/.test(pkg)) throw new PlanStepError(400, { code: "invalid_package" });
+      if (!repo.objectTransport) throw new PlanStepError(501, { code: "not_supported" });
+      const p = await planOf(aid, signal);
+      const cls = p.names?.class;
+      if (!cls) throw new PlanStepError(409, { code: "plan_not_prepared" });
+      const info = await repo.classInfo(cls, signal);
+      const t = await repo.objectTransport({ type: "CLAS", name: cls, package: pkg, kind: info.exists ? "E" : "N",
+        uri: classUri(cls) }, signal);
+      return { class: cls, package: t.package || pkg, local: t.local, locked: t.locked || null,
+        requests: t.requests || [], messages: t.messages || [] };
     },
 
     /** Quality: the contracts' test class in its include, ABAP Unit; a failing test keeps the step from ✓. */

@@ -2268,6 +2268,31 @@ body.monx-resizing-rows {
 .monx-plan-card.pc .pc-transport input, .monx-plan-card.pc .pc-decision input { min-width: 0; padding: .3125rem .5rem; border-radius: .375rem;
   border: 1px solid var(--sapField_BorderColor, #bcc3ca); font: inherit; background: var(--sapField_Background, #fff); color: inherit; }
 .monx-plan-card.pc .pc-hint { font-size: .75rem; color: var(--sapContent_LabelColor, #556b82); }
+/* the Request value help of the first approval card (F4, 13 Dec 2026): in the card's flow, so the card never clips it */
+.monx-plan-card.pc .pc-transport-row { display: grid; grid-template-columns: 4.5rem 1fr; align-items: start; gap: .5rem; }
+.monx-plan-card.pc .pc-transport-row > span { padding-top: .3125rem; }
+.monx-plan-card.pc .pc-req { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.monx-plan-card.pc .pc-req-field { display: flex; min-width: 0; }
+.monx-plan-card.pc .pc-req-field input { flex: 1 1 auto; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.monx-plan-card.pc .pc-req-field input:disabled { opacity: .7; }
+.monx-plan-card.pc .pc-req-help { flex: 0 0 2rem; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+  border: 1px solid var(--sapField_BorderColor, #bcc3ca); border-left: 0; border-radius: 0 .375rem .375rem 0;
+  background: var(--sapButton_Background, #fff); color: inherit; font-size: .8125rem; }
+.monx-plan-card.pc .pc-req-help:hover:not(:disabled) { background: var(--sapButton_Hover_Background, #eaecee); }
+.monx-plan-card.pc .pc-req-help:disabled { opacity: .45; cursor: default; }
+.monx-plan-card.pc .pc-req-list { max-height: 14rem; overflow: auto; padding: .25rem 0; border-radius: .375rem;
+  border: 1px solid var(--sapList_BorderColor, #d9d9d9); background: var(--sapList_Background, #fff);
+  box-shadow: var(--sapContent_Shadow1, 0 2px 8px rgba(0, 0, 0, .12)); }
+.monx-plan-card.pc .pc-req-item { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: .5rem; align-items: baseline;
+  width: 100%; padding: .375rem .625rem; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.monx-plan-card.pc .pc-req-item.active { background: var(--sapList_Hover_Background, #eaecee); }
+.monx-plan-card.pc .pc-req-item.chosen .pc-req-no { color: var(--sapBrandColor, #0070f2); }
+.monx-plan-card.pc .pc-req-no { font-family: var(--sapFontMonospaceFamily, ui-monospace, monospace); font-weight: 600; }
+.monx-plan-card.pc .pc-req-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monx-plan-card.pc .pc-req-owner, .monx-plan-card.pc .pc-req-empty, .monx-plan-card.pc .pc-req-msg { font-size: .75rem;
+  color: var(--sapContent_LabelColor, #556b82); }
+.monx-plan-card.pc .pc-req-empty { padding: .375rem .625rem; }
+.monx-plan-card.pc .pc-req-msg { padding: .375rem .625rem .125rem; border-top: 1px solid var(--sapList_BorderColor, #e5e5e5); }
 .monx-plan-card.pc .pc-link { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--sapLinkColor, #0064d9); cursor: pointer; font: inherit; font-size: .75rem; }
 .monx-plan-card.pc .pc-source { max-height: 18rem; overflow: auto; font-size: .6875rem; margin: 0; padding: .5rem; border-radius: .375rem;
   background: var(--sapShell_Background, #eff1f2); white-space: pre; }
