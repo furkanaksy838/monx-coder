@@ -64,6 +64,7 @@ export function DevPlanCard(props: {
   // GD-1 §5: the step being worked on shows a spinner (● çalışıyor) until its result is in
   const [working, setWorking] = useState<number | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [showCode, setShowCode] = useState(false);
   const alive = useRef(true);
 
   const load = useCallback(async () => {
@@ -215,6 +216,186 @@ export function DevPlanCard(props: {
   if (!plan) {
     return <div className={props.inline ? "monx-plan-card inline" : "monx-plan-card"}>{error ? <MessageStrip design="Negative">{error}</MessageStrip> : <BusyIndicator active />}</div>;
   }
+  const stepBody = (s: Step) => (
+    <div className="plan-step-body">
+      {Object.keys(s.produced || {}).filter((k) => k !== "body").map((k) => <div key={k}>{k}: {String(s.produced[k])}</div>)}
+      {s.errors.slice(-3).map((e, i) => <MessageStrip key={i} design="Critical" hideCloseButton>{e.message}</MessageStrip>)}
+      {s.state === "error" && (s.options || []).length > 0 && (
+        <div className="plan-stop">
+          <MessageStrip design="Negative" hideCloseButton>Adım durdu: {STOP_TEXT[s.stopped || ""] || s.stopped}</MessageStrip>
+          {s.options!.includes("retry") && <Button disabled={!!busy} onClick={() => run("monX tekrar deniyor", async () => {
+            await must(engine("POST", `/agents/${agentId}/plan/steps/${s.n}/retry`, {}));
+          })}>monX tekrar denesin</Button>}
+          {s.options!.includes("self_fix") && <Button design="Transparent" onClick={() => setError(
+            "Editörde Sorunlar panelinden ya da 'monX düzeltsin' ile düzeltin; bitince bu adımda Sıradaki adım ile kontrol edilir.")}>
+            Kendim düzelteyim</Button>}
+          {s.options!.includes("rollback") && ["skeleton", "method"].includes(s.kind) &&
+            <Button design="Transparent" disabled={!!busy} onClick={() => {
+              if (window.confirm(`${s.label}: bu adımın SAP'ye yazdıkları geri alınsın mı?`))
+                run("Geri alınıyor", async () => {
+                  const out = await must(planStep(agentId, `undo/${s.n}`, { request }));
+                  if (out.ok === false) throw new Error((out.errors || []).join(" · ") || "Geri alınamadı.");
+                });
+            }}>Geri al</Button>}
+        </div>
+      )}
+      {plan.approvals.filter((a) => a.step === s.n).map((a, i) =>
+        <div key={i} className="plan-approval">✓ {a.what} · {a.by} · {a.at}</div>)}
+    </div>
+  );
+  const sapCard = card && (
+    <section className="plan-sap-card">
+      <Title level="H5">{card.title}</Title>
+      {card.problems?.length ? <MessageStrip design="Critical" hideCloseButton>{card.problems.join(" · ")}</MessageStrip> : null}
+      {card.check?.length ? <MessageStrip design="Negative" hideCloseButton>
+        {card.check.map((m) => `${m.line ? m.line + ": " : ""}${m.message}`).join(" · ")}</MessageStrip> : null}
+      {card.source && <button type="button" className="pf-link" onClick={() => setShowCode(!showCode)}>{showCode ? "Kodu gizle" : "Kodu göster"}</button>}
+      {card.source && showCode && <pre className="plan-source">{card.source}</pre>}
+      {card.kind === "skeleton" && (
+        <div className="plan-transport">
+          <label>Paket <input value={pkg} onChange={(e) => setPkg(e.target.value.toUpperCase())} placeholder="Z_MONX_DEVIR_TEST" /></label>
+          <label>Request <input value={request} onChange={(e) => setRequest(e.target.value.toUpperCase())} placeholder="MBPK900123" /></label>
+        </div>
+      )}
+      <div className="plan-card-actions">
+        {card.ok
+          ? <Button design="Emphasized" disabled={!!busy || (card.kind === "skeleton" && !pkg)} onClick={approve}>Onayla ve SAP'ye yaz</Button>
+          : card.kind === "method" && !card.stopped && <Button design="Emphasized" disabled={!!busy}
+              onClick={() => { const c = card; setCard(null); next({ error: [...(c.problems || []), ...(c.check || []).map((m) => m.message)].join("\n"),
+                body: "" }); }}>monX düzeltsin</Button>}
+        <Button design="Transparent" onClick={() => setCard(null)}>Vazgeç</Button>
+      </div>
+    </section>
+  );
+  const taskSection = started && plan.needsTask && (
+    <section className="plan-decisions">
+      <MessageStrip design="Critical" hideCloseButton>
+        {taskInfo?.request
+          ? `Sınıf ${taskInfo.request} request'inde (sahibi ${taskInfo.owner}). SE09'da bu request'e kendinize görev ekleyin ya da sahibinden ekletin; sonra tekrar kontrol edin.`
+          : "Plan devralındı: SAP'ye yeniden yazmadan önce request'te sizin göreviniz olmalı."}
+      </MessageStrip>
+      <Button disabled={!!busy} onClick={() => run("Request kontrol ediliyor", async () => {
+        const r = await must(planStep(agentId, "task-check", {}));            // read only (ADT transport check)
+        setTaskInfo(r.ok ? null : { request: r.request, owner: r.owner });
+      })}>Request'i kontrol et</Button>
+    </section>
+  );
+  const decisionsSection = !started && missing.length > 0 && (
+    <section className="plan-decisions">
+      <MessageStrip design="Critical" hideCloseButton>
+        İş kullanıcısının vermediği zorunlu kararlar var; Başla bunlar olmadan açılmaz. Kararı siz verin ya da Geri gönderin.
+      </MessageStrip>
+      {decisions!.required.filter((r) => !r.met).map((r) => (
+        <div key={r.key} className="plan-decision">
+          <div>{r.question}</div>
+          <input value={answers[r.key] || ""} onChange={(e) => setAnswers({ ...answers, [r.key]: e.target.value })} />
+          <Button disabled={!(answers[r.key] || "").trim() || !!busy} onClick={() => decide(r.key)}>Uygula</Button>
+        </div>
+      ))}
+    </section>
+  );
+  const actions = (
+  <>
+    {!started && <Button design="Emphasized" disabled={!!busy || missing.length > 0} onClick={start}>Başla</Button>}
+    {!started && props.returnHandoff && task?.handoff?.id && (
+      <Button design="Transparent" disabled={!!busy} onClick={() => {
+        const note = window.prompt("Geri gönderme nedeni (iş kullanıcısına gider):") || "";
+        if (note.trim()) run("Geri gönderiliyor", async () => { await props.returnHandoff!(task.handoff.id, note); });
+      }}>Geri gönder</Button>
+    )}
+    {started && plan.status !== "paused" && !plan.needsTask && current && !card && !busy && error &&
+      ["skeleton", "method", "quality", "register"].includes(current.kind) &&
+      <Button design="Emphasized" onClick={() => { setError(""); }}>Tekrar dene: {current.label}</Button>}
+    {started && current?.kind === "finish" &&
+      <MessageStrip design="Positive" hideCloseButton>Hazır · Test et ile deneyin · sonra Yayımla</MessageStrip>}
+    {started && current?.kind === "finish" && props.onCode &&
+      <Button design="Emphasized" disabled={!!busy} onClick={() => run("agent.py açılıyor", async () => {
+        const gen = await must(engine("POST", `/agents/${agentId}/codegen`, {}));
+        const py = await must(engine("POST", `/agents/${agentId}/plan/agent-py`, {}));
+        if (py.problems?.length) throw new Error(py.problems.map((x: any) => x.message).join(" · "));
+        props.onCode!({ ...gen, files: { ...(gen.files || {}), "agent.py": py.agentPy } });
+      })}>Kod ajanı olarak aç</Button>}
+    {started && plan.status !== "paused" &&
+      <Button design="Transparent" disabled={!!busy} onClick={() => run("Duraklatılıyor", async () => {
+        await must(engine("POST", `/agents/${agentId}/plan/pause`, { reason: "button" }));
+      })}>Duraklat</Button>}
+    {plan.status === "paused" &&
+      <Button design="Emphasized" disabled={!!busy} onClick={() => run("SAP ile uzlaştırılıyor", async () => {
+        const r = await must(planStep(agentId, "reconcile", {}));            // read only, then the plan goes on
+        const notes = [...(r.diffs || []).map((d: any) => `${d.name}: ${d.now === "missing" ? "SAP'de yok" : d.now}`),
+          ...(r.flow?.changed ? [`Akış değişti: ${[...r.flow.changedBlocks, ...r.flow.added, ...r.flow.removed].join(", ")}`] : []),
+          ...(r.requestClosed ? ["Request kapalı: yeni request seçin"] : [])];
+        if (notes.length) setError(notes.join(" · "));
+      })}>Devam</Button>}
+    {error.includes("plan_owned_by_other") &&
+      <Button design="Emphasized" disabled={!!busy} onClick={() => run("Devralınıyor", async () => {
+        await must(engine("POST", `/agents/${agentId}/plan/takeover`, {}));
+      })}>Devral</Button>}
+  </>
+  );
+  // U-1 (13 Dec 2026, Furkan): in the chat the plan reads as a message flow. On top the steps in short; under it what
+  // each step did, the step at work (spinner) and the approval card, one message after the other, as monX writes them.
+  function flow() {
+    const p = plan!;
+    const h = task?.handoff || {};
+    const blocks = ((h.business || {}).blocks || []) as any[];
+    const about = blocks.filter((b) => b.type !== "end").map((b) => b.name).filter(Boolean).join(" · ");
+    // what a finished step did, in a sentence (its produced fields are for the record, not for reading)
+    const doneText = (s: Step): string => {
+      const o = s.produced || {};
+      if (s.kind === "names") return o.class ? `Sınıf adı ${o.class}; adı SAP'de kontrol edildi.` : "";
+      if (s.kind === "contracts") return o.methods ? `${o.methods} metodun sözleşmesi hazır.` : "";
+      if (s.kind === "settings") return `Ayarlar çizimden alındı${Number(o.generated) > 0 ? `; ${o.generated} alanı monX doldurdu` : ""}.`;
+      if (s.kind === "agent_py") return `agent.py hazır${o.lines ? ` (${o.lines} satır)` : ""}; örnek veriyle kuru çalıştırma geçti.`;
+      if (s.kind === "skeleton") return o.class ? `${o.class} SAP'ye yazıldı${o.request ? ` · ${o.request}` : ""}.` : "SAP'ye yazıldı.";
+      if (s.kind === "method") return `Metot SAP'ye yazıldı ve etkinleştirildi${o.request ? ` · ${o.request}` : ""}.`;
+      if (s.kind === "quality") return "ABAP Unit geçti; ATC sonucu kayıtta.";
+      if (s.kind === "register") return "İşlemler YMONX_ACTREG'e kaydedildi.";
+      return "";
+    };
+    const symOf = (s: Step) => (card && card.step === s.n ? "⏸" : s.symbol);
+    const msgs = p.steps.filter((s) => s.state === "done" || s.state === "error" || s.state === "sap_half" || working === s.n
+      || (s.state === "running" && !card) || (card && card.step === s.n));
+    return (
+      <div className="monx-plan-card inline flow" data-plan={p.planId}>
+        <div className="pf-head">
+          <div className="pf-title">{h.title || task?.name || agentId}</div>
+          {about && <div className="pf-sub">{about}</div>}
+          {h.note && <div className="pf-note">Not: {h.note}</div>}
+        </div>
+        <ol className="pf-steps">
+          {p.steps.map((s) => (
+            <li key={s.n} className={`pf-step state-${s.state}${current?.n === s.n && started ? " current" : ""}`} title={STATE_TEXT[s.state]}>
+              {working === s.n || (s.state === "running" && !card) ? <span className="plan-spinner" /> : <span className="pf-sym">{symOf(s)}</span>}
+              <span>{s.label}</span>
+            </li>
+          ))}
+        </ol>
+        {decisionsSection}
+        {(msgs.length > 0 || error || taskSection) && (
+          <div className="pf-feed">
+            {msgs.map((s) => (
+              <div key={s.n} className={`pf-msg state-${s.state}`}>
+                <div className="pf-msg-head">
+                  {working === s.n || (s.state === "running" && !card) ? <span className="plan-spinner" /> : <span className="pf-sym">{symOf(s)}</span>}
+                  <b>{s.label}</b>
+                  {working === s.n && <span className="pf-dim">çalışıyor…</span>}
+                  {card && card.step === s.n && <span className="pf-dim">onayınızı bekliyor</span>}
+                </div>
+                {s.state === "done" && doneText(s) && <div className="pf-dim">{doneText(s)}</div>}
+                {(s.state === "error" || s.state === "sap_half") && stepBody(s)}
+                {card && card.step === s.n && <div className="pf-approval">{sapCard}</div>}
+              </div>
+            ))}
+            {taskSection}
+            {error && <MessageStrip design="Negative" hideCloseButton>{error}</MessageStrip>}
+          </div>
+        )}
+        <div className="pf-actions">{actions}</div>
+      </div>
+    );
+  }
+  if (props.inline) return flow();
   return (
     <div className={props.inline ? "monx-plan-card inline" : "monx-plan-card"} data-plan={plan.planId}>
       <Bar startContent={<Title level="H4">{task?.name || agentId}</Title>}
@@ -248,128 +429,19 @@ export function DevPlanCard(props: {
                 <span className="plan-attempts">Onarım {s.attempts.before}/3 · {s.attempts.after}/2</span>}
             </button>
             {open === s.n && (
-              <div className="plan-step-body">
-                {Object.keys(s.produced || {}).filter((k) => k !== "body").map((k) => <div key={k}>{k}: {String(s.produced[k])}</div>)}
-                {s.errors.slice(-3).map((e, i) => <MessageStrip key={i} design="Critical" hideCloseButton>{e.message}</MessageStrip>)}
-                {s.state === "error" && (s.options || []).length > 0 && (
-                  <div className="plan-stop">
-                    <MessageStrip design="Negative" hideCloseButton>Adım durdu: {STOP_TEXT[s.stopped || ""] || s.stopped}</MessageStrip>
-                    {s.options!.includes("retry") && <Button disabled={!!busy} onClick={() => run("monX tekrar deniyor", async () => {
-                      await must(engine("POST", `/agents/${agentId}/plan/steps/${s.n}/retry`, {}));
-                    })}>monX tekrar denesin</Button>}
-                    {s.options!.includes("self_fix") && <Button design="Transparent" onClick={() => setError(
-                      "Editörde Sorunlar panelinden ya da 'monX düzeltsin' ile düzeltin; bitince bu adımda Sıradaki adım ile kontrol edilir.")}>
-                      Kendim düzelteyim</Button>}
-                    {s.options!.includes("rollback") && ["skeleton", "method"].includes(s.kind) &&
-                      <Button design="Transparent" disabled={!!busy} onClick={() => {
-                        if (window.confirm(`${s.label}: bu adımın SAP'ye yazdıkları geri alınsın mı?`))
-                          run("Geri alınıyor", async () => {
-                            const out = await must(planStep(agentId, `undo/${s.n}`, { request }));
-                            if (out.ok === false) throw new Error((out.errors || []).join(" · ") || "Geri alınamadı.");
-                          });
-                      }}>Geri al</Button>}
-                  </div>
-                )}
-                {plan.approvals.filter((a) => a.step === s.n).map((a, i) =>
-                  <div key={i} className="plan-approval">✓ {a.what} · {a.by} · {a.at}</div>)}
-              </div>
+              stepBody(s)
             )}
           </li>
         ))}
       </ol>
 
-      {card && (
-        <section className="plan-sap-card">
-          <Title level="H5">{card.title}</Title>
-          {card.problems?.length ? <MessageStrip design="Critical" hideCloseButton>{card.problems.join(" · ")}</MessageStrip> : null}
-          {card.check?.length ? <MessageStrip design="Negative" hideCloseButton>
-            {card.check.map((m) => `${m.line ? m.line + ": " : ""}${m.message}`).join(" · ")}</MessageStrip> : null}
-          {card.source && <pre className="plan-source">{card.source}</pre>}
-          {card.kind === "skeleton" && (
-            <div className="plan-transport">
-              <label>Paket <input value={pkg} onChange={(e) => setPkg(e.target.value.toUpperCase())} placeholder="Z_MONX_DEVIR_TEST" /></label>
-              <label>Request <input value={request} onChange={(e) => setRequest(e.target.value.toUpperCase())} placeholder="MBPK900123" /></label>
-            </div>
-          )}
-          <div className="plan-card-actions">
-            {card.ok
-              ? <Button design="Emphasized" disabled={!!busy || (card.kind === "skeleton" && !pkg)} onClick={approve}>Onayla ve SAP'ye yaz</Button>
-              : card.kind === "method" && !card.stopped && <Button design="Emphasized" disabled={!!busy}
-                  onClick={() => { const c = card; setCard(null); next({ error: [...(c.problems || []), ...(c.check || []).map((m) => m.message)].join("\n"),
-                    body: "" }); }}>monX düzeltsin</Button>}
-            <Button design="Transparent" onClick={() => setCard(null)}>Vazgeç</Button>
-          </div>
-        </section>
-      )}
+      {sapCard}
 
-      {started && plan.needsTask && (
-        <section className="plan-decisions">
-          <MessageStrip design="Critical" hideCloseButton>
-            {taskInfo?.request
-              ? `Sınıf ${taskInfo.request} request'inde (sahibi ${taskInfo.owner}). SE09'da bu request'e kendinize görev ekleyin ya da sahibinden ekletin; sonra tekrar kontrol edin.`
-              : "Plan devralındı: SAP'ye yeniden yazmadan önce request'te sizin göreviniz olmalı."}
-          </MessageStrip>
-          <Button disabled={!!busy} onClick={() => run("Request kontrol ediliyor", async () => {
-            const r = await must(planStep(agentId, "task-check", {}));            // read only (ADT transport check)
-            setTaskInfo(r.ok ? null : { request: r.request, owner: r.owner });
-          })}>Request'i kontrol et</Button>
-        </section>
-      )}
+      {taskSection}
 
-      {!started && missing.length > 0 && (
-        <section className="plan-decisions">
-          <MessageStrip design="Critical" hideCloseButton>
-            İş kullanıcısının vermediği zorunlu kararlar var; Başla bunlar olmadan açılmaz. Kararı siz verin ya da Geri gönderin.
-          </MessageStrip>
-          {decisions!.required.filter((r) => !r.met).map((r) => (
-            <div key={r.key} className="plan-decision">
-              <div>{r.question}</div>
-              <input value={answers[r.key] || ""} onChange={(e) => setAnswers({ ...answers, [r.key]: e.target.value })} />
-              <Button disabled={!(answers[r.key] || "").trim() || !!busy} onClick={() => decide(r.key)}>Uygula</Button>
-            </div>
-          ))}
-        </section>
-      )}
+      {decisionsSection}
 
-      <Bar className="plan-actions" endContent={
-        <>
-          {!started && <Button design="Emphasized" disabled={!!busy || missing.length > 0} onClick={start}>Başla</Button>}
-          {!started && props.returnHandoff && task?.handoff?.id && (
-            <Button design="Transparent" disabled={!!busy} onClick={() => {
-              const note = window.prompt("Geri gönderme nedeni (iş kullanıcısına gider):") || "";
-              if (note.trim()) run("Geri gönderiliyor", async () => { await props.returnHandoff!(task.handoff.id, note); });
-            }}>Geri gönder</Button>
-          )}
-          {started && plan.status !== "paused" && !plan.needsTask && current && !card && !busy && error &&
-            ["skeleton", "method", "quality", "register"].includes(current.kind) &&
-            <Button design="Emphasized" onClick={() => { setError(""); }}>Tekrar dene: {current.label}</Button>}
-          {started && current?.kind === "finish" &&
-            <MessageStrip design="Positive" hideCloseButton>Hazır · Test et ile deneyin · sonra Yayımla</MessageStrip>}
-          {started && current?.kind === "finish" && props.onCode &&
-            <Button design="Emphasized" disabled={!!busy} onClick={() => run("agent.py açılıyor", async () => {
-              const gen = await must(engine("POST", `/agents/${agentId}/codegen`, {}));
-              const py = await must(engine("POST", `/agents/${agentId}/plan/agent-py`, {}));
-              if (py.problems?.length) throw new Error(py.problems.map((x: any) => x.message).join(" · "));
-              props.onCode!({ ...gen, files: { ...(gen.files || {}), "agent.py": py.agentPy } });
-            })}>Kod ajanı olarak aç</Button>}
-          {started && plan.status !== "paused" &&
-            <Button design="Transparent" disabled={!!busy} onClick={() => run("Duraklatılıyor", async () => {
-              await must(engine("POST", `/agents/${agentId}/plan/pause`, { reason: "button" }));
-            })}>Duraklat</Button>}
-          {plan.status === "paused" &&
-            <Button design="Emphasized" disabled={!!busy} onClick={() => run("SAP ile uzlaştırılıyor", async () => {
-              const r = await must(planStep(agentId, "reconcile", {}));            // read only, then the plan goes on
-              const notes = [...(r.diffs || []).map((d: any) => `${d.name}: ${d.now === "missing" ? "SAP'de yok" : d.now}`),
-                ...(r.flow?.changed ? [`Akış değişti: ${[...r.flow.changedBlocks, ...r.flow.added, ...r.flow.removed].join(", ")}`] : []),
-                ...(r.requestClosed ? ["Request kapalı: yeni request seçin"] : [])];
-              if (notes.length) setError(notes.join(" · "));
-            })}>Devam</Button>}
-          {error.includes("plan_owned_by_other") &&
-            <Button design="Emphasized" disabled={!!busy} onClick={() => run("Devralınıyor", async () => {
-              await must(engine("POST", `/agents/${agentId}/plan/takeover`, {}));
-            })}>Devral</Button>}
-        </>
-      } />
+      <Bar className="plan-actions" endContent={actions} />
     </div>
   );
 }
