@@ -387,7 +387,7 @@ export function DevPlanCard(props: {
   const [note, setNote] = useState("");
   const [pkg, setPkg] = useState("");
   const [request, setRequest] = useState("");
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [returnNote, setReturnNote] = useState("");
   const [open, setOpen] = useState<number | null>(null);
   const [prepOpen, setPrepOpen] = useState(false);
   const [showCode, setShowCode] = useState(false);
@@ -656,20 +656,27 @@ export function DevPlanCard(props: {
         </section>
       )}
 
+      {/* Decisions are the consultant's (14 Dec 2026): the developer does not answer them here; the work goes back. */}
       {!started && missing.length > 0 && (
         <section className="pc-decisions">
           <MessageStrip design="Critical" hideCloseButton>
-            İş kullanıcısının vermediği zorunlu kararlar var; Başla bunlar olmadan açılmaz. Kararı siz verin ya da Geri gönderin.
+            Danışman bu kararları vermemiş; plan bunlar olmadan başlamaz. Kararlar geliştiricide verilmez: işi danışmana geri gönderin.
           </MessageStrip>
-          {decisions!.required.filter((r) => !r.met).map((r) => (
-            <div key={r.key} className="pc-decision">
-              <div>{r.question}</div>
-              <input value={answers[r.key] || ""} onChange={(e) => setAnswers({ ...answers, [r.key]: e.target.value })} />
-              <Button disabled={!(answers[r.key] || "").trim() || !!busy} onClick={() => act("Karar kaydediliyor", async () => {
-                await must(engine("POST", `/agents/${agentId}/plan/decisions`, { key: r.key, answer: (answers[r.key] || "").trim() }));
-              })}>Uygula</Button>
+          <ol className="pc-missing">
+            {decisions!.required.filter((r) => !r.met).map((r) => <li key={r.key}>{r.question}</li>)}
+          </ol>
+          {props.returnHandoff && h.id ? (
+            <div className="pc-return">
+              <textarea value={returnNote} rows={2} placeholder="Danışmana ek not (isteğe bağlı)"
+                onChange={(e) => setReturnNote(e.target.value)} />
+              <Button design="Emphasized" disabled={!!busy} onClick={() => {
+                const list = decisions!.required.filter((r) => !r.met).map((r) => `- ${r.question}`).join("\n");
+                const why = `Eksik kararlar (akışta netleştirip yeniden gönderin):\n${list}${returnNote.trim() ? `\n\nNot: ${returnNote.trim()}` : ""}`;
+                if (window.confirm("İş, bu eksik kararlarla danışmana geri gönderilsin mi?"))
+                  act("Geri gönderiliyor", async () => { await props.returnHandoff!(h.id, why.slice(0, 2000)); setReturnNote(""); });
+              }}>Danışmana geri gönder</Button>
             </div>
-          ))}
+          ) : <div className="pc-hint">Bu iş buradan geri gönderilemiyor; danışmana bu kararları iletin.</div>}
         </section>
       )}
 
@@ -714,9 +721,10 @@ export function DevPlanCard(props: {
       <footer className="pc-foot">
         {!started && (
           <>
-            <span className="pc-foot-text">Başla'dan sonra adımlar kendiliğinden ilerler; yalnız SAP'ye yazmadan önce onayınızı ister.</span>
+            <span className="pc-foot-text">{missing.length > 0 ? "Başla, danışman eksik kararları verip işi yeniden gönderince açılır."
+              : "Başla'dan sonra adımlar kendiliğinden ilerler; yalnız SAP'ye yazmadan önce onayınızı ister."}</span>
             <div className="pc-foot-actions">
-              {props.returnHandoff && h.id && (
+              {props.returnHandoff && h.id && missing.length === 0 && (
                 <Button design="Transparent" disabled={!!busy} onClick={() => {
                   const why = window.prompt("Geri gönderme nedeni (iş kullanıcısına gider):") || "";
                   if (why.trim()) act("Geri gönderiliyor", async () => { await props.returnHandoff!(h.id, why); });

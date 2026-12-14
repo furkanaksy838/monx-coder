@@ -2311,6 +2311,10 @@ body.monx-resizing-rows {
 .monx-plan-card.pc .pc-error-text { font-size: .75rem; color: var(--sapNegativeTextColor, #aa0808); white-space: pre-wrap; overflow-wrap: anywhere; }
 .monx-plan-card.pc .pc-decisions { padding: .5rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
 .monx-plan-card.pc .pc-decision { display: flex; flex-direction: column; gap: .25rem; }
+.monx-plan-card.pc .pc-missing { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: .25rem; }
+.monx-plan-card.pc .pc-return { display: flex; flex-direction: column; align-items: flex-start; gap: .375rem; }
+.monx-plan-card.pc .pc-return textarea { width: 100%; box-sizing: border-box; padding: .3125rem .5rem; border-radius: .375rem; font: inherit;
+  color: inherit; resize: vertical; border: 1px solid var(--sapField_BorderColor, #bcc3ca); background: var(--sapField_Background, #fff); }
 .monx-plan-card.pc > ui5-message-strip { margin: .25rem 1rem; width: auto; }
 .monx-plan-card.pc .pc-foot { margin-top: .5rem; padding: .625rem 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
   border-top: 1px solid var(--sapGroup_TitleBorderColor, #e5e5e5); background: var(--sapList_Background, #f7f8f9); }
