@@ -468,7 +468,8 @@ export function DevPlanCard(props: {
   const blocks = (business?.blocks || []) as any[];
   const started = plan.status !== "open";
   const missing = decisions?.missing || [];
-  const steps = plan.steps;
+  // 15 Dec 2026: no "İşlem kaydı" step (Test et registers); an older plan's one is not shown
+  const steps = plan.steps.filter((s) => s.kind !== "register");
   const total = steps.length;
   const doneCount = steps.filter((s) => s.state === "done").length;
   const current = steps.find((s) => s.state !== "done");
